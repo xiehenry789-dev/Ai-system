@@ -7,7 +7,6 @@ local Util = require(script.Parent.Util)
 local Net = require(script.Parent.Net)
 local NPC = require(script.Parent.NPC)
 local Config = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Config"))
-local Assets = require(game:GetService("ReplicatedStorage").Shared:WaitForChild("Assets"))
 local Models = require(game:GetService("ReplicatedStorage").Shared:WaitForChild("Models"))
 
 local Houses = { list = {} }
@@ -26,21 +25,20 @@ local HOUSE_NAMES = { "House1", "House2", "House3", "House4" }
 local function buildFromMesh(cf, folder, opts)
 	local name = HOUSE_NAMES[math.random(1, #HOUSE_NAMES)]
 	local meta = Models.Houses[name]
-	local mesh = meta and Assets.get("World", name)
-	if not mesh then
+	if not meta then
 		return nil
 	end
 	local f = Instance.new("Model")
 	f.Name = "House"
 	f.Parent = folder
-	for _, p in ipairs(Assets.parts(mesh)) do
-		p.CanCollide = false
-	end
-	Assets.place(mesh, cf, f)
+	local standIn = Instance.new("Folder")
+	standIn.Name = "StandIn"
+	standIn.Parent = f
+	local wallC, roofC = Util.pick(WALLS), Util.pick(ROOFS)
 	local Wd, Dd, Tk, ix, iz = meta.W, meta.D, meta.Tk, meta.ix, meta.iz
 	local wallH = 7.6
 	local function wall(size, lpos)
-		return Util.part({ Size = size, CFrame = cf * CFrame.new(lpos), Transparency = 1, Parent = f })
+		return Util.part({ Size = size, CFrame = cf * CFrame.new(lpos), Material = M.Brick, Color = wallC, Parent = standIn })
 	end
 	-- invisible walls, with a gap for the door in the front (+Z)
 	local dw, dh = 3.3, 5.4
@@ -52,6 +50,9 @@ local function buildFromMesh(cf, folder, opts)
 	wall(Vector3.new(Tk, wallH, Dd), Vector3.new(-Wd / 2 + Tk / 2, wallH / 2, 0))
 	wall(Vector3.new(Tk, wallH, Dd), Vector3.new(Wd / 2 - Tk / 2, wallH / 2, 0))
 	wall(Vector3.new(Wd, 1, Dd), Vector3.new(0, wallH + 0.5, 0))
+	local rise = Dd * 0.38
+	local back = Util.part({ Class = "WedgePart", Size = Vector3.new(Wd + 1, rise, Dd / 2 + 0.6), CFrame = cf * CFrame.new(0, wallH + 1 + rise / 2, -Dd / 4 - 0.3), Material = M.Slate, Color = roofC, Parent = standIn })
+	local front = Util.part({ Class = "WedgePart", Size = Vector3.new(Wd + 1, rise, Dd / 2 + 0.6), CFrame = cf * CFrame.new(0, wallH + 1 + rise / 2, Dd / 4 + 0.3) * CFrame.Angles(0, math.pi, 0), Material = M.Slate, Color = roofC, Parent = standIn })
 	-- the door, the same wood as the original's, hinged on its left and swinging inward
 	local hinge = cf * CFrame.new(-dw / 2, 0, Dd / 2 - Tk / 2)
 	local closed = hinge * CFrame.new(dw / 2, dh / 2, 0)
@@ -70,7 +71,10 @@ local function buildFromMesh(cf, folder, opts)
 	end)
 	-- solid furniture, where the original puts it
 	local function solid(x0, z0, x1, z1, top)
-		return wall(Vector3.new(x1 - x0, top, z1 - z0), Vector3.new((x0 + x1) / 2, top / 2, (z0 + z1) / 2))
+		local p = wall(Vector3.new(x1 - x0, top, z1 - z0), Vector3.new((x0 + x1) / 2, top / 2, (z0 + z1) / 2))
+		p.Material = M.WoodPlanks
+		p.Color = C(120, 82, 50)
+		return p
 	end
 	local bx, bz = meta.bed[1], meta.bed[2]
 	local hx, hz = meta.hearth[1], meta.hearth[2]
@@ -110,6 +114,8 @@ local function buildFromMesh(cf, folder, opts)
 			drawers = (cf * CFrame.new(dx + 2, 0, dz)).Position, bedside = (cf * CFrame.new(bx + 2.4, 0, bz + 1)).Position } }
 	Houses.furnishPrompts(house, Util.part({ Size = Vector3.one, CFrame = cf * CFrame.new(bx + 1.6, 1.5, bz), Transparency = 1, CanCollide = false, Parent = f }),
 		Util.part({ Size = Vector3.one, CFrame = cf * CFrame.new(dx + 0.9, 1.5, dz), Transparency = 1, CanCollide = false, Parent = f }))
+	-- the original house, furniture and all, over the stand-in
+	Util.mark("World", name, cf, f, { standIns = { standIn } })
 	if not opts.noResident and math.random() < 0.65 then
 		house.resident = NPC.resident(house)
 	end

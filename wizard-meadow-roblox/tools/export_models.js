@@ -229,5 +229,11 @@ window.__exportModels = function () {
     out[fname] = btoa(s);
     report[fname + ' colours'] = f.colors.length;
   }
-  return { files: out, report };
+  // the same models as raw triangles and colours, for packing straight into the place file
+  const raw = {};
+  for (const fname of ['World', 'Monsters', 'Characters']) {
+    const f = files[fname];
+    raw[fname] = { colors: f.colors, nodes: f.nodes.map(n => ({ name: n.name, p: n.p.map(v => Math.round(v * 100) / 100), s: n.s.filter((_, i) => i % 3 === 0) })) };
+  }
+  return { files: out, report, raw };
 };

@@ -3,7 +3,7 @@
 -- look around, and kicks when you cast.
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
-local Assets = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Assets"))
+local Looks = require(script.Parent:WaitForChild("Looks"))
 
 local Viewmodel = { visible = true }
 local player = Players.LocalPlayer
@@ -74,38 +74,28 @@ end
 -- the glowing orb stays, so it still takes the colour of your spell
 local original
 local function useOriginal()
-	if original or not Assets.has("Characters", "Staff") then
+	if original then
 		return
 	end
-	original = Assets.get("Characters", "Staff")
-	for _, p in ipairs(Assets.parts(original)) do
-		p.CanCollide = false
-		p.CanQuery = false
-		p.CanTouch = false
-		p.CastShadow = false
+	original = Looks.get("Characters", "Staff")
+	if not original then
+		return
 	end
+	original.CastShadow = false
 	original.Parent = model
 	for _, p in ipairs(parts) do
 		if p.part ~= orb and p.part ~= halo then
 			p.part.Transparency = 1
 		end
 	end
-	local h = Assets.height(original)
-	parts[#parts + 1] = { part = original, offset = CFrame.new(0, -h / 2 + 0.25, 0), model = not original:IsA("BasePart") }
+	local h = original.Size.Y
+	parts[#parts + 1] = { part = original, offset = CFrame.new(0, -h / 2 + 0.25, 0) }
 	orb.Size = Vector3.one * 0.38
 end
 
 function Viewmodel.start()
 	model.Parent = camera
-	task.spawn(function()
-		for _ = 1, 30 do
-			useOriginal()
-			if original then
-				break
-			end
-			task.wait(1)
-		end
-	end)
+	task.spawn(useOriginal)
 	-- runs right after the camera moves, so the staff never lags behind your view
 	RunService:BindToRenderStep("Staff", Enum.RenderPriority.Camera.Value + 1, function(dt)
 		local char = player.Character

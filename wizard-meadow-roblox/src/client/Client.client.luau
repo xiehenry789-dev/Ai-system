@@ -16,6 +16,8 @@ local Minimap = require(Modules:WaitForChild("Minimap"))
 local Prompts = require(Modules:WaitForChild("Prompts"))
 local Title = require(Modules:WaitForChild("Title"))
 local Grimoire = require(Modules:WaitForChild("Grimoire"))
+local Looks = require(Modules:WaitForChild("Looks"))
+Looks.start()
 local Book = require(ReplicatedStorage.Shared:WaitForChild("Spellbook"))
 local RemoteFolder = ReplicatedStorage:WaitForChild("Remotes")
 local Remotes = {}

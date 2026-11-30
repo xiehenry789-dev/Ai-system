@@ -6,7 +6,7 @@ local TweenService = game:GetService("TweenService")
 local Util = require(script.Parent.Util)
 local Net = require(script.Parent.Net)
 local Config = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Config"))
-local Assets = require(game:GetService("ReplicatedStorage").Shared:WaitForChild("Assets"))
+local Models = require(game:GetService("ReplicatedStorage").Shared:WaitForChild("Models"))
 -- which of the browser game's monsters each Roblox monster wears
 local MESH = { imp = "imp", slime = "greenslime", wolf = "frostwolf", king = "boss" }
 
@@ -127,22 +127,22 @@ function Enemies.spawn(kind, pos, home)
 	local root = Util.part({ Name = "HumanoidRootPart", Size = rootSize, Transparency = 1, Anchored = false, CanCollide = true,
 		Position = pos + Vector3.new(0, hip + rootSize.Y / 2 + 1, 0), Parent = model })
 	model.PrimaryPart = root
-	local head, barH
-	local look = MESH[kind] and Assets.get("Monsters", MESH[kind])
-	if look then
-		-- the original monster's model rides on the invisible root, feet on the ground, facing forward
+	local head, barH = builders[kind](model, root)
+	-- the original monster rides on the root, feet on the ground, facing forward; the block body is its stand-in
+	local name = MESH[kind]
+	if name then
 		local ground = root.Position.Y - rootSize.Y / 2 - hip
-		Assets.place(look, CFrame.new(root.Position.X, ground, root.Position.Z) * CFrame.Angles(0, math.pi, 0), model)
-		for _, p in ipairs(Assets.parts(look)) do
-			p.Anchored = false
-			p.CanCollide = false
-			p.Massless = true
-			Util.weld(root, p)
+		local standIns = {}
+		for _, p in ipairs(model:GetChildren()) do
+			if p:IsA("BasePart") and p ~= root then
+				standIns[#standIns + 1] = p
+			end
 		end
-		head = Assets.parts(look)[1]
-		barH = ground + Assets.height(look) + 1.5 - root.Position.Y
-	else
-		head, barH = builders[kind](model, root)
+		Util.mark("Monsters", name, CFrame.new(root.Position.X, ground, root.Position.Z) * CFrame.Angles(0, math.pi, 0), model, { weldTo = root, standIns = standIns })
+		local size = Models.Sizes.Monsters and Models.Sizes.Monsters[name]
+		if size then
+			barH = ground + size.Y + 1.5 - root.Position.Y
+		end
 	end
 	local hum = Instance.new("Humanoid")
 	hum.RequiresNeck = false

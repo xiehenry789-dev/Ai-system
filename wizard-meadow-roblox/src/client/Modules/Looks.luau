@@ -1,0 +1,193 @@
+-- Builds the browser game's own models from the data packed inside the place (Shared/Looks),
+-- using Roblox's EditableMesh, so nothing has to be imported. The server marks where each
+-- model goes with an invisible "Look" part; this puts the model there and hides the
+-- block-built stand-in around it. If building fails, the stand-ins simply stay visible.
+local AssetService = game:GetService("AssetService")
+local CollectionService = game:GetService("CollectionService")
+local RunService = game:GetService("RunService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Looks = { failed = false }
+local DATA = ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Looks")
+local cache, data, building = {}, {}, {}
+
+-- base64 to a buffer
+local ALPHA = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+local DEC = {}
+for i = 1, 64 do
+	DEC[string.byte(ALPHA, i)] = i - 1
+end
+local function decode(s)
+	local n = #s
+	local pad = (string.sub(s, -2) == "==" and 2) or (string.sub(s, -1) == "=" and 1) or 0
+	local len = math.floor(n / 4) * 3 - pad
+	local out = buffer.create(len)
+	local o = 0
+	for i = 1, n, 4 do
+		local a, b, c, d = string.byte(s, i, i + 3)
+		local x = DEC[a] * 262144 + DEC[b] * 4096 + (DEC[c] or 0) * 64 + (DEC[d] or 0)
+		local b1, b2, b3 = math.floor(x / 65536) % 256, math.floor(x / 256) % 256, x % 256
+		if o < len then buffer.writeu8(out, o, b1) end
+		if o + 1 < len then buffer.writeu8(out, o + 1, b2) end
+		if o + 2 < len then buffer.writeu8(out, o + 2, b3) end
+		o = o + 3
+	end
+	return out
+end
+
+local function entry(group, name)
+	if not data[group] then
+		local m = DATA:FindFirstChild(group)
+		data[group] = m and require(m) or {}
+	end
+	return data[group][name]
+end
+
+-- one mesh, built once; every use after that is a copy
+local function build(group, name)
+	local key = group .. "/" .. name
+	if cache[key] ~= nil then
+		return cache[key]
+	end
+	while building[key] do
+		task.wait()
+	end
+	if cache[key] ~= nil then
+		return cache[key]
+	end
+	building[key] = true
+	local e = entry(group, name)
+	local ok, result = false, nil
+	if e then
+		ok, result = pcall(function()
+			local buf = decode(e.data)
+			local em = AssetService:CreateEditableMesh()
+			local mn, sz = e.min, e.size
+			local ids, pos = table.create(e.verts), table.create(e.verts)
+			for i = 0, e.verts - 1 do
+				local p = Vector3.new(buffer.readu16(buf, i * 6) / 65535 * sz.X + mn.X, buffer.readu16(buf, i * 6 + 2) / 65535 * sz.Y + mn.Y, buffer.readu16(buf, i * 6 + 4) / 65535 * sz.Z + mn.Z)
+				pos[i] = p
+				ids[i] = em:AddVertex(p)
+			end
+			local colors = {}
+			for k, c in ipairs(e.palette) do
+				colors[k - 1] = em:AddColor(Color3.fromRGB(c[1], c[2], c[3]), 1)
+			end
+			local tri0, col0 = e.verts * 6, e.verts * 6 + e.tris * 6
+			for t = 0, e.tris - 1 do
+				local a, b, c = buffer.readu16(buf, tri0 + t * 6), buffer.readu16(buf, tri0 + t * 6 + 2), buffer.readu16(buf, tri0 + t * 6 + 4)
+				local f = em:AddTriangle(ids[a], ids[b], ids[c])
+				local nrm = (pos[b] - pos[a]):Cross(pos[c] - pos[a])
+				local nid = em:AddNormal(nrm.Magnitude > 1e-9 and nrm.Unit or Vector3.yAxis)
+				em:SetFaceNormals(f, { nid, nid, nid })
+				local cid = colors[buffer.readu8(buf, col0 + t)]
+				em:SetFaceColors(f, { cid, cid, cid })
+			end
+			local part = AssetService:CreateMeshPartAsync(Content.fromObject(em))
+			part.Anchored = true
+			part.CanCollide = false
+			part.CanQuery = false
+			part.CanTouch = false
+			part.Size = sz
+			part.Name = name
+			return part
+		end)
+		if not ok then
+			Looks.failed = true
+			warn("[Wizard Meadow] could not build " .. key .. " from the original game: " .. tostring(result))
+		end
+	end
+	cache[key] = ok and result or false
+	building[key] = nil
+	return cache[key]
+end
+
+-- a copy of one of the original game's models, or nil
+function Looks.get(group, name)
+	local t = build(group, name)
+	return t and t:Clone() or nil
+end
+
+function Looks.size(group, name)
+	local e = entry(group, name)
+	return e and e.size
+end
+
+-- ── markers from the server ──
+local folder = Instance.new("Folder")
+folder.Name = "OriginalLooks"
+folder.Parent = workspace
+local hidden, live, dynamic = {}, {}, {}
+
+local function hideStandIn(p)
+	if p:IsA("BasePart") then
+		p.LocalTransparencyModifier = 1
+	end
+	for _, d in ipairs(p:GetChildren()) do
+		if d:IsA("Decal") or d:IsA("Texture") then
+			d.Transparency = 1
+		end
+	end
+end
+
+local function place(marker)
+	local spec = marker:GetAttribute("Look")
+	if not spec or live[marker] then
+		return
+	end
+	local group, name = string.match(spec, "^(%w+)/(.+)$")
+	live[marker] = true
+	task.spawn(function()
+		local look = Looks.get(group, name)
+		if not look or not marker.Parent then
+			live[marker] = nil
+			if look then
+				look:Destroy()
+			end
+			return
+		end
+		look.Size = look.Size * (marker:GetAttribute("Scale") or 1)
+		local offset = marker:GetAttribute("Center") and CFrame.new() or CFrame.new(0, look.Size.Y / 2, 0)
+		look.CFrame = marker.CFrame * offset
+		look.Parent = folder
+		live[marker] = look
+		if marker:GetAttribute("Dynamic") then
+			dynamic[marker] = { look = look, offset = offset }
+		end
+		-- the stand-in for this spot is no longer needed
+		local id = marker:GetAttribute("Id")
+		hidden[id] = true
+		for _, p in ipairs(CollectionService:GetTagged("WMStandIn")) do
+			if p:GetAttribute("StandIn") == id then
+				hideStandIn(p)
+			end
+		end
+		marker.AncestryChanged:Connect(function()
+			if not marker:IsDescendantOf(workspace) then
+				look:Destroy()
+				dynamic[marker] = nil
+				live[marker] = nil
+			end
+		end)
+	end)
+end
+
+function Looks.start()
+	for _, m in ipairs(CollectionService:GetTagged("WMLook")) do
+		place(m)
+	end
+	CollectionService:GetInstanceAddedSignal("WMLook"):Connect(place)
+	CollectionService:GetInstanceAddedSignal("WMStandIn"):Connect(function(p)
+		if hidden[p:GetAttribute("StandIn")] then
+			hideStandIn(p)
+		end
+	end)
+	-- things that move (monsters, people, the windmill's sails) are followed every frame
+	RunService.RenderStepped:Connect(function()
+		for marker, d in pairs(dynamic) do
+			d.look.CFrame = marker.CFrame * d.offset
+		end
+	end)
+end
+
+return Looks

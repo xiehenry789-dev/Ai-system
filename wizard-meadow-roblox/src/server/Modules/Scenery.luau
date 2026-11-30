@@ -1,7 +1,6 @@
 -- The small things that make the meadow feel lived in: ruins and standing stones by the tower,
 -- a farm with fences and crops, flowers, rocks, bushes, signposts, haystacks, crates and a market stall.
 local Util = require(script.Parent.Util)
-local Assets = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Assets"))
 local Places = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Config")).Places
 
 local Scenery = {}
@@ -16,11 +15,12 @@ end
 -- crumbling stone walls with gaps, near the tower
 local function ruins(f)
 	local o = Places.ruins
-	local mesh = Assets.get("World", "Ruins")
-	if mesh then
-		Assets.place(mesh, CFrame.new(o), f)
-		return
-	end
+	local rf = Util.folder("RuinParts", f)
+	local _, rid = Util.mark("World", "Ruins", CFrame.new(o), f, {})
+	f = rf
+	task.defer(function()
+		Util.standIn(rf, rid)
+	end)
 	local walls = { { Vector3.new(0, 0, 0), 0, 26 }, { Vector3.new(13, 0, 12), math.pi / 2, 22 }, { Vector3.new(-13, 0, 10), math.pi / 2, 16 } }
 	for _, w in ipairs(walls) do
 		local base = CFrame.new(o + w[1]) * CFrame.Angles(0, w[2], 0)
@@ -43,11 +43,12 @@ end
 -- a ring of standing stones, the first thing you see when you wake
 local function stones(f)
 	local o = Places.stones
-	local mesh = Assets.get("World", "StandingStones")
-	if mesh then
-		Assets.place(mesh, CFrame.new(o), f)
-		return
-	end
+	local sf = Util.folder("StoneParts", f)
+	local _, sid = Util.mark("World", "StandingStones", CFrame.new(o), f, {})
+	f = sf
+	task.defer(function()
+		Util.standIn(sf, sid)
+	end)
 	for k = 1, 9 do
 		local a = k / 9 * math.pi * 2
 		local h = r(8, 13)

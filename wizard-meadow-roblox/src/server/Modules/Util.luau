@@ -88,4 +88,49 @@ function Util.alive(player)
 	return nil
 end
 
+-- ── the original game's looks ──
+-- A marker says "build this model from the browser game here" (see client/Modules/Looks).
+-- Stand-ins are the block-built versions; each player's game hides them once the original shows.
+local CollectionService = game:GetService("CollectionService")
+local nextId = 0
+
+function Util.standIn(obj, id)
+	local list = obj:IsA("BasePart") and { obj } or {}
+	for _, d in ipairs(obj:GetDescendants()) do
+		if d:IsA("BasePart") then
+			list[#list + 1] = d
+		end
+	end
+	for _, p in ipairs(list) do
+		if p.Name ~= "Look" then
+			p:SetAttribute("StandIn", id)
+			CollectionService:AddTag(p, "WMStandIn")
+		end
+	end
+end
+
+-- opts: scale, dynamic (follows a moving part), center (cf is the middle, not the foot),
+-- weldTo (stick to a moving part), usePart (mark an existing part), standIns (list of instances)
+function Util.mark(group, name, cf, parent, opts)
+	opts = opts or {}
+	nextId = nextId + 1
+	local id = "L" .. nextId
+	local marker = opts.usePart or Util.part({ Name = "Look", Size = Vector3.new(0.2, 0.2, 0.2), CFrame = cf, Transparency = 1, CanCollide = false, CanQuery = false, CanTouch = false, Parent = parent })
+	if opts.weldTo then
+		marker.Anchored = false
+		marker.Massless = true
+		Util.weld(opts.weldTo, marker)
+	end
+	marker:SetAttribute("Look", group .. "/" .. name)
+	marker:SetAttribute("Scale", opts.scale or 1)
+	marker:SetAttribute("Dynamic", opts.dynamic or opts.weldTo ~= nil)
+	marker:SetAttribute("Center", opts.center or false)
+	marker:SetAttribute("Id", id)
+	CollectionService:AddTag(marker, "WMLook")
+	for _, s in ipairs(opts.standIns or {}) do
+		Util.standIn(s, id)
+	end
+	return marker, id
+end
+
 return Util

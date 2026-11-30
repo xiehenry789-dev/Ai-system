@@ -4,7 +4,6 @@ local Lighting = game:GetService("Lighting")
 local Util = require(script.Parent.Util)
 local Net = require(script.Parent.Net)
 local Config = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Config"))
-local Assets = require(game:GetService("ReplicatedStorage").Shared:WaitForChild("Assets"))
 
 local NPC = {}
 local C = Color3.fromRGB
@@ -38,25 +37,11 @@ function NPC.make(pos, name)
 	hum.WalkSpeed = 6
 	model:PivotTo(CFrame.new(pos + Vector3.new(0, 3, 0)))
 	model.Parent = Util.folder("People", workspace)
-	-- if the original villagers were imported, one of them rides on this (now invisible) body
-	local look = Assets.get("Characters", "Villager" .. math.random(1, 4))
+	-- one of the original game's villagers rides on this body, which becomes its stand-in
 	local hrp = model:FindFirstChild("HumanoidRootPart")
-	if look and hrp then
-		for _, d in ipairs(model:GetDescendants()) do
-			if d:IsA("BasePart") then
-				d.Transparency = 1
-			elseif d:IsA("Decal") then
-				d.Transparency = 1
-			end
-		end
+	if hrp then
 		local feet = hrp.Position.Y - hrp.Size.Y / 2 - hum.HipHeight
-		Assets.place(look, CFrame.new(hrp.Position.X, feet, hrp.Position.Z) * CFrame.Angles(0, math.pi, 0), model)
-		for _, p in ipairs(Assets.parts(look)) do
-			p.Anchored = false
-			p.CanCollide = false
-			p.Massless = true
-			Util.weld(hrp, p)
-		end
+		Util.mark("Characters", "Villager" .. math.random(1, 4), CFrame.new(hrp.Position.X, feet, hrp.Position.Z) * CFrame.Angles(0, math.pi, 0), model, { weldTo = hrp, standIns = { model } })
 	end
 	model.PrimaryPart = model.PrimaryPart or model:FindFirstChild("HumanoidRootPart")
 	model.PrimaryPart:SetNetworkOwner(nil)

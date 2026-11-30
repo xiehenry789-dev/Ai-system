@@ -2,7 +2,7 @@
 -- just ahead of you on the left so you can always see her.
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
-local Assets = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Assets"))
+local Looks = require(script.Parent:WaitForChild("Looks"))
 
 local Fairy = {}
 local player = Players.LocalPlayer
@@ -57,20 +57,15 @@ Fairy.visible = true
 -- if the original Pip was imported, she replaces this stand-in (twice her size, so you can see her)
 local original
 local function useOriginal()
-	if original or not Assets.has("Characters", "Pip") then
+	if original then
 		return
 	end
-	original = Assets.get("Characters", "Pip")
-	for _, p in ipairs(Assets.parts(original)) do
-		p.CanCollide = false
-		p.CanQuery = false
-		p.CastShadow = false
+	original = Looks.get("Characters", "Pip")
+	if not original then
+		return
 	end
-	if original:IsA("BasePart") then
-		original.Size = original.Size * 2
-	else
-		original:ScaleTo(original:GetScale() * 2)
-	end
+	original.CastShadow = false
+	original.Size = original.Size * 2
 	original.Parent = model
 	for _, p in ipairs(parts) do
 		if p.part ~= glow then
@@ -83,15 +78,7 @@ local function useOriginal()
 end
 
 function Fairy.start()
-	task.spawn(function()
-		for _ = 1, 30 do
-			useOriginal()
-			if original then
-				break
-			end
-			task.wait(1)
-		end
-	end)
+	task.spawn(useOriginal)
 	RunService:BindToRenderStep("Pip", Enum.RenderPriority.Camera.Value + 2, function(dt)
 		local char = player.Character
 		local head = char and char:FindFirstChild("Head")
@@ -111,11 +98,7 @@ function Fairy.start()
 		if original then
 			-- she faces you, with a little sway as she hovers
 			local cfp = body * CFrame.Angles(0, math.pi, math.sin(t * 3) * 0.08)
-			if original:IsA("BasePart") then
-				original.CFrame = cfp
-			else
-				original:PivotTo(cfp)
-			end
+			original.CFrame = cfp
 		end
 		local flap = math.sin(t * 28) * 0.7
 		for _, w in ipairs(wings) do
