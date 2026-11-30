@@ -647,6 +647,10 @@ body.narr #hud,body.narr #status,body.narr #tracker,body.narr #clock,body.narr #
 #narr.cut::before{height:30vh}
 #warmmsg{position:fixed;left:0;right:0;bottom:28px;text-align:center;z-index:60;pointer-events:none;font:italic 18px Alegreya,Georgia,serif;color:#f3e6c8;text-shadow:0 1px 4px #000;letter-spacing:.02em;transition:opacity .8s}#warmmsg.done{opacity:0}
 #perf{position:fixed;left:8px;bottom:8px;z-index:90;margin:0;padding:8px 10px;background:rgba(10,12,16,.82);color:#e8f0d8;font:12px/1.45 ui-monospace,Consolas,monospace;border-radius:6px;pointer-events:none;white-space:pre}
+.say{position:fixed;z-index:40;transform:translate(-50%,-100%);max-width:min(300px,70vw);padding:8px 12px 9px;background:linear-gradient(#f4e8cc,#e9d7b0);color:#2a1a0c;border:1px solid #7a5a36;border-radius:7px;box-shadow:0 3px 10px rgba(0,0,0,.35);font:15px/1.35 Alegreya,Georgia,serif;pointer-events:none;white-space:pre-line;text-align:center}
+.say b{display:block;font-variant:small-caps;font-size:13px;letter-spacing:.05em;color:#8a2a1a;margin-bottom:1px}
+.say:after{content:'';position:absolute;left:50%;bottom:-7px;margin-left:-7px;border:7px solid transparent;border-bottom:0;border-top-color:#e9d7b0}
+#restfade{position:fixed;inset:0;background:#05060a;opacity:0;pointer-events:none;z-index:70;transition:opacity 1.1s}#restfade.on{opacity:1}
 </style>
 
 <canvas id="c" tabindex="0" aria-label="Wizard Meadow, a first-person magic sandbox"></canvas>
@@ -1781,7 +1785,7 @@ function setPieceColor(i,r,g,b){mapMarkPiece(i);pcol[i*3]=r;pcol[i*3+1]=g;pcol[i
 function queueWake(i,delay){if(pqueued[i]||pstate[i]===S_AWAKE||pstate[i]>=S_GONE)return;pqueued[i]=1;pending.push(i,simTime+delay);}
 function wake(i){
   const s=pstate[i];if(s===S_AWAKE||s>=S_GONE)return false;
-  pstate[i]=S_AWAKE;awake.push(i);prest[i]=0;page[i]=0;mapDirty=true;
+  pstate[i]=S_AWAKE;awake.push(i);prest[i]=0;page[i]=0;mapMarkPiece(i);
   if(s===S_INTACT){if(!pscored[i]){pscored[i]=1;blockXP++;}
     structDirty=true;const so=psupOf[i];
     for(let k=0;k<so.length;k++){const j=so[k];if(pstate[j]!==S_INTACT)continue;psupN[j]--;if(psupN[j]*2<psupO[j])queueWake(j,0.04+Math.random()*0.14);}
@@ -6854,7 +6858,7 @@ function applySkyLight(dim){
 }
 MTN.push(...(window.__mtn||[]));
 /* ── a lived-in world: signposts at the forks, lanterns that light at dusk, fireflies and night sounds ── */
-const LIFE={lanterns:[],lights:[],built:false,chirpT:0,owlT:20,flyT:0};
+const LIFE={lanterns:[],signs:[],lamps:[],forced:false,lights:[],built:false,chirpT:0,owlT:20,flyT:0};
 for(let i=0;i<3;i++){const l=new T.PointLight(0xffb060,0,16,1.8);scene.add(l);LIFE.lights.push(l);}
 function lifeBuild(){
   if(LIFE.built)return;LIFE.built=true;
@@ -6872,30 +6876,34 @@ function lifeBuild(){
     x.fillStyle='#2a1a0c';x.font='bold 30px Georgia,"Palatino Linotype",serif';x.textAlign='center';x.textBaseline='middle';x.fillText(name,128,30);const t=new T.CanvasTexture(c);t.encoding=T.sRGBEncoding;return t;};
   for(const P of pts.values()){if(P.dirs.length<2||nearVillage(P.x,P.z)||Math.hypot(P.x-START.x,P.z-START.z)<14)continue;
     const g=new T.Group(),y=groundH(P.x,P.z);g.position.set(P.x+1.4,y,P.z+1.4);
-    cp(g,CYL(0.07,0.09,2.6,8),dkwood,[0,1.3,0]);cp(g,CON(0.1,0.18,8),dkwood,[0,2.68,0]);let h=2.25;const used=new Set();
+    cp(g,CYL(0.07,0.09,2.6,8),dkwood,[0,1.3,0]);cp(g,CON(0.1,0.18,8),dkwood,[0,2.68,0]);let h=2.25;const used=new Set(),arms=[];
     for(const [dx,dz] of P.dirs){const l=Math.hypot(dx,dz)||1,ux=dx/l,uz=dz/l;let best=null,bs=-1e9;
       for(const n of named){const vx=n.x-P.x,vz=n.z-P.z,d=Math.hypot(vx,vz)+1e-4,c=(vx*ux+vz*uz)/d;if(c<0.55)continue;const sc=c*2-d/600;if(sc>bs){bs=sc;best=n;}}
-      if(!best||used.has(best.name))continue;used.add(best.name);
+      if(!best||used.has(best.name))continue;used.add(best.name);arms.push({name:best.name,x:best.x,z:best.z,ux,uz});
       const arm=cg(g,[0,h,0]);arm.rotation.y=Math.atan2(-uz,ux);const pl=new T.Mesh(new T.BoxGeometry(1.25,0.26,0.05),[wood,wood,wood,wood,new T.MeshStandardMaterial({map:signTex(best.name),roughness:0.9}),new T.MeshStandardMaterial({map:signTex(best.name),roughness:0.9})]);
       pl.position.set(0.68,0,0);arm.add(pl);const tip=new T.Mesh(new T.CylinderGeometry(0,0.18,0.18,3),wood);tip.rotation.set(0,0,-Math.PI/2);tip.position.set(1.36,0,0);tip.scale.set(1,1,0.28);arm.add(tip);h-=0.34;}
-    if(used.size){stylizeProp(g);scene.add(g);}}
+    if(used.size){stylizeProp(g);scene.add(g);LIFE.signs.push({x:P.x+1.4,z:P.z+1.4,arms});}}
   // lanterns: at the edge of every village where a road comes in, and around the square
   const lantern=(x,z,face)=>{const y=groundH(x,z),g=new T.Group();g.position.set(x,y,z);g.rotation.y=face||0;cp(g,CYL(0.06,0.08,2.5,8),dkwood,[0,1.25,0]);cp(g,BOX(0.5,0.06,0.06),dkwood,[0.22,2.42,0]);
-    const L=cg(g,[0.42,2.2,0]);cp(L,BOX(0.22,0.04,0.22),iron,[0,0.16,0]);cp(L,CON(0.15,0.12,4),iron,[0,0.24,0],[0,Math.PI/4,0]);cp(L,BOX(0.16,0.24,0.16),glow,[0,0,0]);cp(L,BOX(0.2,0.03,0.2),iron,[0,-0.14,0]);
+    const L=cg(g,[0.42,2.2,0]);cp(L,BOX(0.22,0.04,0.22),iron,[0,0.16,0]);cp(L,CON(0.15,0.12,4),iron,[0,0.24,0],[0,Math.PI/4,0]);const gm=cp(L,BOX(0.16,0.24,0.16),glow,[0,0,0]);cp(L,BOX(0.2,0.03,0.2),iron,[0,-0.14,0]);
     for(const [a,b] of[[-1,-1],[1,-1],[-1,1],[1,1]])cp(L,BOX(0.02,0.3,0.02),iron,[a*0.09,0.02,b*0.09]);
-    const s=new T.Sprite(halo);s.scale.set(1.6,1.6,1);L.add(s);stylizeProp(g);scene.add(g);g.updateMatrixWorld(true);const wp=new T.Vector3();L.getWorldPosition(wp);LIFE.lanterns.push(wp);};
+    const s=new T.Sprite(halo);s.scale.set(1.6,1.6,1);L.add(s);stylizeProp(g);scene.add(g);g.updateMatrixWorld(true);const wp=new T.Vector3();L.getWorldPosition(wp);LIFE.lanterns.push(wp);LIFE.lamps.push({p:wp,gm,s,mode:0});};
   for(const v of VILLAGES){if(v.sky)continue;const R=v.r||26;
     for(let i=0;i<4;i++){const a=v.yaw+i*Math.PI/2+Math.PI/4;lantern(v.x+Math.cos(a)*9,v.z+Math.sin(a)*9,-a);}
     for(const p of PATHS)for(const [x,z,ox,oz] of[[p[0],p[1],p[2],p[3]],[p[2],p[3],p[0],p[1]]]){const d=Math.hypot(x-v.x,z-v.z);if(d>R+6||d<R-12)continue;const ux=ox-x,uz=oz-z,l=Math.hypot(ux,uz)||1;
       const px=-uz/l*2.6,pz=ux/l*2.6;lantern(x+ux/l*3+px,z+uz/l*3+pz,Math.atan2(uz,ux));}}
+  // lit-on-purpose and put-out versions of the lantern glass
+  LIFE.glowOn=glow.clone();LIFE.glowOn.emissiveIntensity=2.2;LIFE.glowOff=glow.clone();LIFE.glowOff.emissiveIntensity=0;
+  for(const m of[LIFE.glowOn,LIFE.glowOff]){m.onBeforeCompile=glow.onBeforeCompile;m.customProgramCacheKey=glow.customProgramCacheKey;m.userData.styled=1;}
+  LIFE.haloOn=halo.clone();LIFE.haloOn.opacity=0.85;
 }
 function updateLife(dt){
   if(!LIFE.built){if(typeof WX!=='undefined'&&groundTex)lifeBuild();return;}
   const night=1-WX.day,on=smooth(0.25,0.6,night);
   LIFE.glow.emissiveIntensity=on*2.2;LIFE.halo.opacity=on*0.85;
   // the three lanterns nearest you cast real light
-  if(on>0.02){const ps=LIFE.lanterns.map(p=>[p,(p.x-player.x)**2+(p.z-player.z)**2]).sort((a,b)=>a[1]-b[1]);
-    LIFE.lights.forEach((l,i)=>{const q=ps[i];if(q&&q[1]<60*60){l.position.copy(q[0]);l.intensity=on*(1.4+Math.sin(time*7+i*2)*0.08);}else l.intensity=0;});}
+  if(on>0.02||LIFE.forced){const ps=[];for(const L of LIFE.lamps){const k=L.mode===1?1:L.mode===0?on:0;if(k>0.02)ps.push([L.p,(L.p.x-player.x)**2+(L.p.z-player.z)**2,k]);}ps.sort((a,b)=>a[1]-b[1]);
+    LIFE.lights.forEach((l,i)=>{const q=ps[i];if(q&&q[1]<60*60){l.position.copy(q[0]);l.intensity=q[2]*(1.4+Math.sin(time*7+i*2)*0.08);}else l.intensity=0;});}
   else LIFE.lights.forEach(l=>l.intensity=0);
   // fireflies on clear nights, away from deserts and snow
   if(on>0.3&&WX.wet<0.2&&!SKYCTX&&!BROOM.on){biomeW(player.x,player.z,_bw);const ok=_bw[0]+_bw[1]+_bw[2]+_bw[9]+_bw[4]<0.4;LIFE.flyT-=dt;
@@ -7389,7 +7397,7 @@ function bossDefeated(e){
   for(const m of enemies)if(m.minion&&m.state!=='dead')killEnemy(m);
   lightFlash(e.x,e.y+5,e.z,0xb46bff,9,2,90);screenFlash(0.6,'#e6d0ff');shockRing(e.x,e.y+0.5,e.z,0xb46bff,22,1.2);
   for(let i=0;i<120;i++){rsphere(_r,fr(4,20));PA.spawn(e.x,e.y+4,e.z,_r.x,Math.abs(_r.y),_r.z,fr(1,3),fr(0.2,0.6),0.04,0.8,0.5,1,1,0.4,0.1,0.9,4,0.6,1);}
-  SFX.boom(e.x,e.z,1.2);mapDirty=true;updateHud();
+  SFX.boom(e.x,e.z,1.2);mapMark(e.x,e.z,24);updateHud();
   after(1.8,()=>{victoryOpen=true;$('victory').hidden=false;
     $('vstats').textContent='You defeated '+COMBAT.kills+' monster'+(COMBAT.kills===1?'':'s')+' and cleared '+COMBAT.campsCleared+' of '+CAMPS.length+' camps.';
     if(locked)try{document.exitPointerLock();}catch(_){}updatePause();});
@@ -7527,10 +7535,10 @@ function updateCamps(){
     }else if(c.spawned){
       const alive=campAlive(c);
       if(alive===0){c.spawned=false;c.cleared=true;c.respawnAt=time+(c.name?300:150);
-        if(c.name){COMBAT.campsCleared++;toast(c.name+' cleared');questEvent('camp',c.name);xpBurst(c.x,groundH(c.x,c.z)+1.5,c.z,80,c.name+' cleared');healPlayer(25);SFX.cleared();mapDirty=true;}updateHud();}
+        if(c.name){COMBAT.campsCleared++;toast(c.name+' cleared');questEvent('camp',c.name);xpBurst(c.x,groundH(c.x,c.z)+1.5,c.z,80,c.name+' cleared');healPlayer(25);SFX.cleared();mapMark(c.x,c.z,(c.r||10)+4);}updateHud();}
       else if(d>150&&!enemies.some(e=>e.camp===c&&e.aggro&&e.state!=='dead')){
         c.remaining=[];for(const e of enemies)if(e.camp===c&&e.state!=='dead'&&!e.despawn){c.remaining.push(e.type+(e.elite?'*':''));e.despawn=true;}c.spawned=false;}
-    }else if(c.cleared&&time>c.respawnAt&&d>130){c.cleared=false;c.remaining=c.crew.slice();if(c.name)COMBAT.campsCleared=Math.max(0,COMBAT.campsCleared-1);mapDirty=true;}
+    }else if(c.cleared&&time>c.respawnAt&&d>130){c.cleared=false;c.remaining=c.crew.slice();if(c.name)COMBAT.campsCleared=Math.max(0,COMBAT.campsCleared-1);mapMark(c.x,c.z,(c.r||10)+4);}
   }
   // the Hollow King wakes only when you come close to his hollow
   const bd=Math.hypot(player.x-CROWN.x,player.z-CROWN.z);
@@ -8381,8 +8389,133 @@ function updatePrompt(){
   if(BROOM.on&&player.feet-groundH(player.x,player.z)>2.6)return void(promptEl.hidden=true);
   let bd=3.4;for(const o of VILLAGERS){if(!(o.elder||o.merchant)||o.dead)continue;const d=Math.hypot(player.x-o.x,player.z-o.z);if(d<bd){bd=d;nearElder=o;}}
   for(const c of CHESTS){if(!c.vis||c.opened||Math.abs(player.feet-c.y)>2.2)continue;const d=Math.hypot(player.x-c.x,player.z-c.z);if(d<Math.min(bd,2.6)){bd=d;nearElder=c;}}
-  promptEl.hidden=!nearElder;if(nearElder){const t=(touchMode?'':'[E]  ')+(nearElder.chest?'Open the chest':(nearElder.merchant?'Trade with ':'Talk to ')+nearElder.name);if(promptEl.textContent!==t)promptEl.textContent=t;}
+  {const ia=actNearest(nearElder?bd-0.4:9);if(ia)nearElder=ia;}
+  promptEl.hidden=!nearElder;if(nearElder){const t=(touchMode?'':'[E]  ')+(nearElder.act?nearElder.label:nearElder.chest?'Open the chest':(nearElder.merchant?'Trade with ':'Talk to ')+nearElder.name);if(promptEl.textContent!==t)promptEl.textContent=t;}
 }
+/* ── everything you can walk up to and use: press E (or tap the prompt) ── */
+const ACT={flowers:0,picked:[],cool:{},shake:null,bubbles:[],kickT:0,cand:null,pieceScanT:0,piece:-1};
+const VNAMES=['Mara','Tobin','Edda','Fenn','Hal','Isolde','Jory','Kit','Lark','Mott','Nell','Osric','Pim','Quill','Rosa','Sib','Tamsin','Ulf','Vera','Wynn','Bess','Corin','Dot','Elric','Gil','Hester','Ivo','Juno','Lio','Maud'];
+const VLINES={
+  Brookhollow:["The miller swears the wind's been blowing backwards since the wards went out. The miller also swears at the wind, so.","We used to leave the doors open in summer. Now we leave them open so we can run out faster.","If you pass the standing stones, tell them I'm sorry. I used to climb on them."],
+  Eastmere:["I fish the mere every morning. Lately the fish look back.","My grandmother kept a candle in the window for the wards. I keep one too. Can't hurt.","Don't drink from the east shore. Nobody says why. Nobody needs to."],
+  Hearthmoor:["Keep moving. Cold gets in when you stand still. So does gossip.","Something big walks the ridge at night. We hear it breathing.","Fire's the only thing up here that doesn't want to kill you. Most days."],
+  Sandhaven:["Shade's free. Water isn't. Remember that and you'll live.","The dunes move at night. I've watched them. They don't like being watched.","My father found a glass flower in the sand once. Lightning makes them. Lightning, or something else."],
+  Redrock:["Count your steps on the ledges. People who don't, don't come back.","The rock sings when the wind's right. Old folk say it's the canyon remembering.","We mine copper. Mostly copper. Sometimes teeth, and we put those back."],
+  Verdance:["Don't pick the blue ones. Pick anything else. Not the blue ones.","The trees grew a foot last night. All of them. The same foot.","If a path shows up that wasn't there yesterday, don't take it. It isn't for you."],
+  Highwatch:["From the wall you can see three lands and two storms. On a clear day, the third storm.","We light the beacon every night. Nobody's answered in years. We light it anyway.","Watch duty is boring until it isn't. I prefer boring."],
+  Cinderholm:["Mind the cracks. They breathe.","Best steel in the world comes from here. Ask anyone. Ask quickly, before it cools.","The mountain rumbled twice this week. Once is weather. Twice is a conversation."],
+  Saltmere:["Tide's been strange. Comes in fast, leaves slow, like it doesn't want to go.","Found a bottle on the beach with a note in it. Just said 'not yet'.","Gulls won't land on the north rocks any more. Gulls land on anything."],
+  Sporewick:["Breathe through your nose. Or don't breathe. Just not through your mouth.","The glowing ones are safe to eat. The ones that glow back are not.","We don't name the mushrooms here. They've already got names. They told us."],
+  Aeloria:["Down there you have ground. Up here we have faith and very good rope.","The storm keeps the world out. Lately I wonder what it keeps in.","Mind the wind on the bridges. It has opinions."]
+};
+const VLINES_ANY=["Morning, evening, whatever it is. Hard to tell with you wizards about.","You've got soot on your sleeve. Fire type, are you?","My boy wants to be a wizard. I told him to be a baker. Nobody throws fireballs at bakers.","If you see a goat with a bell, he's ours. If he's not wearing the bell, he's someone else's."];
+const PIP_LINES=["{g}. Then snacks.","{g}. I believe in you. Mostly.","Lost? Press M for the map. Really lost? Follow the glowing beam.","Don't tell anyone, but I'm scared of geese.","You can shake trees, you know. Sometimes apples fall out. Sometimes worse things."];
+const pick=a=>a[Math.floor(Math.random()*a.length)];
+const _sayV=new T.Vector3();
+// a speech bubble that hangs over someone in the world
+function say(x,y,z,who,text,dur){
+  for(const b of ACT.bubbles)if(b.who===who&&who){b.el.remove();b.dead=true;}ACT.bubbles=ACT.bubbles.filter(b=>!b.dead);
+  const el=document.createElement('div');el.className='say';el.innerHTML=(who?'<b></b>':'')+'<span></span>';if(who)el.querySelector('b').textContent=who;el.querySelector('span').textContent=text;
+  document.body.appendChild(el);ACT.bubbles.push({el,x,y,z,who,until:time+(dur||Math.min(7,2.8+text.length*0.045))});
+}
+function storyGoal(){const s=STORY[SKILL.story];return s?s.obj:null;}
+function villagerLine(o){
+  const v=o.v,night=WX.t<0.22||WX.t>0.8,L=[];
+  if(v.fear>time)return 'Stay back! Please!';
+  if(player.hp<player.max*0.35)L.push("You're bleeding on my boots. Go and see someone about that.");
+  if(night)L.push("Get inside, wizard. The nights are longer than they used to be.","Can't sleep. Every time I close my eyes I hear digging.");
+  if(WX.wet>0.4)L.push("Rain's good for the turnips. Bad for my knees.","Storm like this, you can almost hear the old wards trying to hum.");
+  if(SKILL.story>=2)L.push("They say the Hollow King's gone. My cousin says he's only resting. My cousin says a lot of things.","Something lifted when that crown broke. You could feel it. Even the bread rose better.");
+  if(SKILL.story>=6)L.push("There's a hole in the sky over the desert. A hole. In the sky. I'd like that fixed.");
+  const own=VLINES[v.name]||[];for(let i=0;i<2;i++)L.push(...own);L.push(...VLINES_ANY);
+  let t;do{t=pick(L);}while(L.length>1&&t===o.lastLine);o.lastLine=t;return t;
+}
+// what you are standing near, best first; each kind keeps one reusable entry
+const AK={};
+function ak(k,label,act){const o=AK[k]||(AK[k]={act:null,label:'',d:0});o.label=label;o.act=act;return o;}
+function actNearest(best){
+  if(BROOM.on||player.dead||CUT.on)return null;
+  const px=player.x,pz=player.z,fx=-Math.sin(player.yaw),fz=-Math.cos(player.yaw);let out=null;
+  const facing=(x,z,d)=>d<0.9||((x-px)*fx+(z-pz)*fz)/d>0.55;
+  const offer=(d,o)=>{if(d<best){best=d;out=o;}};
+  // people come first: they count as a little closer than they are
+  for(const o of VILLAGERS){if(o.elder||o.merchant||o.dead)continue;const d=Math.hypot(o.x-px,o.z-pz);if(d<3.2&&d-0.6<best){const nm=o.nm||(o.nm=pick(VNAMES));
+    offer(d-0.6,ak('vil',(ACT.flowers&&o.v.fear<time?'Give flowers to ':'Talk to ')+nm,()=>talkVillager(o)));}}
+  if(FAIRY.init){const d=Math.hypot(FAIRY.x-px,FAIRY.z-pz);if(d<3)offer(d-0.5,ak('pip','Talk to Pip',talkPip));}
+  if(typeof LIFE!=='undefined'&&LIFE.signs)for(const s of LIFE.signs){const d=Math.hypot(s.x-px,s.z-pz);if(d<2.8)offer(d,ak('sign','Read the signpost',()=>readSign(s)));}
+  if(typeof LIFE!=='undefined'&&LIFE.lamps)for(const L of LIFE.lamps){const d=Math.hypot(L.p.x-px,L.p.z-pz);if(d<2.4){const lit=lampLit(L);offer(d,ak('lamp',lit?'Put out the lantern':'Light the lantern',()=>toggleLamp(L)));}}
+  {const d=Math.hypot(WELL.x-px,WELL.z-pz);if(d<2.8)offer(d,ak('well','Drink from the well',drinkWell));}
+  {const d=Math.hypot(MILL.x-px,MILL.z-pz);if(d<6.5)offer(d-2,ak('mill','Push the windmill sails',pushMill));}
+  for(const c of CAMPS){if(!c.cleared||c.sky)continue;const d=Math.hypot(c.x-px,c.z-pz);if(d<4)offer(d,ak('rest',(WX.t<0.22||WX.t>0.8)?'Sleep by the fire until morning':'Rest at the camp',()=>restAt(c)));}
+  // trees and flowers only when you face them, so walking past isn't noisy
+  for(let i=0;i<TR.n;i++){const dx=TR.x[i]-px,dz=TR.z[i]-pz;if(Math.abs(dx)>4||Math.abs(dz)>4)continue;const d=Math.hypot(dx,dz),r=0.9+TR.s[i]*0.6;if(d<r+1.2&&TR.grow[i]>=1&&facing(TR.x[i],TR.z[i],d))offer(d-r+0.6,ak('tree','Shake the tree',()=>shakeTree(i)));}
+  if(best>0.9)for(let i=0;i<FL.n;i++){if(!FL.alive[i])continue;const dx=FL.x[i]-px,dz=FL.z[i]-pz;if(Math.abs(dx)>1.6||Math.abs(dz)>1.6)continue;const d=Math.hypot(dx,dz);if(d<1.5&&facing(FL.x[i],FL.z[i],d))offer(d+0.3,ak('flower','Pick the flowers',()=>pickFlower(i)));}
+  // loose rubble you can kick
+  if(time>ACT.pieceScanT){ACT.pieceScanT=time+0.15;ACT.piece=-1;let bd=2.2;for(let i=0;i<pn;i++){if(pstate[i]!==S_RUBBLE)continue;const dx=pp[i*3]-px,dz=pp[i*3+2]-pz;if(Math.abs(dx)>2.2||Math.abs(dz)>2.2)continue;
+      if(Math.abs(pp[i*3+1]-player.feet)>1.6||ph[i*3]*ph[i*3+1]*ph[i*3+2]>0.12)continue;const d=Math.hypot(dx,dz);if(d<bd&&facing(pp[i*3],pp[i*3+2],d)){bd=d;ACT.piece=i;}}}
+  if(ACT.piece>=0&&pstate[ACT.piece]===S_RUBBLE){const i=ACT.piece;offer(Math.hypot(pp[i*3]-px,pp[i*3+2]-pz)+0.4,ak('kick','Kick the block',()=>kickPiece(i)));}
+  return out;
+}
+function talkVillager(o){
+  const y=groundH(o.x,o.z)+2.2;o.talkT=time+4;
+  if(ACT.flowers>0&&o.v.fear<time){ACT.flowers--;const g=3+Math.floor(Math.random()*6);SKILL.gold+=g;updateHud();
+    say(o.x,y,o.z,o.nm,pick(["For me? Nobody's brought me flowers since before the wards went quiet.","These smell like spring. Here, it isn't much, but take it.","Oh! I'll put these on the sill. Thank you, wizard."]));feed('+'+g+' gold','#ffd98a');SFX.pickup();return;}
+  say(o.x,y,o.z,o.nm,villagerLine(o));
+}
+function talkPip(){const g=storyGoal(),t=g?pick(PIP_LINES).replace('{g}',g):"You did it. All of it. I need a minute.";say(FAIRY.x,FAIRY.y+0.5,FAIRY.z,'Pip',t);}
+function readSign(s){
+  const fx=-Math.sin(player.yaw),fz=-Math.cos(player.yaw);let best=null,bs=-2;
+  const lines=s.arms.map(a=>{const d=Math.hypot(a.x-s.x,a.z-s.z),c=a.ux*fx+a.uz*fz;if(c>bs){bs=c;best=a;}return a.name+'  ·  '+(d>950?(d/1000).toFixed(1)+' km':Math.round(d/10)*10+' m');});
+  say(s.x,groundH(s.x,s.z)+2.0,s.z,'',lines.join('\n'),5);
+  if(best){waypoint={x:best.x,z:best.z};toast('Waypoint: '+best.name);}SFX.pickup();
+}
+function lampLit(L){const night=smooth(0.25,0.6,1-WX.day);return L.mode===1||(L.mode===0&&night>0.3);}
+function toggleLamp(L){const lit=lampLit(L);L.mode=lit?-1:1;LIFE.forced=LIFE.lamps.some(q=>q.mode===1);
+  L.gm.material=L.mode===1?LIFE.glowOn:LIFE.glowOff;L.s.material=LIFE.haloOn;L.s.visible=L.mode===1;
+  if(L.mode===1){sNoise({dur:0.35,f0:2200,f1:600,g:0.06,wet:0.3});sTone({dur:0.25,f0:180,f1:120,g:0.05});}else sNoise({dur:0.3,f0:900,f1:200,g:0.05,wet:0.2});}
+function drinkWell(){
+  if(time<(ACT.cool.well||0)){say(WELL.x,groundH(WELL.x,WELL.z)+2.4,WELL.z,'','The bucket is still coming up.',2);return;}
+  ACT.cool.well=time+15;SFX.splash(0.5);healPlayer(Math.round(player.max*0.3));feed('Cold, and it tastes of stone. You feel better.','#bfe3ff');
+}
+function pushMill(){mill.boost=Math.min(6,mill.boost+2.4);playS('wood',{g:0.6});shake(0.15,MILL.x,MILL.z);feed('The sails groan and pick up speed.','#e8dcc0');}
+function restAt(c){
+  if(time<(ACT.cool.rest||0))return;ACT.cool.rest=time+6;
+  const night=WX.t<0.22||WX.t>0.8,f=$('restfade');f.classList.add('on');
+  after(1.3,()=>{healPlayer(player.max);if(night){if(WX.t>0.8)WX.dayNo++;WX.t=0.27;}f.classList.remove('on');feed(night?'You sleep by the fire until dawn.':'You rest a while by the fire.','#ffd9a0');});
+}
+function shakeTree(i){
+  const x=TR.x[i],z=TR.z[i],y=TR.y[i]+TR.s[i]*3.2,burnt=TR.fx[i*2]>0.5,froz=TR.fx[i*2+1]>0.5;
+  ACT.shake={i,t:0};playS('wood',{g:0.35});
+  for(let k=0;k<26;k++){const a=Math.random()*6.283,r=Math.random()*TR.s[i]*1.6;
+    if(burnt)PB.spawn(x+Math.cos(a)*r,y+fr(-0.8,0.8),z+Math.sin(a)*r,fr(-0.4,0.4),fr(-0.2,0.4),fr(-0.4,0.4),fr(1.5,3),0.3,1.2,0.25,0.24,0.23,0.6,0.35,0.34,0.33,0,0.6);
+    else PA.spawn(x+Math.cos(a)*r,y+fr(-0.8,0.8),z+Math.sin(a)*r,fr(-0.5,0.5),fr(-0.6,0.2),fr(-0.5,0.5),fr(1.6,3),0.13,0.1,froz?0.85:0.35,froz?0.95:0.72,froz?1:0.25,1,froz?0.8:0.45,froz?0.9:0.6,froz?1:0.18,0.9,0.4);}
+  if(burnt||froz||time<(ACT.cool['t'+i]||0))return;ACT.cool['t'+i]=time+45;
+  if(Math.random()<0.35){after(0.5,()=>{healPlayer(10);feed('An apple drops. Crisp.','#c8f0a0');SFX.pickup();});}
+}
+function pickFlower(i){
+  const x=FL.x[i],z=FL.z[i],y=groundH(x,z)+0.3;killFlower(i);ACT.picked.push([i,time+150]);ACT.flowers++;
+  for(let k=0;k<10;k++)PA.spawn(x,y,z,fr(-0.6,0.6),fr(0.3,1.2),fr(-0.6,0.6),fr(0.8,1.4),0.08,0.05,1,0.6,0.8,1,1,0.85,0.9,1.5,0.4);
+  SFX.pickup();feed('Flowers ('+ACT.flowers+'). Someone might like these.','#ffc8e0');
+}
+function kickPiece(i){
+  if(pstate[i]!==S_RUBBLE)return;const fx=-Math.sin(player.yaw),fz=-Math.cos(player.yaw);wake(i);
+  pv[i*3]=fx*fr(6,8);pv[i*3+1]=fr(2.5,4);pv[i*3+2]=fz*fr(6,8);playS('stone',{g:0.5});
+}
+// each frame: bubbles follow their speaker, a shaken tree sways, picked flowers regrow, talking villagers stop and look at you
+function updateAct(dt){
+  for(const b of ACT.bubbles){if(time>b.until||homeOpen){b.el.remove();b.dead=true;continue;}
+    _sayV.set(b.x,b.y,b.z).project(camera);const vis=Math.hypot(b.x-player.x,b.z-player.z)<22&&_sayV.z<1&&Math.abs(_sayV.x)<1.2&&Math.abs(_sayV.y)<1.2;b.el.style.display=vis?'':'none';
+    if(vis){b.el.style.left=((_sayV.x+1)/2*innerWidth).toFixed(0)+'px';b.el.style.top=((1-_sayV.y)/2*innerHeight).toFixed(0)+'px';b.el.style.opacity=Math.min(1,(b.until-time)*2).toFixed(2);}}
+  ACT.bubbles=ACT.bubbles.filter(b=>!b.dead);
+  if(ACT.shake){const s=ACT.shake;s.t+=dt;const i=s.i;treeMatrix(i);if(s.t<1.2){const k=Math.sin(s.t*26)*0.07*(1-s.t/1.2);_Q.setFromAxisAngle(_Y,TR.rot[i]);_Qt.setFromAxisAngle(_X,k);_Q.multiply(_Qt);
+      TR.mesh.getMatrixAt(i,_M);_M.decompose(_P,_Qt2,_S);_M.compose(_P,_Q,_S);TR.mesh.setMatrixAt(i,_M);TR.mesh.instanceMatrix.needsUpdate=true;}else ACT.shake=null;}
+  for(let k=ACT.picked.length-1;k>=0;k--){const [i,at]=ACT.picked[k];if(time>at){ACT.picked.splice(k,1);if(!FL.alive[i]){FL.alive[i]=1;FL.t[i]=0;FL.cur[i]=0;FL.anim.push(i);}}}
+  // a lantern you lit or put out goes back to normal once the hour agrees with you
+  if(LIFE.lamps&&frameN%30===0){const nat=smooth(0.25,0.6,1-WX.day)>0.3;for(const L of LIFE.lamps){if(L.mode===0)continue;if((L.mode===1&&nat)||(L.mode===-1&&!nat)){L.mode=0;L.gm.material=LIFE.glow;L.s.material=LIFE.halo;L.s.visible=true;}}LIFE.forced=LIFE.lamps.some(q=>q.mode===1);}
+  for(const o of VILLAGERS){if(!o.talkT||time>o.talkT)continue;o.wp=[o.x,o.z];o.wT=0.5;const a=Math.atan2(player.x-o.x,player.z-o.z);o.yaw+=Math.atan2(Math.sin(a-o.yaw),Math.cos(a-o.yaw))*Math.min(1,dt*6);}
+}
+const _Qt=new T.Quaternion(),_Qt2=new T.Quaternion(),_X=new T.Vector3(1,0,0);
+(()=>{const f=document.createElement('div');f.id='restfade';document.body.appendChild(f);})();
 /* elder dialog */
 let dialogOpen=false,dialogQuest=null;
 /* every elder has their own voice */
@@ -8400,7 +8533,7 @@ const VOICE={
   Aeloria:{hi:"You came up through the storm. Few would. Speak.",offer:["Aeloria has need of you.","Once more, wizard. Aeloria asks."],wait:"What news from the isles?",done:"Aeloria remembers its friends. You will always be welcome here."}
 };
 function openDialog(o){
-  if(!o)return;if(o.chest){openChest(o);return;}dialogOpen=true;dialogQuest=null;if(locked)try{document.exitPointerLock();}catch(_){}
+  if(!o)return;if(o.act){o.act();return;}if(o.chest){openChest(o);return;}dialogOpen=true;dialogQuest=null;if(locked)try{document.exitPointerLock();}catch(_){}
   const v=o.v,dq=$('dquest'),acc=$('daccept'),VO=VOICE[v.name]||{};$('dname').textContent=o.name+' of '+v.name;
   if(v.fear>time){$('dtext').textContent='Stay back! You have blood on your hands. Leave '+v.name+' alone.';dq.innerHTML='';acc.hidden=true;}
   else if(o.merchant){dialogOpen=false;openShop(o);return;}
@@ -8843,7 +8976,7 @@ function updateWorld(dt){
     const el=$('fx'),html=fx.map(f=>'<span class="st '+f[0]+'">'+f[1]+'</span>').join('');if(el.innerHTML!==html)el.innerHTML=html;updateStudyHud();}
   // waystones
   for(const w of WAYSTONES){if(w.found)continue;if(Math.hypot(player.x-w.x,player.z-w.z)<10){w.found=true;setWayLit(w);banner('Waystone found',w.name+' · travel here from the map (M)');SFX.learn();
-    if(!SKILL.ws.includes(w.name))SKILL.ws.push(w.name);queueSave();mapDirty=true;}}
+    if(!SKILL.ws.includes(w.name))SKILL.ws.push(w.name);queueSave();mapMark(w.x,w.z,8);}}
   for(const w of WAYSTONES)if(w.found){w.cr.rotation.y+=dt*1.2;w.cr.position.y=3.5+Math.sin(time*2+w.x)*0.12;}
   lavaU.uT.value=time;updateBolts(dt);updateAllies(dt);updateStudy(dt);updateSpirits(dt);updateBuffs(dt);updateNodes(dt);
 }
@@ -8855,7 +8988,7 @@ function travelTo(w){
 /* per-frame */
 function updateRPG(dt){
   if(dt<=0)return;
-  updateWorld(dt);updateFireballs(dt);updateLoot(dt);updateVillagerFates(dt);updatePrompt();
+  updateWorld(dt);updateFireballs(dt);updateLoot(dt);updateVillagerFates(dt);updatePrompt();updateAct(dt);
   blockFlushT-=dt;if(blockFlushT<=0){blockFlushT=0.7;if(blockXP>0){const n=blockXP;blockXP=0;{const rec=time-lastBoom.t<1.6&&Math.hypot(lastBoom.x-player.x,lastBoom.z-player.z)<160,bx=rec?lastBoom.x:player.x,bz=rec?lastBoom.z:player.z;xpBurst(bx,groundH(bx,bz)+1.2,bz,n,'destruction',true);}questEvent('blocks',null,n);dustAcc+=n;if(dustAcc>=25){const k=Math.floor(dustAcc/25);dustAcc-=k*25;pickup('dust',k);}}}
   if(trackerDirty)renderTracker();
   if(saveT>0&&time>saveT){saveT=-1;saveGame();}
