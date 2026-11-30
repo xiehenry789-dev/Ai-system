@@ -141,7 +141,124 @@ player:SetAttribute("LoadingDone", true)
 task.wait(1.3)
 conn:Disconnect()
 gui:Destroy()
-]]></ProtectedString></Properties></Item></Item><Item class="Lighting" referent="RBX3"><Properties><string name="Name">Lighting</string><token name="Technology">4</token></Properties></Item><Item class="ReplicatedStorage" referent="RBX16"><Properties><string name="Name">ReplicatedStorage</string></Properties><Item class="Folder" referent="RBX6"><Properties><string name="Name">Shared</string></Properties><Item class="ModuleScript" referent="RBX4"><Properties><string name="Name">Config</string><ProtectedString name="Source"><![CDATA[-- Wizard Meadow: everything the server and the players' clients both need to know.
+]]></ProtectedString></Properties></Item></Item><Item class="Lighting" referent="RBX3"><Properties><string name="Name">Lighting</string><token name="Technology">4</token></Properties></Item><Item class="ReplicatedStorage" referent="RBX18"><Properties><string name="Name">ReplicatedStorage</string></Properties><Item class="Folder" referent="RBX8"><Properties><string name="Name">Shared</string></Properties><Item class="ModuleScript" referent="RBX4"><Properties><string name="Name">Assets</string><ProtectedString name="Source"><![CDATA[-- The models exported from the browser game (tools/export_models.js) and imported into Studio
+-- as three models named World, Monsters and Characters. This finds them, sizes each piece
+-- exactly as it is in the original, and places it. If they have not been imported yet,
+-- everything returns nil and the game builds its own stand-ins instead.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local Models = require(script.Parent:WaitForChild("Models"))
+
+local Assets = {}
+local GROUPS = { "World", "Monsters", "Characters" }
+
+-- the server gathers the imported models into ReplicatedStorage, wherever they were left
+function Assets.collect()
+	if not RunService:IsServer() then
+		return
+	end
+	local folder = ReplicatedStorage:FindFirstChild("ImportedModels") or Instance.new("Folder")
+	folder.Name = "ImportedModels"
+	folder.Parent = ReplicatedStorage
+	for _, g in ipairs(GROUPS) do
+		if not folder:FindFirstChild(g) then
+			local found = ReplicatedStorage:FindFirstChild(g) or workspace:FindFirstChild(g) or game:GetService("ServerStorage"):FindFirstChild(g)
+			if found then
+				found.Parent = folder
+			end
+		end
+	end
+end
+
+local function source(group, name)
+	local folder = ReplicatedStorage:FindFirstChild("ImportedModels")
+	local root = folder and folder:FindFirstChild(group)
+	if not root then
+		return nil
+	end
+	local m = root:FindFirstChild(name, true)
+	if m and (m:IsA("MeshPart") or m:IsA("Model")) then
+		return m
+	end
+	return nil
+end
+
+function Assets.has(group, name)
+	return source(group, name) ~= nil
+end
+
+function Assets.size(group, name)
+	return Models.Sizes[group] and Models.Sizes[group][name]
+end
+
+-- a copy, anchored, sized exactly as in the original game; nil if it was never imported
+function Assets.get(group, name)
+	local src = source(group, name)
+	if not src then
+		return nil
+	end
+	local c = src:Clone()
+	local want = Assets.size(group, name)
+	if c:IsA("MeshPart") then
+		if want then
+			c.Size = want
+		end
+		c.Anchored = true
+	else
+		for _, d in ipairs(c:GetDescendants()) do
+			if d:IsA("BasePart") then
+				d.Anchored = true
+			end
+		end
+		if want then
+			local _, size = c:GetBoundingBox()
+			local k = want.Y / math.max(0.01, size.Y)
+			if math.abs(k - 1) > 0.02 then
+				c:ScaleTo(c:GetScale() * k)
+			end
+		end
+	end
+	return c
+end
+
+-- put a copy on the ground: `ground` is a CFrame at the foot of where it should stand
+function Assets.place(obj, ground, parent)
+	if obj:IsA("MeshPart") then
+		obj.CFrame = ground * CFrame.new(0, obj.Size.Y / 2, 0)
+	else
+		local box, size = obj:GetBoundingBox()
+		local rel = box:ToObjectSpace(obj:GetPivot())
+		obj:PivotTo(ground * CFrame.new(0, size.Y / 2, 0) * rel)
+	end
+	obj.Parent = parent or workspace
+	return obj
+end
+
+-- every BasePart in it (a MeshPart is its own only part)
+function Assets.parts(obj)
+	if obj:IsA("BasePart") then
+		return { obj }
+	end
+	local out = {}
+	for _, d in ipairs(obj:GetDescendants()) do
+		if d:IsA("BasePart") then
+			out[#out + 1] = d
+		end
+	end
+	return out
+end
+
+-- height of a copy
+function Assets.height(obj)
+	if obj:IsA("BasePart") then
+		return obj.Size.Y
+	end
+	local _, size = obj:GetBoundingBox()
+	return size.Y
+end
+
+return Assets
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX5"><Properties><string name="Name">Config</string><ProtectedString name="Source"><![CDATA[-- Wizard Meadow: everything the server and the players' clients both need to know.
 -- Distances are in studs (a Roblox character is about 5 studs tall).
 
 local Config = {}
@@ -227,7 +344,119 @@ Config.PipTips = {
 }
 
 return Config
-]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX5"><Properties><string name="Name">Spellbook</string><ProtectedString name="Source"><![CDATA[-- Generated by tools/gen_spellbook.py from the browser game. Do not edit by hand.
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX6"><Properties><string name="Name">Models</string><ProtectedString name="Source"><![CDATA[-- Generated by tools/gen_models.py. The size (studs) of every model exported from the browser game,
+-- and the layout of each exported house.
+local Models = {}
+Models.Sizes = {
+	World = {
+		["OldTower"] = Vector3.new(24.8, 61.4, 25.4),
+		["Windmill"] = Vector3.new(19.2, 37.1, 19.2),
+		["Well"] = Vector3.new(8.4, 10.9, 8.4),
+		["Ruins"] = Vector3.new(53.5, 14.8, 51.9),
+		["Cottage"] = Vector3.new(24.6, 19.2, 18.6),
+		["StandingStones"] = Vector3.new(50, 12.3, 57.3),
+		["House1"] = Vector3.new(15.7, 14.9, 19.7),
+		["House2"] = Vector3.new(17, 14.9, 14.9),
+		["House3"] = Vector3.new(17.4, 12.5, 14.2),
+		["House4"] = Vector3.new(17.2, 12.3, 13.7),
+		["Lantern"] = Vector3.new(1.4, 7.5, 1.7),
+		["Signpost"] = Vector3.new(7.5, 8.3, 8.2),
+		["Chest"] = Vector3.new(2.4, 2.4, 3.1),
+		["Tree1"] = Vector3.new(17.3, 23.3, 18.2),
+		["Tree2"] = Vector3.new(16.9, 18.7, 15.8),
+		["Tree3"] = Vector3.new(16.1, 21.5, 16),
+		["Tree4"] = Vector3.new(14.8, 19.6, 13.9),
+		["WindmillSails"] = Vector3.new(38.2, 38.4, 4.4),
+	},
+	AllMonsters = {
+		["imp"] = Vector3.new(2.4, 4.6, 3.6),
+		["golem"] = Vector3.new(7.4, 9.1, 3.1),
+		["wisp"] = Vector3.new(4.7, 3.8, 4.6),
+		["archer"] = Vector3.new(2.4, 4.8, 4.2),
+		["brute"] = Vector3.new(6.3, 7.8, 5.6),
+		["spider"] = Vector3.new(6.3, 2.7, 4.7),
+		["boss"] = Vector3.new(17.9, 29.1, 8.2),
+		["frostwolf"] = Vector3.new(2.1, 4, 7.2),
+		["icegolem"] = Vector3.new(7.6, 9.1, 5.5),
+		["scorpion"] = Vector3.new(5.1, 5.6, 6.4),
+		["mummy"] = Vector3.new(2.5, 6.1, 2.3),
+		["fireimp"] = Vector3.new(4.2, 2.2, 10.7),
+		["magmagolem"] = Vector3.new(6.2, 4.5, 5.4),
+		["bog"] = Vector3.new(4.2, 2.4, 13.9),
+		["swampwisp"] = Vector3.new(1.4, 0.5, 1.2),
+		["crystalgolem"] = Vector3.new(6.3, 5.2, 9),
+		["shardwisp"] = Vector3.new(6.8, 6.8, 3),
+		["raider"] = Vector3.new(2.3, 6.4, 2.2),
+		["basilisk"] = Vector3.new(4, 2.1, 10.3),
+		["stalker"] = Vector3.new(2.1, 4.1, 10.3),
+		["vinehorror"] = Vector3.new(3.9, 7, 6.4),
+		["junglespider"] = Vector3.new(9, 8.3, 8.3),
+		["skeleton"] = Vector3.new(2.9, 6.2, 3.6),
+		["ghost"] = Vector3.new(3, 5.9, 3),
+		["crab"] = Vector3.new(7.8, 3.1, 7.1),
+		["shroomling"] = Vector3.new(3.3, 4.4, 3.3),
+		["stormwisp"] = Vector3.new(4.5, 6.7, 4.5),
+		["cavespider"] = Vector3.new(3.6, 3.6, 6.6),
+		["griffin"] = Vector3.new(10.7, 5.2, 7.8),
+		["cinderimp"] = Vector3.new(2.9, 5.5, 3),
+		["naga"] = Vector3.new(2.4, 6.6, 8.9),
+		["lavahound"] = Vector3.new(11.1, 3, 12),
+		["sporebeast"] = Vector3.new(8.4, 12.4, 8.3),
+		["skyguard"] = Vector3.new(6.3, 5, 2.2),
+		["seabrute"] = Vector3.new(3.5, 3.3, 3.6),
+		["obsidiangolem"] = Vector3.new(4.4, 7.7, 6.3),
+		["greenslime"] = Vector3.new(3.3, 2.7, 3.2),
+		["frostslime"] = Vector3.new(6.6, 2.1, 3.5),
+		["duskbat"] = Vector3.new(5.3, 1.7, 1.9),
+		["gravebat"] = Vector3.new(2.6, 7.2, 2.7),
+		["oakheart"] = Vector3.new(8.5, 14.9, 7.3),
+		["sandwyrm"] = Vector3.new(3.5, 14.2, 4.1),
+		["mirebeetle"] = Vector3.new(6.7, 4, 6.6),
+		["shellback"] = Vector3.new(10.5, 2.2, 5.8),
+		["crystalbeetle"] = Vector3.new(4.1, 9.1, 3.6),
+		["emberelem"] = Vector3.new(6.8, 3, 7.1),
+		["stormelem"] = Vector3.new(1, 2.4, 1),
+		["sentinel"] = Vector3.new(10.2, 7.5, 2.8),
+		["g_rimefang"] = Vector3.new(6.4, 11.9, 21.6),
+		["g_pyraxis"] = Vector3.new(13.5, 7, 34.2),
+		["g_sekhmara"] = Vector3.new(7.2, 29.8, 8.7),
+		["g_mothermire"] = Vector3.new(11.6, 6.6, 38.8),
+		["g_prismwarden"] = Vector3.new(13.9, 11.4, 19.8),
+		["g_kharr"] = Vector3.new(5.1, 14, 4.8),
+		["g_thornwood"] = Vector3.new(19.8, 18.3, 18.3),
+		["g_bonetyrant"] = Vector3.new(7.5, 16.1, 9.3),
+		["g_stormbeak"] = Vector3.new(23.6, 11.4, 17.1),
+		["g_ashmaw"] = Vector3.new(26.6, 7.3, 28.8),
+		["g_kragmaw"] = Vector3.new(22.5, 8.9, 20.7),
+		["g_sporemother"] = Vector3.new(16.8, 24.8, 16.6),
+		["g_seraph"] = Vector3.new(18.4, 13.5, 5.1),
+	},
+	Monsters = {
+		["imp"] = Vector3.new(2.4, 4.6, 3.6),
+		["boss"] = Vector3.new(17.9, 29.1, 8.2),
+		["frostwolf"] = Vector3.new(2.1, 4, 7.2),
+		["greenslime"] = Vector3.new(3.3, 2.7, 3.2),
+	},
+	Characters = {
+		["Villager1"] = Vector3.new(1.6, 5.3, 1.7),
+		["Villager2"] = Vector3.new(1.9, 6, 1.9),
+		["Villager3"] = Vector3.new(1.8, 5.4, 1.8),
+		["Villager4"] = Vector3.new(1.8, 5.8, 1.9),
+		["Elder"] = Vector3.new(2.6, 6.4, 2.6),
+		["Merchant"] = Vector3.new(2.2, 6, 2),
+		["Pip"] = Vector3.new(1.6, 0.8, 0.3),
+		["Staff"] = Vector3.new(1.2, 4.6, 1.8),
+	},
+}
+Models.Houses = {
+	House1 = { W = 13.86, D = 13.48, Tk = 1.02, ix = 5.85, iz = 5.66, bed = { -4.2, -2.66 }, hearth = { 4.95, -1.2 }, drawers = { -5.04, 3.8 } },
+	House2 = { W = 15.58, D = 13.37, Tk = 1.02, ix = 6.71, iz = 5.61, bed = { -5.06, -2.61 }, hearth = { 5.81, -1.2 }, drawers = { -5.9, 3.75 } },
+	House3 = { W = 15.91, D = 12.61, Tk = 1.02, ix = 6.88, iz = 5.23, bed = { -5.23, -2.23 }, hearth = { 5.98, -1.2 }, drawers = { -6.07, 3.37 } },
+	House4 = { W = 15.79, D = 12.09, Tk = 1.02, ix = 6.82, iz = 4.97, bed = { -5.17, -1.97 }, hearth = { 5.92, -1.2 }, drawers = { -6.01, 3.11 } },
+}
+Models.MillHub = { offset = Vector3.new(-0.94, 27.00, 9.10), yaw = -0.1028 }
+return Models
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX7"><Properties><string name="Name">Spellbook</string><ProtectedString name="Source"><![CDATA[-- Generated by tools/gen_spellbook.py from the browser game. Do not edit by hand.
 -- The Grimoire of Meadowvale: one hundred spells in ten schools.
 
 local Book = {}
@@ -465,7 +694,7 @@ function Book.power(i, rank)
 end
 
 return Book
-]]></ProtectedString></Properties></Item></Item><Item class="Folder" referent="RBX15"><Properties><string name="Name">ClientModules</string></Properties><Item class="ModuleScript" referent="RBX7"><Properties><string name="Name">Cutscene</string><ProtectedString name="Source"><![CDATA[-- Cutscenes: the camera flies between shots while the story is told underneath.
+]]></ProtectedString></Properties></Item></Item><Item class="Folder" referent="RBX17"><Properties><string name="Name">ClientModules</string></Properties><Item class="ModuleScript" referent="RBX9"><Properties><string name="Name">Cutscene</string><ProtectedString name="Source"><![CDATA[-- Cutscenes: the camera flies between shots while the story is told underneath.
 -- The opening shows a ward's light dying, imps crawling out, the tower, and your eyes opening.
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
@@ -661,10 +890,11 @@ function Cutscene.play(name, done)
 end
 
 return Cutscene
-]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX8"><Properties><string name="Name">Fairy</string><ProtectedString name="Source"><![CDATA[-- Pip, a small fairy with pink hair, a leaf-green dress and four glassy wings, who floats
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX10"><Properties><string name="Name">Fairy</string><ProtectedString name="Source"><![CDATA[-- Pip, a small fairy with pink hair, a leaf-green dress and four glassy wings, who floats
 -- just ahead of you on the left so you can always see her.
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
+local Assets = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Assets"))
 
 local Fairy = {}
 local player = Players.LocalPlayer
@@ -716,7 +946,44 @@ light.Parent = glow
 local pos = nil
 Fairy.visible = true
 
+-- if the original Pip was imported, she replaces this stand-in (twice her size, so you can see her)
+local original
+local function useOriginal()
+	if original or not Assets.has("Characters", "Pip") then
+		return
+	end
+	original = Assets.get("Characters", "Pip")
+	for _, p in ipairs(Assets.parts(original)) do
+		p.CanCollide = false
+		p.CanQuery = false
+		p.CastShadow = false
+	end
+	if original:IsA("BasePart") then
+		original.Size = original.Size * 2
+	else
+		original:ScaleTo(original:GetScale() * 2)
+	end
+	original.Parent = model
+	for _, p in ipairs(parts) do
+		if p.part ~= glow then
+			p.part.Transparency = 1
+		end
+	end
+	for _, w in ipairs(wings) do
+		w.part.Transparency = 1
+	end
+end
+
 function Fairy.start()
+	task.spawn(function()
+		for _ = 1, 30 do
+			useOriginal()
+			if original then
+				break
+			end
+			task.wait(1)
+		end
+	end)
 	RunService:BindToRenderStep("Pip", Enum.RenderPriority.Camera.Value + 2, function(dt)
 		local char = player.Character
 		local head = char and char:FindFirstChild("Head")
@@ -733,6 +1000,15 @@ function Fairy.start()
 		for _, p in ipairs(parts) do
 			p.part.CFrame = body * p.offset
 		end
+		if original then
+			-- she faces you, with a little sway as she hovers
+			local cfp = body * CFrame.Angles(0, math.pi, math.sin(t * 3) * 0.08)
+			if original:IsA("BasePart") then
+				original.CFrame = cfp
+			else
+				original:PivotTo(cfp)
+			end
+		end
 		local flap = math.sin(t * 28) * 0.7
 		for _, w in ipairs(wings) do
 			w.part.CFrame = body * CFrame.new(w.side * 0.12, w.y + 0.1, 0.2) * CFrame.Angles(0, w.side * (0.5 + flap), w.side * 0.35) * CFrame.new(w.side * w.len / 2, 0, 0)
@@ -741,7 +1017,7 @@ function Fairy.start()
 end
 
 return Fairy
-]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX9"><Properties><string name="Name">Grimoire</string><ProtectedString name="Source"><![CDATA[-- The Grimoire of Meadowvale, as in the original: a leather-bound book of 124 pages that turn.
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX11"><Properties><string name="Name">Grimoire</string><ProtectedString name="Source"><![CDATA[-- The Grimoire of Meadowvale, as in the original: a leather-bound book of 124 pages that turn.
 -- Endpaper, title, contents, "On Learning Spells", then for each of the ten schools a chapter
 -- page, its ten spells (with Study, Rank up and Equip) and a page of field notes.
 local Players = game:GetService("Players")
@@ -1276,7 +1552,7 @@ function G.start(hud, doAction)
 end
 
 return G
-]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX10"><Properties><string name="Name">HUD</string><ProtectedString name="Source"><![CDATA[-- The screen, laid out like the original game: Pip's tips top left, the spell row top centre,
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX12"><Properties><string name="Name">HUD</string><ProtectedString name="Source"><![CDATA[-- The screen, laid out like the original game: Pip's tips top left, the spell row top centre,
 -- the minimap and quest tracker top right, level and health bottom left, a crosshair, the red
 -- "[E] ..." prompt, banners, a message feed, fades and cutscene letterboxing.
 local Players = game:GetService("Players")
@@ -1509,7 +1785,7 @@ function HUD.setObjective(chapter)
 end
 
 return HUD
-]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX11"><Properties><string name="Name">Minimap</string><ProtectedString name="Source"><![CDATA[-- A round minimap in the top right that turns with you: the tower, villages, ward stones
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX13"><Properties><string name="Name">Minimap</string><ProtectedString name="Source"><![CDATA[-- A round minimap in the top right that turns with you: the tower, villages, ward stones
 -- (lit ones glow), the hollow and the lake, with you as the arrow in the middle.
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -1589,7 +1865,7 @@ function Minimap.build(parent, new)
 end
 
 return Minimap
-]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX12"><Properties><string name="Name">Prompts</string><ProtectedString name="Source"><![CDATA[-- Interaction prompts drawn like the original game: a red "[E] Talk to Mara" under the crosshair.
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX14"><Properties><string name="Name">Prompts</string><ProtectedString name="Source"><![CDATA[-- Interaction prompts drawn like the original game: a red "[E] Talk to Mara" under the crosshair.
 -- Hold prompts fill up while you hold; on a phone you tap (or hold) the button itself.
 local ProximityPromptService = game:GetService("ProximityPromptService")
 local UserInputService = game:GetService("UserInputService")
@@ -1659,7 +1935,7 @@ function Prompts.start(HUD)
 end
 
 return Prompts
-]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX13"><Properties><string name="Name">Title</string><ProtectedString name="Source"><![CDATA[-- The title screen, like the original: "Wizard Meadow" over a slow flight around the tower,
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX15"><Properties><string name="Name">Title</string><ProtectedString name="Source"><![CDATA[-- The title screen, like the original: "Wizard Meadow" over a slow flight around the tower,
 -- with New game and Continue on parchment.
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -1757,11 +2033,12 @@ function Title.show(HUD, onStart)
 end
 
 return Title
-]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX14"><Properties><string name="Name">Viewmodel</string><ProtectedString name="Source"><![CDATA[-- The staff in your right hand, like the original: dark wood, brass bands, a crown of prongs
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX16"><Properties><string name="Name">Viewmodel</string><ProtectedString name="Source"><![CDATA[-- The staff in your right hand, like the original: dark wood, brass bands, a crown of prongs
 -- holding a burning orb in the colour of the chosen spell. It bobs as you walk, sways as you
 -- look around, and kicks when you cast.
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
+local Assets = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Assets"))
 
 local Viewmodel = { visible = true }
 local player = Players.LocalPlayer
@@ -1828,8 +2105,42 @@ function Viewmodel.tip()
 	return orb.Position
 end
 
+-- if the original staff (with its sleeve and hand) was imported, it replaces the wooden parts;
+-- the glowing orb stays, so it still takes the colour of your spell
+local original
+local function useOriginal()
+	if original or not Assets.has("Characters", "Staff") then
+		return
+	end
+	original = Assets.get("Characters", "Staff")
+	for _, p in ipairs(Assets.parts(original)) do
+		p.CanCollide = false
+		p.CanQuery = false
+		p.CanTouch = false
+		p.CastShadow = false
+	end
+	original.Parent = model
+	for _, p in ipairs(parts) do
+		if p.part ~= orb and p.part ~= halo then
+			p.part.Transparency = 1
+		end
+	end
+	local h = Assets.height(original)
+	parts[#parts + 1] = { part = original, offset = CFrame.new(0, -h / 2 + 0.25, 0), model = not original:IsA("BasePart") }
+	orb.Size = Vector3.one * 0.38
+end
+
 function Viewmodel.start()
 	model.Parent = camera
+	task.spawn(function()
+		for _ = 1, 30 do
+			useOriginal()
+			if original then
+				break
+			end
+			task.wait(1)
+		end
+	end)
 	-- runs right after the camera moves, so the staff never lags behind your view
 	RunService:BindToRenderStep("Staff", Enum.RenderPriority.Camera.Value + 1, function(dt)
 		local char = player.Character
@@ -1855,14 +2166,18 @@ function Viewmodel.start()
 			* CFrame.new(1.25 + sway.X + math.cos(bobT) * 0.04 * amp, -1.05 + sway.Y + math.abs(math.sin(bobT)) * 0.06 * amp - k * 0.1, -2.4 - k * 0.35)
 			* CFrame.Angles(math.rad(18 + k * 14), math.rad(-6), math.rad(-12))
 		for _, p in ipairs(parts) do
-			p.part.CFrame = base * p.offset
+			if p.model then
+				p.part:PivotTo(base * p.offset)
+			else
+				p.part.CFrame = base * p.offset
+			end
 		end
 		halo.Size = Vector3.one * (0.8 + math.sin(os.clock() * 6) * 0.06 + k * 0.5)
 	end)
 end
 
 return Viewmodel
-]]></ProtectedString></Properties></Item></Item></Item><Item class="ServerScriptService" referent="RBX30"><Properties><string name="Name">ServerScriptService</string></Properties><Item class="Script" referent="RBX17"><Properties><string name="Name">Main</string><ProtectedString name="Source"><![CDATA[-- Wizard Meadow: builds the world when the server starts and runs everything in it.
+]]></ProtectedString></Properties></Item></Item></Item><Item class="ServerScriptService" referent="RBX32"><Properties><string name="Name">ServerScriptService</string></Properties><Item class="Script" referent="RBX19"><Properties><string name="Name">Main</string><ProtectedString name="Source"><![CDATA[-- Wizard Meadow: builds the world when the server starts and runs everything in it.
 -- Each part starts on its own: if one fails, the rest still load and Output names the part that broke.
 local Players = game:GetService("Players")
 local StarterPlayer = game:GetService("StarterPlayer")
@@ -1888,6 +2203,8 @@ end
 local Net, Util, World, Houses, NPC, Enemies, Progress, Spells, Story, Scenery, Magic
 step("Loading modules", function()
 	Net = require(Modules.Net)
+	-- the models imported from the browser game, wherever they were left in Studio
+	require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Assets")).collect()
 	Magic = require(Modules.Magic)
 	Util = require(Modules.Util)
 	World = require(Modules.World)
@@ -1999,7 +2316,7 @@ step("Story", function()
 end)
 ReplicatedStorage:SetAttribute("WorldReady", true)
 print("[Wizard Meadow] ready")
-]]></ProtectedString></Properties></Item><Item class="Folder" referent="RBX29"><Properties><string name="Name">Modules</string></Properties><Item class="ModuleScript" referent="RBX18"><Properties><string name="Name">Enemies</string><ProtectedString name="Source"><![CDATA[-- Monsters: imps that lob fire, slimes that lunge, wolves that hunt in packs, and the Hollow King.
+]]></ProtectedString></Properties></Item><Item class="Folder" referent="RBX31"><Properties><string name="Name">Modules</string></Properties><Item class="ModuleScript" referent="RBX20"><Properties><string name="Name">Enemies</string><ProtectedString name="Source"><![CDATA[-- Monsters: imps that lob fire, slimes that lunge, wolves that hunt in packs, and the Hollow King.
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local Debris = game:GetService("Debris")
@@ -2007,6 +2324,9 @@ local TweenService = game:GetService("TweenService")
 local Util = require(script.Parent.Util)
 local Net = require(script.Parent.Net)
 local Config = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Config"))
+local Assets = require(game:GetService("ReplicatedStorage").Shared:WaitForChild("Assets"))
+-- which of the browser game's monsters each Roblox monster wears
+local MESH = { imp = "imp", slime = "greenslime", wolf = "frostwolf", king = "boss" }
 
 local Enemies = { all = {}, onKilled = nil }
 local C = Color3.fromRGB
@@ -2125,7 +2445,23 @@ function Enemies.spawn(kind, pos, home)
 	local root = Util.part({ Name = "HumanoidRootPart", Size = rootSize, Transparency = 1, Anchored = false, CanCollide = true,
 		Position = pos + Vector3.new(0, hip + rootSize.Y / 2 + 1, 0), Parent = model })
 	model.PrimaryPart = root
-	local head, barH = builders[kind](model, root)
+	local head, barH
+	local look = MESH[kind] and Assets.get("Monsters", MESH[kind])
+	if look then
+		-- the original monster's model rides on the invisible root, feet on the ground, facing forward
+		local ground = root.Position.Y - rootSize.Y / 2 - hip
+		Assets.place(look, CFrame.new(root.Position.X, ground, root.Position.Z) * CFrame.Angles(0, math.pi, 0), model)
+		for _, p in ipairs(Assets.parts(look)) do
+			p.Anchored = false
+			p.CanCollide = false
+			p.Massless = true
+			Util.weld(root, p)
+		end
+		head = Assets.parts(look)[1]
+		barH = ground + Assets.height(look) + 1.5 - root.Position.Y
+	else
+		head, barH = builders[kind](model, root)
+	end
 	local hum = Instance.new("Humanoid")
 	hum.RequiresNeck = false
 	hum.BreakJointsOnDeath = false
@@ -2420,7 +2756,7 @@ function Enemies.start()
 end
 
 return Enemies
-]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX19"><Properties><string name="Name">Houses</string><ProtectedString name="Source"><![CDATA[-- Houses you can walk into: a hinged door, a plank floor, a bed, a hearth with a real fire,
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX21"><Properties><string name="Name">Houses</string><ProtectedString name="Source"><![CDATA[-- Houses you can walk into: a hinged door, a plank floor, a bed, a hearth with a real fire,
 -- a table with stools you can sit on, drawers to search, and often someone who lives there.
 local TweenService = game:GetService("TweenService")
 local Players = game:GetService("Players")
@@ -2429,6 +2765,8 @@ local Util = require(script.Parent.Util)
 local Net = require(script.Parent.Net)
 local NPC = require(script.Parent.NPC)
 local Config = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Config"))
+local Assets = require(game:GetService("ReplicatedStorage").Shared:WaitForChild("Assets"))
+local Models = require(game:GetService("ReplicatedStorage").Shared:WaitForChild("Models"))
 
 local Houses = { list = {} }
 local C = Color3.fromRGB
@@ -2440,8 +2778,109 @@ local ROOFS = { C(160, 64, 48), C(70, 84, 120), C(120, 80, 50) }
 local BLANKETS = { C(150, 58, 46), C(58, 90, 138), C(90, 122, 58), C(138, 106, 42) }
 
 -- `cf` is the house centre on the ground; the door faces the house's local +Z.
+-- one of the browser game's own houses, imported as a mesh: it already has its walls, roof and the
+-- furniture inside; here it gets invisible walls, a door that opens, solid furniture and its prompts
+local HOUSE_NAMES = { "House1", "House2", "House3", "House4" }
+local function buildFromMesh(cf, folder, opts)
+	local name = HOUSE_NAMES[math.random(1, #HOUSE_NAMES)]
+	local meta = Models.Houses[name]
+	local mesh = meta and Assets.get("World", name)
+	if not mesh then
+		return nil
+	end
+	local f = Instance.new("Model")
+	f.Name = "House"
+	f.Parent = folder
+	for _, p in ipairs(Assets.parts(mesh)) do
+		p.CanCollide = false
+	end
+	Assets.place(mesh, cf, f)
+	local Wd, Dd, Tk, ix, iz = meta.W, meta.D, meta.Tk, meta.ix, meta.iz
+	local wallH = 7.6
+	local function wall(size, lpos)
+		return Util.part({ Size = size, CFrame = cf * CFrame.new(lpos), Transparency = 1, Parent = f })
+	end
+	-- invisible walls, with a gap for the door in the front (+Z)
+	local dw, dh = 3.3, 5.4
+	local side = (Wd - dw) / 2
+	wall(Vector3.new(side, wallH, Tk), Vector3.new(-(dw / 2 + side / 2), wallH / 2, Dd / 2 - Tk / 2))
+	wall(Vector3.new(side, wallH, Tk), Vector3.new(dw / 2 + side / 2, wallH / 2, Dd / 2 - Tk / 2))
+	wall(Vector3.new(dw, wallH - dh, Tk), Vector3.new(0, dh + (wallH - dh) / 2, Dd / 2 - Tk / 2))
+	wall(Vector3.new(Wd, wallH, Tk), Vector3.new(0, wallH / 2, -Dd / 2 + Tk / 2))
+	wall(Vector3.new(Tk, wallH, Dd), Vector3.new(-Wd / 2 + Tk / 2, wallH / 2, 0))
+	wall(Vector3.new(Tk, wallH, Dd), Vector3.new(Wd / 2 - Tk / 2, wallH / 2, 0))
+	wall(Vector3.new(Wd, 1, Dd), Vector3.new(0, wallH + 0.5, 0))
+	-- the door, the same wood as the original's, hinged on its left and swinging inward
+	local hinge = cf * CFrame.new(-dw / 2, 0, Dd / 2 - Tk / 2)
+	local closed = hinge * CFrame.new(dw / 2, dh / 2, 0)
+	local open = hinge * CFrame.Angles(0, math.rad(100), 0) * CFrame.new(dw / 2, dh / 2, 0)
+	local door = Util.part({ Name = "Door", Size = Vector3.new(dw - 0.1, dh - 0.1, 0.25), CFrame = closed, Material = M.WoodPlanks, Color = C(107, 68, 38), Parent = f })
+	for _, y in ipairs({ -1.6, 1.8 }) do
+		local band = Util.part({ Size = Vector3.new(dw - 0.3, 0.3, 0.1), CFrame = closed * CFrame.new(0, y, -0.18), Material = M.Wood, Color = C(74, 46, 24), Anchored = false, CanCollide = false, Massless = true, Parent = door })
+		Util.weld(door, band)
+	end
+	local isOpen = false
+	local doorPrompt = Util.prompt(door, "Open", "Door", 0, 8)
+	doorPrompt.Triggered:Connect(function()
+		isOpen = not isOpen
+		doorPrompt.ActionText = isOpen and "Close" or "Open"
+		TweenService:Create(door, TweenInfo.new(0.6, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { CFrame = isOpen and open or closed }):Play()
+	end)
+	-- solid furniture, where the original puts it
+	local function solid(x0, z0, x1, z1, top)
+		return wall(Vector3.new(x1 - x0, top, z1 - z0), Vector3.new((x0 + x1) / 2, top / 2, (z0 + z1) / 2))
+	end
+	local bx, bz = meta.bed[1], meta.bed[2]
+	local hx, hz = meta.hearth[1], meta.hearth[2]
+	local dx, dz = meta.drawers[1], meta.drawers[2]
+	local tx, tz = 0.85 * 3, 0.15 * 3
+	solid(bx - 1.5, bz - 3, bx + 1.5, bz + 2.85, 1.6)
+	solid(hx - 1, hz - 2.1, ix + 0.3, hz + 2.1, 3.3)
+	solid(tx - 1.75, tz - 2.6, tx + 1.75, tz + 2.6, 2.4)
+	solid(dx - 0.8, dz - 1.4, dx + 0.9, dz + 1.4, 2.6)
+	solid(ix - 2, iz - 2, ix + 0.3, iz + 0.3, 2.3)
+	-- stools you can sit on
+	local seats = {}
+	for _, sz in ipairs({ -1, 1 }) do
+		local seat = Util.part({ Class = "Seat", Size = Vector3.new(1.1, 0.2, 1.1), CFrame = cf * CFrame.new(tx, 1.4, tz + sz * 2.05) * CFrame.Angles(0, sz < 0 and math.pi or 0, 0), Transparency = 1, Parent = f })
+		seats[#seats + 1] = seat
+	end
+	-- the hearth burns
+	local logs = Util.part({ Size = Vector3.new(1, 0.5, 1.4), CFrame = cf * CFrame.new(hx, 0.7, hz), Transparency = 1, CanCollide = false, Parent = f })
+	local fire = Instance.new("Fire")
+	fire.Size = 2.4
+	fire.Heat = 4
+	fire.Parent = logs
+	local glow = Instance.new("PointLight")
+	glow.Color = C(255, 160, 80)
+	glow.Range = 18
+	glow.Brightness = 1.6
+	glow.Shadows = true
+	glow.Parent = logs
+	local firePrompt = Util.prompt(logs, "Put out", "Fire", 0, 7)
+	firePrompt.Triggered:Connect(function()
+		fire.Enabled = not fire.Enabled
+		glow.Enabled = fire.Enabled
+		firePrompt.ActionText = fire.Enabled and "Put out" or "Light"
+	end)
+	local house = { cf = cf, model = f, ix = ix, iz = iz, bedTop = cf * CFrame.new(bx, 1.65, bz), seats = seats, door = door, greeted = {},
+		spots = { hearth = (cf * CFrame.new(hx - 2.4, 0, hz)).Position, window = (cf * CFrame.new(Wd / 4, 0, -iz + 1.6)).Position, rug = (cf * CFrame.new(-1, 0, -0.2)).Position,
+			drawers = (cf * CFrame.new(dx + 2, 0, dz)).Position, bedside = (cf * CFrame.new(bx + 2.4, 0, bz + 1)).Position } }
+	Houses.furnishPrompts(house, Util.part({ Size = Vector3.one, CFrame = cf * CFrame.new(bx + 1.6, 1.5, bz), Transparency = 1, CanCollide = false, Parent = f }),
+		Util.part({ Size = Vector3.one, CFrame = cf * CFrame.new(dx + 0.9, 1.5, dz), Transparency = 1, CanCollide = false, Parent = f }))
+	if not opts.noResident and math.random() < 0.65 then
+		house.resident = NPC.resident(house)
+	end
+	Houses.list[#Houses.list + 1] = house
+	return house
+end
+
 function Houses.build(cf, folder, opts)
 	opts = opts or {}
+	local fromMesh = buildFromMesh(cf, folder, opts)
+	if fromMesh then
+		return fromMesh
+	end
 	local f = Instance.new("Model")
 	f.Name = "House"
 	f.Parent = folder
@@ -2510,7 +2949,7 @@ function Houses.build(cf, folder, opts)
 	put(Vector3.new(3.2, 0.6, 1.6), Vector3.new(bx, 3.4, bz - 3.3), { Material = M.Fabric, Color = C(244, 238, 226) })
 	put(Vector3.new(5, 4, 0.5), Vector3.new(bx, 3, bz - 4.5), { Material = M.WoodPlanks, Color = C(80, 52, 34) })
 	local bedTop = cf * CFrame.new(bx, 3.6, bz)
-	local bedPrompt = Util.prompt(put(Vector3.new(1, 1, 1), Vector3.new(bx + 2.8, 3, bz), { Transparency = 1, CanCollide = false, Material = M.SmoothPlastic }), "Sleep", "Bed", 0, 8)
+	local bedPrompt = { Parent = put(Vector3.new(1, 1, 1), Vector3.new(bx + 2.8, 3, bz), { Transparency = 1, CanCollide = false, Material = M.SmoothPlastic }) }
 	-- hearth on the right wall, with a real fire
 	local hx, hz = ix - 1.6, -2
 	put(Vector3.new(3.2, 0.6, 6.4), Vector3.new(hx, 1.3, hz), { Material = M.Cobblestone, Color = C(110, 106, 104) })
@@ -2556,8 +2995,24 @@ function Houses.build(cf, folder, opts)
 	for k = 0, 2 do
 		put(Vector3.new(0.1, 1, 4), Vector3.new(dx + 1.32, 2 + k * 1.35, dz), { Material = M.Wood, Color = C(80, 52, 34) })
 	end
+	-- a barrel and a rug
+	Util.cylinder((cf * CFrame.new(ix - 1.6, 1, iz - 1.6)).Position, 4, 1.5, { Material = M.WoodPlanks, Color = C(120, 80, 46), Parent = f })
+	put(Vector3.new(8, 0.1, 6), Vector3.new(-2, 1.05, -1), { Material = M.Fabric, Color = Util.pick({ C(140, 58, 58), C(58, 74, 122), C(106, 90, 42) }) })
+
+	local house = { cf = cf, model = f, ix = ix, iz = iz, bedTop = bedTop, seats = seats, door = door, greeted = {} }
+	Houses.furnishPrompts(house, bedPrompt.Parent, drawers)
+	-- a little under two thirds of homes have someone in
+	if not opts.noResident and math.random() < 0.65 then
+		house.resident = NPC.resident(house)
+	end
+	Houses.list[#Houses.list + 1] = house
+	return house
+end
+
+-- the bed (sleep until morning) and the drawers (search once a day)
+function Houses.furnishPrompts(house, bedPart, drawerPart)
 	local searchedDay = {}
-	local drawerPrompt = Util.prompt(drawers, "Search", "Drawers", 0.6, 8)
+	local drawerPrompt = Util.prompt(drawerPart, "Search", "Drawers", 0.6, 8)
 	drawerPrompt.Triggered:Connect(function(player)
 		local day = math.floor(workspace.DistributedGameTime / (20 * 60))
 		if searchedDay[player] == day then
@@ -2579,13 +3034,8 @@ function Houses.build(cf, folder, opts)
 			Net.notify(player, Util.pick(Config.DrawerFinds), C(232, 220, 192))
 		end
 	end)
-	-- a barrel and a rug
-	Util.cylinder((cf * CFrame.new(ix - 1.6, 1, iz - 1.6)).Position, 4, 1.5, { Material = M.WoodPlanks, Color = C(120, 80, 46), Parent = f })
-	put(Vector3.new(8, 0.1, 6), Vector3.new(-2, 1.05, -1), { Material = M.Fabric, Color = Util.pick({ C(140, 58, 58), C(58, 74, 122), C(106, 90, 42) }) })
-
-	local house = { cf = cf, model = f, ix = ix, iz = iz, bedTop = bedTop, seats = seats, door = door, greeted = {} }
 	-- sleeping: heal fully, and at night skip to morning
-	bedPrompt.Triggered:Connect(function(player)
+	Util.prompt(bedPart, "Sleep", "Bed", 0, 8).Triggered:Connect(function(player)
 		local night = Lighting.ClockTime < 6.2 or Lighting.ClockTime > 19.2
 		Net.get("Fade"):FireClient(player, 1.4)
 		task.delay(1.4, function()
@@ -2599,12 +3049,6 @@ function Houses.build(cf, folder, opts)
 			Net.notify(player, night and "You sleep soundly, and wake with the sun." or "You nap for a while. It helps.", C(255, 217, 160))
 		end)
 	end)
-	-- a little under two thirds of homes have someone in
-	if not opts.noResident and math.random() < 0.65 then
-		house.resident = NPC.resident(house)
-	end
-	Houses.list[#Houses.list + 1] = house
-	return house
 end
 
 -- is this world point inside the house?
@@ -2637,7 +3081,7 @@ function Houses.watch()
 end
 
 return Houses
-]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX20"><Properties><string name="Name">Magic</string><ProtectedString name="Source"><![CDATA[-- Each player's Grimoire: which spells they know and at what rank, the five they have equipped,
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX22"><Properties><string name="Name">Magic</string><ProtectedString name="Source"><![CDATA[-- Each player's Grimoire: which spells they know and at what rank, the five they have equipped,
 -- what is in their bag, their skill points, and the spell they are studying.
 -- Also grows the glowing reagents you pick up, and decides what monsters drop.
 local Players = game:GetService("Players")
@@ -2954,12 +3398,13 @@ function Magic.start()
 end
 
 return Magic
-]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX21"><Properties><string name="Name">NPC</string><ProtectedString name="Source"><![CDATA[-- The people of Meadowvale: villagers who wander the square, and residents who live their day indoors.
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX23"><Properties><string name="Name">NPC</string><ProtectedString name="Source"><![CDATA[-- The people of Meadowvale: villagers who wander the square, and residents who live their day indoors.
 local Players = game:GetService("Players")
 local Lighting = game:GetService("Lighting")
 local Util = require(script.Parent.Util)
 local Net = require(script.Parent.Net)
 local Config = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Config"))
+local Assets = require(game:GetService("ReplicatedStorage").Shared:WaitForChild("Assets"))
 
 local NPC = {}
 local C = Color3.fromRGB
@@ -2993,6 +3438,26 @@ function NPC.make(pos, name)
 	hum.WalkSpeed = 6
 	model:PivotTo(CFrame.new(pos + Vector3.new(0, 3, 0)))
 	model.Parent = Util.folder("People", workspace)
+	-- if the original villagers were imported, one of them rides on this (now invisible) body
+	local look = Assets.get("Characters", "Villager" .. math.random(1, 4))
+	local hrp = model:FindFirstChild("HumanoidRootPart")
+	if look and hrp then
+		for _, d in ipairs(model:GetDescendants()) do
+			if d:IsA("BasePart") then
+				d.Transparency = 1
+			elseif d:IsA("Decal") then
+				d.Transparency = 1
+			end
+		end
+		local feet = hrp.Position.Y - hrp.Size.Y / 2 - hum.HipHeight
+		Assets.place(look, CFrame.new(hrp.Position.X, feet, hrp.Position.Z) * CFrame.Angles(0, math.pi, 0), model)
+		for _, p in ipairs(Assets.parts(look)) do
+			p.Anchored = false
+			p.CanCollide = false
+			p.Massless = true
+			Util.weld(hrp, p)
+		end
+	end
 	model.PrimaryPart = model.PrimaryPart or model:FindFirstChild("HumanoidRootPart")
 	model.PrimaryPart:SetNetworkOwner(nil)
 	local animator = hum:FindFirstChildOfClass("Animator") or Instance.new("Animator", hum)
@@ -3083,7 +3548,7 @@ function NPC.resident(house)
 		return (cf * CFrame.new(x, 1, z)).Position
 	end
 	local ix, iz = house.ix, house.iz
-	local spots = {
+	local spots = house.spots or {
 		hearth = at(ix - 5, -2),
 		window = at(6, -iz + 2.5),
 		rug = at(-2, -1),
@@ -3162,7 +3627,7 @@ function NPC.greet(p, player)
 end
 
 return NPC
-]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX22"><Properties><string name="Name">Net</string><ProtectedString name="Source"><![CDATA[-- The remote events the server and clients talk through.
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX24"><Properties><string name="Name">Net</string><ProtectedString name="Source"><![CDATA[-- The remote events the server and clients talk through.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Net = {}
 local folder = ReplicatedStorage:FindFirstChild("Remotes") or Instance.new("Folder")
@@ -3204,7 +3669,7 @@ function Net.bubble(player, part, text)
 end
 
 return Net
-]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX23"><Properties><string name="Name">Progress</string><ProtectedString name="Source"><![CDATA[-- Levels, experience and gold, saved between visits.
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX25"><Properties><string name="Name">Progress</string><ProtectedString name="Source"><![CDATA[-- Levels, experience and gold, saved between visits.
 local Players = game:GetService("Players")
 local DataStoreService = game:GetService("DataStoreService")
 local Net = require(script.Parent.Net)
@@ -3360,9 +3825,10 @@ function Progress.start()
 end
 
 return Progress
-]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX24"><Properties><string name="Name">Scenery</string><ProtectedString name="Source"><![CDATA[-- The small things that make the meadow feel lived in: ruins and standing stones by the tower,
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX26"><Properties><string name="Name">Scenery</string><ProtectedString name="Source"><![CDATA[-- The small things that make the meadow feel lived in: ruins and standing stones by the tower,
 -- a farm with fences and crops, flowers, rocks, bushes, signposts, haystacks, crates and a market stall.
 local Util = require(script.Parent.Util)
+local Assets = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Assets"))
 local Places = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Config")).Places
 
 local Scenery = {}
@@ -3377,6 +3843,11 @@ end
 -- crumbling stone walls with gaps, near the tower
 local function ruins(f)
 	local o = Places.ruins
+	local mesh = Assets.get("World", "Ruins")
+	if mesh then
+		Assets.place(mesh, CFrame.new(o), f)
+		return
+	end
 	local walls = { { Vector3.new(0, 0, 0), 0, 26 }, { Vector3.new(13, 0, 12), math.pi / 2, 22 }, { Vector3.new(-13, 0, 10), math.pi / 2, 16 } }
 	for _, w in ipairs(walls) do
 		local base = CFrame.new(o + w[1]) * CFrame.Angles(0, w[2], 0)
@@ -3399,6 +3870,11 @@ end
 -- a ring of standing stones, the first thing you see when you wake
 local function stones(f)
 	local o = Places.stones
+	local mesh = Assets.get("World", "StandingStones")
+	if mesh then
+		Assets.place(mesh, CFrame.new(o), f)
+		return
+	end
 	for k = 1, 9 do
 		local a = k / 9 * math.pi * 2
 		local h = r(8, 13)
@@ -3548,7 +4024,7 @@ function Scenery.build()
 end
 
 return Scenery
-]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX25"><Properties><string name="Name">Spells</string><ProtectedString name="Source"><![CDATA[-- Every spell in the Grimoire, cast on the server. Each spell has a form (how it is cast: a bolt,
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX27"><Properties><string name="Name">Spells</string><ProtectedString name="Source"><![CDATA[-- Every spell in the Grimoire, cast on the server. Each spell has a form (how it is cast: a bolt,
 -- a volley, a rune circle, a wall, a summoned spirit...) and a school (what it does to whatever
 -- it hits: burn, freeze, stun, root, poison, launch, blow back, drain or heal).
 local Players = game:GetService("Players")
@@ -4161,7 +4637,7 @@ function Spells.start()
 end
 
 return Spells
-]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX26"><Properties><string name="Name">Story</string><ProtectedString name="Source"><![CDATA[-- The story, one chapter at a time, for each player.
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX28"><Properties><string name="Name">Story</string><ProtectedString name="Source"><![CDATA[-- The story, one chapter at a time, for each player.
 local Players = game:GetService("Players")
 local Net = require(script.Parent.Net)
 local Util = require(script.Parent.Util)
@@ -4240,7 +4716,7 @@ function Story.kingFallen(position)
 end
 
 return Story
-]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX27"><Properties><string name="Name">Util</string><ProtectedString name="Source"><![CDATA[-- Small helpers for building the world out of parts.
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX29"><Properties><string name="Name">Util</string><ProtectedString name="Source"><![CDATA[-- Small helpers for building the world out of parts.
 local Util = {}
 
 -- A part with the given properties; anchored and smooth unless told otherwise.
@@ -4331,11 +4807,14 @@ function Util.alive(player)
 end
 
 return Util
-]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX28"><Properties><string name="Name">World</string><ProtectedString name="Source"><![CDATA[-- Builds Meadowvale: the meadow, the lake, the Old Tower, the ward stones, the woods,
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX30"><Properties><string name="Name">World</string><ProtectedString name="Source"><![CDATA[-- Builds Meadowvale: the meadow, the lake, the Old Tower, the ward stones, the woods,
 -- Brookhollow village, the windmill and well, and Crown Hollow to the south.
 local Lighting = game:GetService("Lighting")
 local RunService = game:GetService("RunService")
 local Util = require(script.Parent.Util)
+local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
+local Assets = require(Shared:WaitForChild("Assets"))
+local Models = require(Shared:WaitForChild("Models"))
 local Places = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Config")).Places
 
 local World = {}
@@ -4408,6 +4887,11 @@ end
 local function tower()
 	local f = Util.folder("OldTower", workspace)
 	local base = World.TOWER
+	local mesh = Assets.get("World", "OldTower")
+	if mesh then
+		Assets.place(mesh, CFrame.new(base), f)
+	end
+	if not mesh then
 	Util.cylinder(base - Vector3.new(0, 1, 0), 3, 17, { Material = M.Cobblestone, Color = C(120, 116, 110), Parent = f })
 	Util.cylinder(base, 64, 13, { Material = M.Cobblestone, Color = C(150, 146, 138), Parent = f })
 	-- the roof: stacked rings that narrow to a point
@@ -4421,6 +4905,7 @@ local function tower()
 		local a = i / 4 * math.pi * 2 + 0.4
 		Util.part({ Size = Vector3.new(2, 4, 0.5), CFrame = CFrame.new(base + Vector3.new(math.cos(a) * 13.1, 22 + i * 9, math.sin(a) * 13.1)) * CFrame.Angles(0, -a + math.pi / 2, 0),
 			Color = C(25, 22, 30), Parent = f })
+	end
 	end
 	local spawn = Instance.new("SpawnLocation")
 	spawn.Anchored = true
@@ -4467,8 +4952,22 @@ end
 
 local OAK = { C(96, 160, 66), C(78, 142, 56), C(116, 176, 78), C(132, 186, 86) }
 local PINE = { C(46, 98, 62), C(56, 112, 70), C(40, 88, 58) }
+local TREES = { "Tree1", "Tree2", "Tree3", "Tree4" }
 local function tree(pos, scale, folder)
 	local s = scale
+	local mesh = Assets.get("World", TREES[math.random(1, #TREES)])
+	if mesh then
+		for _, p in ipairs(Assets.parts(mesh)) do
+			p.CanCollide = false
+		end
+		if mesh:IsA("BasePart") then
+			mesh.Size = mesh.Size * s
+		else
+			mesh:ScaleTo(mesh:GetScale() * s)
+		end
+		Assets.place(mesh, CFrame.new(pos) * CFrame.Angles(0, math.random() * 6.28, 0), folder)
+		return Util.cylinder(pos - Vector3.new(0, 1, 0), 10 * s, 1 * s, { Transparency = 1, Parent = folder })
+	end
 	if math.random() < 0.3 then
 		-- a pine: a straight trunk and tiers that narrow to a point
 		local trunk = Util.cylinder(pos - Vector3.new(0, 1, 0), 16 * s, 0.8 * s, { Material = M.Wood, Color = C(92, 62, 40), Parent = folder })
@@ -4511,6 +5010,11 @@ local function woods()
 end
 
 local function well(pos, f)
+	local mesh = Assets.get("World", "Well")
+	if mesh then
+		Assets.place(mesh, CFrame.new(pos), f)
+		return Util.part({ Name = "Well", Size = Vector3.new(6, 4, 6), Position = pos + Vector3.new(0, 3, 0), Transparency = 1, CanCollide = false, Parent = f })
+	end
 	Util.cylinder(pos, 3, 4, { Material = M.Cobblestone, Color = C(130, 126, 120), Parent = f })
 	Util.cylinder(pos + Vector3.new(0, 2.2, 0), 1, 3.2, { Material = M.Glass, Color = C(40, 90, 130), Transparency = 0.3, Parent = f })
 	for _, sx in ipairs({ -1, 1 }) do
@@ -4521,6 +5025,19 @@ local function well(pos, f)
 end
 
 local function windmill(pos, f)
+	local body = Assets.get("World", "Windmill")
+	local sails = Assets.get("World", "WindmillSails")
+	if body and sails and Models.MillHub then
+		Assets.place(body, CFrame.new(pos), f)
+		local hubCF = CFrame.new(pos + Models.MillHub.offset) * CFrame.Angles(0, Models.MillHub.yaw, 0)
+		sails.Parent = f
+		for _, p in ipairs(Assets.parts(sails)) do
+			p.CanCollide = false
+		end
+		local hub = Util.part({ Name = "MillHub", Size = Vector3.new(3, 3, 3), CFrame = hubCF, Transparency = 1, CanCollide = false, Parent = f })
+		World.mill = { hub = hub, hubCF = hubCF, meshSails = sails, sails = {}, angle = 0, boost = 0 }
+		return hub
+	end
 	Util.cylinder(pos, 30, 7, { Material = M.Brick, Color = C(210, 200, 182), Parent = f })
 	for i = 0, 3 do
 		Util.cylinder(pos + Vector3.new(0, 30 + i * 2, 0), 2, 7.5 - i * 1.8, { Material = M.WoodPlanks, Color = C(130, 60, 45), Parent = f })
@@ -4536,6 +5053,20 @@ local function windmill(pos, f)
 end
 
 local function lantern(pos, f)
+	local mesh = Assets.get("World", "Lantern")
+	if mesh then
+		Assets.place(mesh, CFrame.new(pos) * CFrame.Angles(0, math.random() * 6.28, 0), f)
+		local h = Assets.height(mesh)
+		local glass = Util.part({ Size = Vector3.new(0.8, 1, 0.8), CFrame = mesh:GetPivot() * CFrame.new(0, h / 2 - 1.1, 0), Material = M.Glass, Color = C(255, 210, 140), Transparency = 1, CanCollide = false, Parent = f })
+		local l = Instance.new("PointLight")
+		l.Color = C(255, 176, 96)
+		l.Range = 22
+		l.Brightness = 1.6
+		l.Enabled = false
+		l.Parent = glass
+		World.lanterns[#World.lanterns + 1] = { glass = glass, light = l, meshLamp = true }
+		return
+	end
 	Util.part({ Size = Vector3.new(0.6, 9, 0.6), Position = pos + Vector3.new(0, 4.5, 0), Material = M.Wood, Color = C(60, 40, 26), Parent = f })
 	local glass = Util.part({ Size = Vector3.new(1.4, 1.8, 1.4), Position = pos + Vector3.new(0, 8.4, 0), Material = M.Glass, Color = C(255, 210, 140), Transparency = 0.2, Parent = f })
 	local l = Instance.new("PointLight")
@@ -4669,12 +5200,23 @@ function World.build()
 			for _, l in ipairs(World.lanterns) do
 				l.light.Enabled = night
 				l.glass.Material = night and M.Neon or M.Glass
+				if l.meshLamp then
+					l.glass.Transparency = night and 0.35 or 1
+				end
 			end
 		end
 		local m = World.mill
 		if m then
 			m.boost = m.boost * math.exp(-dt * 0.5)
 			m.angle = m.angle + dt * (0.5 + m.boost)
+			if m.meshSails then
+				local cf = m.hubCF * CFrame.Angles(0, 0, -m.angle)
+				if m.meshSails:IsA("BasePart") then
+					m.meshSails.CFrame = cf
+				else
+					m.meshSails:PivotTo(cf)
+				end
+			end
 			local hubCF = CFrame.new(m.hub.Position, m.hub.Position + Vector3.new(0, 0, 1))
 			for _, s in ipairs(m.sails) do
 				s.part.CFrame = hubCF * CFrame.Angles(0, 0, m.angle + s.a) * CFrame.new(0, 11.5, -0.5)
@@ -4684,7 +5226,7 @@ function World.build()
 end
 
 return World
-]]></ProtectedString></Properties></Item></Item></Item><Item class="StarterPlayer" referent="RBX33"><Properties><string name="Name">StarterPlayer</string></Properties><Item class="StarterPlayerScripts" referent="RBX32"><Properties><string name="Name">StarterPlayerScripts</string></Properties><Item class="LocalScript" referent="RBX31"><Properties><string name="Name">Client</string><ProtectedString name="Source"><![CDATA[-- Wizard Meadow, on your side: the title screen, first-person controls, the staff in your hand,
+]]></ProtectedString></Properties></Item></Item></Item><Item class="StarterPlayer" referent="RBX35"><Properties><string name="Name">StarterPlayer</string></Properties><Item class="StarterPlayerScripts" referent="RBX34"><Properties><string name="Name">StarterPlayerScripts</string></Properties><Item class="LocalScript" referent="RBX33"><Properties><string name="Name">Client</string><ProtectedString name="Source"><![CDATA[-- Wizard Meadow, on your side: the title screen, first-person controls, the staff in your hand,
 -- spells, the screen, Pip, the minimap, prompts, cutscenes and speech bubbles.
 local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")

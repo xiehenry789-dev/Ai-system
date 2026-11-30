@@ -3,6 +3,7 @@
 -- look around, and kicks when you cast.
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
+local Assets = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Assets"))
 
 local Viewmodel = { visible = true }
 local player = Players.LocalPlayer
@@ -69,8 +70,42 @@ function Viewmodel.tip()
 	return orb.Position
 end
 
+-- if the original staff (with its sleeve and hand) was imported, it replaces the wooden parts;
+-- the glowing orb stays, so it still takes the colour of your spell
+local original
+local function useOriginal()
+	if original or not Assets.has("Characters", "Staff") then
+		return
+	end
+	original = Assets.get("Characters", "Staff")
+	for _, p in ipairs(Assets.parts(original)) do
+		p.CanCollide = false
+		p.CanQuery = false
+		p.CanTouch = false
+		p.CastShadow = false
+	end
+	original.Parent = model
+	for _, p in ipairs(parts) do
+		if p.part ~= orb and p.part ~= halo then
+			p.part.Transparency = 1
+		end
+	end
+	local h = Assets.height(original)
+	parts[#parts + 1] = { part = original, offset = CFrame.new(0, -h / 2 + 0.25, 0), model = not original:IsA("BasePart") }
+	orb.Size = Vector3.one * 0.38
+end
+
 function Viewmodel.start()
 	model.Parent = camera
+	task.spawn(function()
+		for _ = 1, 30 do
+			useOriginal()
+			if original then
+				break
+			end
+			task.wait(1)
+		end
+	end)
 	-- runs right after the camera moves, so the staff never lags behind your view
 	RunService:BindToRenderStep("Staff", Enum.RenderPriority.Camera.Value + 1, function(dt)
 		local char = player.Character
@@ -96,7 +131,11 @@ function Viewmodel.start()
 			* CFrame.new(1.25 + sway.X + math.cos(bobT) * 0.04 * amp, -1.05 + sway.Y + math.abs(math.sin(bobT)) * 0.06 * amp - k * 0.1, -2.4 - k * 0.35)
 			* CFrame.Angles(math.rad(18 + k * 14), math.rad(-6), math.rad(-12))
 		for _, p in ipairs(parts) do
-			p.part.CFrame = base * p.offset
+			if p.model then
+				p.part:PivotTo(base * p.offset)
+			else
+				p.part.CFrame = base * p.offset
+			end
 		end
 		halo.Size = Vector3.one * (0.8 + math.sin(os.clock() * 6) * 0.06 + k * 0.5)
 	end)

@@ -4,6 +4,7 @@ local Lighting = game:GetService("Lighting")
 local Util = require(script.Parent.Util)
 local Net = require(script.Parent.Net)
 local Config = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Config"))
+local Assets = require(game:GetService("ReplicatedStorage").Shared:WaitForChild("Assets"))
 
 local NPC = {}
 local C = Color3.fromRGB
@@ -37,6 +38,26 @@ function NPC.make(pos, name)
 	hum.WalkSpeed = 6
 	model:PivotTo(CFrame.new(pos + Vector3.new(0, 3, 0)))
 	model.Parent = Util.folder("People", workspace)
+	-- if the original villagers were imported, one of them rides on this (now invisible) body
+	local look = Assets.get("Characters", "Villager" .. math.random(1, 4))
+	local hrp = model:FindFirstChild("HumanoidRootPart")
+	if look and hrp then
+		for _, d in ipairs(model:GetDescendants()) do
+			if d:IsA("BasePart") then
+				d.Transparency = 1
+			elseif d:IsA("Decal") then
+				d.Transparency = 1
+			end
+		end
+		local feet = hrp.Position.Y - hrp.Size.Y / 2 - hum.HipHeight
+		Assets.place(look, CFrame.new(hrp.Position.X, feet, hrp.Position.Z) * CFrame.Angles(0, math.pi, 0), model)
+		for _, p in ipairs(Assets.parts(look)) do
+			p.Anchored = false
+			p.CanCollide = false
+			p.Massless = true
+			Util.weld(hrp, p)
+		end
+	end
 	model.PrimaryPart = model.PrimaryPart or model:FindFirstChild("HumanoidRootPart")
 	model.PrimaryPart:SetNetworkOwner(nil)
 	local animator = hum:FindFirstChildOfClass("Animator") or Instance.new("Animator", hum)
@@ -127,7 +148,7 @@ function NPC.resident(house)
 		return (cf * CFrame.new(x, 1, z)).Position
 	end
 	local ix, iz = house.ix, house.iz
-	local spots = {
+	local spots = house.spots or {
 		hearth = at(ix - 5, -2),
 		window = at(6, -iz + 2.5),
 		rug = at(-2, -1),

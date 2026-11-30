@@ -24,6 +24,8 @@ end
 local Net, Util, World, Houses, NPC, Enemies, Progress, Spells, Story, Scenery, Magic
 step("Loading modules", function()
 	Net = require(Modules.Net)
+	-- the models imported from the browser game, wherever they were left in Studio
+	require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Assets")).collect()
 	Magic = require(Modules.Magic)
 	Util = require(Modules.Util)
 	World = require(Modules.World)

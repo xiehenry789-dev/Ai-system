@@ -1,0 +1,820 @@
+{
+ "houses": {
+  "House1": {
+   "W": 13.864414287451654,
+   "D": 13.47772329635918,
+   "Tk": 1.02,
+   "bed": [
+    -4.202207143725826,
+    -2.65886164817959
+   ],
+   "hearth": [
+    4.952207143725826,
+    -1.2000000000000002
+   ],
+   "drawers": [
+    -5.042207143725826,
+    3.7988616481795905
+   ],
+   "ix": 5.852207143725827,
+   "iz": 5.65886164817959
+  },
+  "House2": {
+   "W": 15.58326247469522,
+   "D": 13.374008110910653,
+   "Tk": 1.02,
+   "bed": [
+    -5.06163123734761,
+    -2.6070040554553264
+   ],
+   "hearth": [
+    5.81163123734761,
+    -1.2000000000000002
+   ],
+   "drawers": [
+    -5.90163123734761,
+    3.7470040554553266
+   ],
+   "ix": 6.711631237347611,
+   "iz": 5.607004055455326
+  },
+  "House3": {
+   "W": 15.910820920905097,
+   "D": 12.61388086695224,
+   "Tk": 1.02,
+   "bed": [
+    -5.225410460452549,
+    -2.226940433476119
+   ],
+   "hearth": [
+    5.975410460452549,
+    -1.2000000000000002
+   ],
+   "drawers": [
+    -6.065410460452549,
+    3.3669404334761195
+   ],
+   "ix": 6.875410460452549,
+   "iz": 5.226940433476119
+  },
+  "House4": {
+   "W": 15.793529794737696,
+   "D": 12.09079963909462,
+   "Tk": 1.02,
+   "bed": [
+    -5.166764897368848,
+    -1.96539981954731
+   ],
+   "hearth": [
+    5.916764897368848,
+    -1.2000000000000002
+   ],
+   "drawers": [
+    -6.006764897368848,
+    3.1053998195473103
+   ],
+   "ix": 6.816764897368849,
+   "iz": 4.96539981954731
+  }
+ },
+ "millHub": {
+  "offset": [
+   -0.9387682117936293,
+   27,
+   9.101714906792331
+  ],
+  "yaw": -0.10277847182353596
+ },
+ "World/OldTower": {
+  "tris": 7812,
+  "size": [
+   24.8,
+   61.4,
+   25.4
+  ]
+ },
+ "World/Windmill": {
+  "tris": 208,
+  "size": [
+   19.2,
+   37.1,
+   19.2
+  ]
+ },
+ "World/Well": {
+  "tris": 492,
+  "size": [
+   8.4,
+   10.9,
+   8.4
+  ]
+ },
+ "World/Ruins": {
+  "tris": 1932,
+  "size": [
+   53.5,
+   14.8,
+   51.9
+  ]
+ },
+ "World/Cottage": {
+  "tris": 4512,
+  "size": [
+   24.6,
+   19.2,
+   18.6
+  ]
+ },
+ "World/StandingStones": {
+  "tris": 660,
+  "size": [
+   50,
+   12.3,
+   57.3
+  ]
+ },
+ "World/House1": {
+  "tris": 1956,
+  "size": [
+   15.7,
+   14.9,
+   19.7
+  ]
+ },
+ "World/House2": {
+  "tris": 1692,
+  "size": [
+   17,
+   14.9,
+   14.9
+  ]
+ },
+ "World/House3": {
+  "tris": 1644,
+  "size": [
+   17.4,
+   12.5,
+   14.2
+  ]
+ },
+ "World/House4": {
+  "tris": 1644,
+  "size": [
+   17.2,
+   12.3,
+   13.7
+  ]
+ },
+ "World/Lantern": {
+  "tris": 148,
+  "size": [
+   1.4,
+   7.5,
+   1.7
+  ]
+ },
+ "World/Signpost": {
+  "tris": 169,
+  "size": [
+   7.5,
+   8.3,
+   8.2
+  ]
+ },
+ "World/Chest": {
+  "tris": 228,
+  "size": [
+   2.4,
+   2.4,
+   3.1
+  ]
+ },
+ "World/Tree1": {
+  "tris": 622,
+  "size": [
+   17.3,
+   23.3,
+   18.2
+  ]
+ },
+ "World/Tree2": {
+  "tris": 622,
+  "size": [
+   16.9,
+   18.7,
+   15.8
+  ]
+ },
+ "World/Tree3": {
+  "tris": 622,
+  "size": [
+   16.1,
+   21.5,
+   16
+  ]
+ },
+ "World/Tree4": {
+  "tris": 622,
+  "size": [
+   14.8,
+   19.6,
+   13.9
+  ]
+ },
+ "World/WindmillSails": {
+  "tris": 336,
+  "size": [
+   38.2,
+   38.4,
+   4.4
+  ]
+ },
+ "World colours": 152,
+ "AllMonsters/imp": {
+  "tris": 3571,
+  "size": [
+   2.4,
+   4.6,
+   3.6
+  ]
+ },
+ "AllMonsters/golem": {
+  "tris": 840,
+  "size": [
+   7.4,
+   9.1,
+   3.1
+  ]
+ },
+ "AllMonsters/wisp": {
+  "tris": 1574,
+  "size": [
+   4.7,
+   3.8,
+   4.6
+  ]
+ },
+ "AllMonsters/archer": {
+  "tris": 3795,
+  "size": [
+   2.4,
+   4.8,
+   4.2
+  ]
+ },
+ "AllMonsters/brute": {
+  "tris": 4176,
+  "size": [
+   6.3,
+   7.8,
+   5.6
+  ]
+ },
+ "AllMonsters/spider": {
+  "tris": 3456,
+  "size": [
+   6.3,
+   2.7,
+   4.7
+  ]
+ },
+ "AllMonsters/boss": {
+  "tris": 2255,
+  "size": [
+   17.9,
+   29.1,
+   8.2
+  ]
+ },
+ "AllMonsters/frostwolf": {
+  "tris": 3982,
+  "size": [
+   2.1,
+   4,
+   7.2
+  ]
+ },
+ "AllMonsters/icegolem": {
+  "tris": 11544,
+  "size": [
+   7.6,
+   9.1,
+   5.5
+  ]
+ },
+ "AllMonsters/scorpion": {
+  "tris": 6814,
+  "size": [
+   5.1,
+   5.6,
+   6.4
+  ]
+ },
+ "AllMonsters/mummy": {
+  "tris": 11148,
+  "size": [
+   2.5,
+   6.1,
+   2.3
+  ]
+ },
+ "AllMonsters/fireimp": {
+  "tris": 6175,
+  "size": [
+   4.2,
+   2.2,
+   10.7
+  ]
+ },
+ "AllMonsters/magmagolem": {
+  "tris": 8448,
+  "size": [
+   6.2,
+   4.5,
+   5.4
+  ]
+ },
+ "AllMonsters/bog": {
+  "tris": 3580,
+  "size": [
+   4.2,
+   2.4,
+   13.9
+  ]
+ },
+ "AllMonsters/swampwisp": {
+  "tris": 14652,
+  "size": [
+   1.4,
+   0.5,
+   1.2
+  ]
+ },
+ "AllMonsters/crystalgolem": {
+  "tris": 3237,
+  "size": [
+   6.3,
+   5.2,
+   9
+  ]
+ },
+ "AllMonsters/shardwisp": {
+  "tris": 1292,
+  "size": [
+   6.8,
+   6.8,
+   3
+  ]
+ },
+ "AllMonsters/raider": {
+  "tris": 7998,
+  "size": [
+   2.3,
+   6.4,
+   2.2
+  ]
+ },
+ "AllMonsters/basilisk": {
+  "tris": 3501,
+  "size": [
+   4,
+   2.1,
+   10.3
+  ]
+ },
+ "AllMonsters/stalker": {
+  "tris": 12816,
+  "size": [
+   2.1,
+   4.1,
+   10.3
+  ]
+ },
+ "AllMonsters/vinehorror": {
+  "tris": 1583,
+  "size": [
+   3.9,
+   7,
+   6.4
+  ]
+ },
+ "AllMonsters/junglespider": {
+  "tris": 3154,
+  "size": [
+   9,
+   8.3,
+   8.3
+  ]
+ },
+ "AllMonsters/skeleton": {
+  "tris": 6580,
+  "size": [
+   2.9,
+   6.2,
+   3.6
+  ]
+ },
+ "AllMonsters/ghost": {
+  "tris": 4604,
+  "size": [
+   3,
+   5.9,
+   3
+  ]
+ },
+ "AllMonsters/crab": {
+  "tris": 4420,
+  "size": [
+   7.8,
+   3.1,
+   7.1
+  ]
+ },
+ "AllMonsters/shroomling": {
+  "tris": 6588,
+  "size": [
+   3.3,
+   4.4,
+   3.3
+  ]
+ },
+ "AllMonsters/stormwisp": {
+  "tris": 2300,
+  "size": [
+   4.5,
+   6.7,
+   4.5
+  ]
+ },
+ "AllMonsters/cavespider": {
+  "tris": 3668,
+  "size": [
+   3.6,
+   3.6,
+   6.6
+  ]
+ },
+ "AllMonsters/griffin": {
+  "tris": 10638,
+  "size": [
+   10.7,
+   5.2,
+   7.8
+  ]
+ },
+ "AllMonsters/cinderimp": {
+  "tris": 5338,
+  "size": [
+   2.9,
+   5.5,
+   3
+  ]
+ },
+ "AllMonsters/naga": {
+  "tris": 5816,
+  "size": [
+   2.4,
+   6.6,
+   8.9
+  ]
+ },
+ "AllMonsters/lavahound": {
+  "tris": 4711,
+  "size": [
+   11.1,
+   3,
+   12
+  ]
+ },
+ "AllMonsters/sporebeast": {
+  "tris": 7874,
+  "size": [
+   8.4,
+   12.4,
+   8.3
+  ]
+ },
+ "AllMonsters/skyguard": {
+  "tris": 764,
+  "size": [
+   6.3,
+   5,
+   2.2
+  ]
+ },
+ "AllMonsters/seabrute": {
+  "tris": 5523,
+  "size": [
+   3.5,
+   3.3,
+   3.6
+  ]
+ },
+ "AllMonsters/obsidiangolem": {
+  "tris": 3552,
+  "size": [
+   4.4,
+   7.7,
+   6.3
+  ]
+ },
+ "AllMonsters/greenslime": {
+  "tris": 1556,
+  "size": [
+   3.3,
+   2.7,
+   3.2
+  ]
+ },
+ "AllMonsters/frostslime": {
+  "tris": 4972,
+  "size": [
+   6.6,
+   2.1,
+   3.5
+  ]
+ },
+ "AllMonsters/duskbat": {
+  "tris": 868,
+  "size": [
+   5.3,
+   1.7,
+   1.9
+  ]
+ },
+ "AllMonsters/gravebat": {
+  "tris": 3076,
+  "size": [
+   2.6,
+   7.2,
+   2.7
+  ]
+ },
+ "AllMonsters/oakheart": {
+  "tris": 1672,
+  "size": [
+   8.5,
+   14.9,
+   7.3
+  ]
+ },
+ "AllMonsters/sandwyrm": {
+  "tris": 4014,
+  "size": [
+   3.5,
+   14.2,
+   4.1
+  ]
+ },
+ "AllMonsters/mirebeetle": {
+  "tris": 1988,
+  "size": [
+   6.7,
+   4,
+   6.6
+  ]
+ },
+ "AllMonsters/shellback": {
+  "tris": 3452,
+  "size": [
+   10.5,
+   2.2,
+   5.8
+  ]
+ },
+ "AllMonsters/crystalbeetle": {
+  "tris": 192,
+  "size": [
+   4.1,
+   9.1,
+   3.6
+  ]
+ },
+ "AllMonsters/emberelem": {
+  "tris": 896,
+  "size": [
+   6.8,
+   3,
+   7.1
+  ]
+ },
+ "AllMonsters/stormelem": {
+  "tris": 420,
+  "size": [
+   1,
+   2.4,
+   1
+  ]
+ },
+ "AllMonsters/sentinel": {
+  "tris": 980,
+  "size": [
+   10.2,
+   7.5,
+   2.8
+  ]
+ },
+ "AllMonsters/g_rimefang": {
+  "tris": 3982,
+  "size": [
+   6.4,
+   11.9,
+   21.6
+  ]
+ },
+ "AllMonsters/g_pyraxis": {
+  "tris": 6175,
+  "size": [
+   13.5,
+   7,
+   34.2
+  ]
+ },
+ "AllMonsters/g_sekhmara": {
+  "tris": 4014,
+  "size": [
+   7.2,
+   29.8,
+   8.7
+  ]
+ },
+ "AllMonsters/g_mothermire": {
+  "tris": 3580,
+  "size": [
+   11.6,
+   6.6,
+   38.8
+  ]
+ },
+ "AllMonsters/g_prismwarden": {
+  "tris": 3237,
+  "size": [
+   13.9,
+   11.4,
+   19.8
+  ]
+ },
+ "AllMonsters/g_kharr": {
+  "tris": 7998,
+  "size": [
+   5.1,
+   14,
+   4.8
+  ]
+ },
+ "AllMonsters/g_thornwood": {
+  "tris": 3154,
+  "size": [
+   19.8,
+   18.3,
+   18.3
+  ]
+ },
+ "AllMonsters/g_bonetyrant": {
+  "tris": 6580,
+  "size": [
+   7.5,
+   16.1,
+   9.3
+  ]
+ },
+ "AllMonsters/g_stormbeak": {
+  "tris": 10638,
+  "size": [
+   23.6,
+   11.4,
+   17.1
+  ]
+ },
+ "AllMonsters/g_ashmaw": {
+  "tris": 4711,
+  "size": [
+   26.6,
+   7.3,
+   28.8
+  ]
+ },
+ "AllMonsters/g_kragmaw": {
+  "tris": 4420,
+  "size": [
+   22.5,
+   8.9,
+   20.7
+  ]
+ },
+ "AllMonsters/g_sporemother": {
+  "tris": 7874,
+  "size": [
+   16.8,
+   24.8,
+   16.6
+  ]
+ },
+ "AllMonsters/g_seraph": {
+  "tris": 980,
+  "size": [
+   18.4,
+   13.5,
+   5.1
+  ]
+ },
+ "AllMonsters colours": 183,
+ "Monsters/imp": {
+  "tris": 3571,
+  "size": [
+   2.4,
+   4.6,
+   3.6
+  ]
+ },
+ "Monsters/boss": {
+  "tris": 2255,
+  "size": [
+   17.9,
+   29.1,
+   8.2
+  ]
+ },
+ "Monsters/frostwolf": {
+  "tris": 3982,
+  "size": [
+   2.1,
+   4,
+   7.2
+  ]
+ },
+ "Monsters/greenslime": {
+  "tris": 1556,
+  "size": [
+   3.3,
+   2.7,
+   3.2
+  ]
+ },
+ "Monsters colours": 183,
+ "Characters/Villager1": {
+  "tris": 8574,
+  "size": [
+   1.6,
+   5.3,
+   1.7
+  ]
+ },
+ "Characters/Villager2": {
+  "tris": 8538,
+  "size": [
+   1.9,
+   6,
+   1.9
+  ]
+ },
+ "Characters/Villager3": {
+  "tris": 8382,
+  "size": [
+   1.8,
+   5.4,
+   1.8
+  ]
+ },
+ "Characters/Villager4": {
+  "tris": 8550,
+  "size": [
+   1.8,
+   5.8,
+   1.9
+  ]
+ },
+ "Characters/Elder": {
+  "tris": 5362,
+  "size": [
+   2.6,
+   6.4,
+   2.6
+  ]
+ },
+ "Characters/Merchant": {
+  "tris": 8554,
+  "size": [
+   2.2,
+   6,
+   2
+  ]
+ },
+ "Characters/Pip": {
+  "tris": 2204,
+  "size": [
+   1.6,
+   0.8,
+   0.3
+  ]
+ },
+ "Characters/Staff": {
+  "tris": 2234,
+  "size": [
+   1.2,
+   4.6,
+   1.8
+  ]
+ },
+ "Characters colours": 45
+}

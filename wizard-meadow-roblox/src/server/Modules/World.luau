@@ -3,6 +3,9 @@
 local Lighting = game:GetService("Lighting")
 local RunService = game:GetService("RunService")
 local Util = require(script.Parent.Util)
+local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
+local Assets = require(Shared:WaitForChild("Assets"))
+local Models = require(Shared:WaitForChild("Models"))
 local Places = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Config")).Places
 
 local World = {}
@@ -75,6 +78,11 @@ end
 local function tower()
 	local f = Util.folder("OldTower", workspace)
 	local base = World.TOWER
+	local mesh = Assets.get("World", "OldTower")
+	if mesh then
+		Assets.place(mesh, CFrame.new(base), f)
+	end
+	if not mesh then
 	Util.cylinder(base - Vector3.new(0, 1, 0), 3, 17, { Material = M.Cobblestone, Color = C(120, 116, 110), Parent = f })
 	Util.cylinder(base, 64, 13, { Material = M.Cobblestone, Color = C(150, 146, 138), Parent = f })
 	-- the roof: stacked rings that narrow to a point
@@ -88,6 +96,7 @@ local function tower()
 		local a = i / 4 * math.pi * 2 + 0.4
 		Util.part({ Size = Vector3.new(2, 4, 0.5), CFrame = CFrame.new(base + Vector3.new(math.cos(a) * 13.1, 22 + i * 9, math.sin(a) * 13.1)) * CFrame.Angles(0, -a + math.pi / 2, 0),
 			Color = C(25, 22, 30), Parent = f })
+	end
 	end
 	local spawn = Instance.new("SpawnLocation")
 	spawn.Anchored = true
@@ -134,8 +143,22 @@ end
 
 local OAK = { C(96, 160, 66), C(78, 142, 56), C(116, 176, 78), C(132, 186, 86) }
 local PINE = { C(46, 98, 62), C(56, 112, 70), C(40, 88, 58) }
+local TREES = { "Tree1", "Tree2", "Tree3", "Tree4" }
 local function tree(pos, scale, folder)
 	local s = scale
+	local mesh = Assets.get("World", TREES[math.random(1, #TREES)])
+	if mesh then
+		for _, p in ipairs(Assets.parts(mesh)) do
+			p.CanCollide = false
+		end
+		if mesh:IsA("BasePart") then
+			mesh.Size = mesh.Size * s
+		else
+			mesh:ScaleTo(mesh:GetScale() * s)
+		end
+		Assets.place(mesh, CFrame.new(pos) * CFrame.Angles(0, math.random() * 6.28, 0), folder)
+		return Util.cylinder(pos - Vector3.new(0, 1, 0), 10 * s, 1 * s, { Transparency = 1, Parent = folder })
+	end
 	if math.random() < 0.3 then
 		-- a pine: a straight trunk and tiers that narrow to a point
 		local trunk = Util.cylinder(pos - Vector3.new(0, 1, 0), 16 * s, 0.8 * s, { Material = M.Wood, Color = C(92, 62, 40), Parent = folder })
@@ -178,6 +201,11 @@ local function woods()
 end
 
 local function well(pos, f)
+	local mesh = Assets.get("World", "Well")
+	if mesh then
+		Assets.place(mesh, CFrame.new(pos), f)
+		return Util.part({ Name = "Well", Size = Vector3.new(6, 4, 6), Position = pos + Vector3.new(0, 3, 0), Transparency = 1, CanCollide = false, Parent = f })
+	end
 	Util.cylinder(pos, 3, 4, { Material = M.Cobblestone, Color = C(130, 126, 120), Parent = f })
 	Util.cylinder(pos + Vector3.new(0, 2.2, 0), 1, 3.2, { Material = M.Glass, Color = C(40, 90, 130), Transparency = 0.3, Parent = f })
 	for _, sx in ipairs({ -1, 1 }) do
@@ -188,6 +216,19 @@ local function well(pos, f)
 end
 
 local function windmill(pos, f)
+	local body = Assets.get("World", "Windmill")
+	local sails = Assets.get("World", "WindmillSails")
+	if body and sails and Models.MillHub then
+		Assets.place(body, CFrame.new(pos), f)
+		local hubCF = CFrame.new(pos + Models.MillHub.offset) * CFrame.Angles(0, Models.MillHub.yaw, 0)
+		sails.Parent = f
+		for _, p in ipairs(Assets.parts(sails)) do
+			p.CanCollide = false
+		end
+		local hub = Util.part({ Name = "MillHub", Size = Vector3.new(3, 3, 3), CFrame = hubCF, Transparency = 1, CanCollide = false, Parent = f })
+		World.mill = { hub = hub, hubCF = hubCF, meshSails = sails, sails = {}, angle = 0, boost = 0 }
+		return hub
+	end
 	Util.cylinder(pos, 30, 7, { Material = M.Brick, Color = C(210, 200, 182), Parent = f })
 	for i = 0, 3 do
 		Util.cylinder(pos + Vector3.new(0, 30 + i * 2, 0), 2, 7.5 - i * 1.8, { Material = M.WoodPlanks, Color = C(130, 60, 45), Parent = f })
@@ -203,6 +244,20 @@ local function windmill(pos, f)
 end
 
 local function lantern(pos, f)
+	local mesh = Assets.get("World", "Lantern")
+	if mesh then
+		Assets.place(mesh, CFrame.new(pos) * CFrame.Angles(0, math.random() * 6.28, 0), f)
+		local h = Assets.height(mesh)
+		local glass = Util.part({ Size = Vector3.new(0.8, 1, 0.8), CFrame = mesh:GetPivot() * CFrame.new(0, h / 2 - 1.1, 0), Material = M.Glass, Color = C(255, 210, 140), Transparency = 1, CanCollide = false, Parent = f })
+		local l = Instance.new("PointLight")
+		l.Color = C(255, 176, 96)
+		l.Range = 22
+		l.Brightness = 1.6
+		l.Enabled = false
+		l.Parent = glass
+		World.lanterns[#World.lanterns + 1] = { glass = glass, light = l, meshLamp = true }
+		return
+	end
 	Util.part({ Size = Vector3.new(0.6, 9, 0.6), Position = pos + Vector3.new(0, 4.5, 0), Material = M.Wood, Color = C(60, 40, 26), Parent = f })
 	local glass = Util.part({ Size = Vector3.new(1.4, 1.8, 1.4), Position = pos + Vector3.new(0, 8.4, 0), Material = M.Glass, Color = C(255, 210, 140), Transparency = 0.2, Parent = f })
 	local l = Instance.new("PointLight")
@@ -336,12 +391,23 @@ function World.build()
 			for _, l in ipairs(World.lanterns) do
 				l.light.Enabled = night
 				l.glass.Material = night and M.Neon or M.Glass
+				if l.meshLamp then
+					l.glass.Transparency = night and 0.35 or 1
+				end
 			end
 		end
 		local m = World.mill
 		if m then
 			m.boost = m.boost * math.exp(-dt * 0.5)
 			m.angle = m.angle + dt * (0.5 + m.boost)
+			if m.meshSails then
+				local cf = m.hubCF * CFrame.Angles(0, 0, -m.angle)
+				if m.meshSails:IsA("BasePart") then
+					m.meshSails.CFrame = cf
+				else
+					m.meshSails:PivotTo(cf)
+				end
+			end
 			local hubCF = CFrame.new(m.hub.Position, m.hub.Position + Vector3.new(0, 0, 1))
 			for _, s in ipairs(m.sails) do
 				s.part.CFrame = hubCF * CFrame.Angles(0, 0, m.angle + s.a) * CFrame.new(0, 11.5, -0.5)

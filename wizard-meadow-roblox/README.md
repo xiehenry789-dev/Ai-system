@@ -12,6 +12,27 @@ If something goes wrong, open **View > Output**. Each part of the game starts on
 
 To keep progress between visits in a published game, turn on **Game Settings > Security > Enable Studio Access to API Services**. Saving to DataStore is wrapped so it fails quietly when that is off.
 
+## Use your game's own models (recommended)
+
+`assets/` holds the browser game's real models, exported straight from it by `tools/export_models.js`:
+
+- `World.glb`: the Old Tower, the windmill and its sails, the well, the ruins, the cottage, four houses (with their furniture inside and an open doorway), the standing stones, trees, a lantern, a signpost and a chest.
+- `Monsters.glb`: the imp, the green slime, the frost wolf and the Hollow King (the ones this game uses). `AllMonsters.glb` has all 61 for later.
+- `Characters.glb`: four villagers, the elder, the merchant, Pip and the staff with its sleeve and hand.
+
+To bring them in:
+
+1. Open `WizardMeadow.rbxlx` in Roblox Studio.
+2. Use **Import 3D** (on the Home or Avatar tab, or File > Import 3D) and pick `World.glb`. Keep the default settings and press **Import**. It appears in Workspace as a model called **World**.
+3. Do the same for `Monsters.glb` and `Characters.glb`.
+4. Save, then press **Play**.
+
+The game finds the three models wherever they are, sizes every piece exactly as in the browser game, and uses them in place of its own block-built stand-ins: the tower, windmill (its sails turn), well, ruins, stones, trees, lanterns, the village houses (you can still open the door, walk in, sleep, light the fire and search the drawers), the monsters, the villagers and residents, Pip and the staff in your hand. Anything not imported keeps its stand-in.
+
+The models are static: monsters and villagers move and turn, but their legs and arms do not swing as they do in the browser game.
+
+To export again after changing the browser game: splice `tools/export_models.js` into a copy of `wizard-meadow/index.html` just before `window.__wm={`, call `window.__exportModels()` in the page, save the returned files, then run `python3 tools/gen_models.py`.
+
 ## What is in it
 
 | | |

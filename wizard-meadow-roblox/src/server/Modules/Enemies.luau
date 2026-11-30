@@ -6,6 +6,9 @@ local TweenService = game:GetService("TweenService")
 local Util = require(script.Parent.Util)
 local Net = require(script.Parent.Net)
 local Config = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Config"))
+local Assets = require(game:GetService("ReplicatedStorage").Shared:WaitForChild("Assets"))
+-- which of the browser game's monsters each Roblox monster wears
+local MESH = { imp = "imp", slime = "greenslime", wolf = "frostwolf", king = "boss" }
 
 local Enemies = { all = {}, onKilled = nil }
 local C = Color3.fromRGB
@@ -124,7 +127,23 @@ function Enemies.spawn(kind, pos, home)
 	local root = Util.part({ Name = "HumanoidRootPart", Size = rootSize, Transparency = 1, Anchored = false, CanCollide = true,
 		Position = pos + Vector3.new(0, hip + rootSize.Y / 2 + 1, 0), Parent = model })
 	model.PrimaryPart = root
-	local head, barH = builders[kind](model, root)
+	local head, barH
+	local look = MESH[kind] and Assets.get("Monsters", MESH[kind])
+	if look then
+		-- the original monster's model rides on the invisible root, feet on the ground, facing forward
+		local ground = root.Position.Y - rootSize.Y / 2 - hip
+		Assets.place(look, CFrame.new(root.Position.X, ground, root.Position.Z) * CFrame.Angles(0, math.pi, 0), model)
+		for _, p in ipairs(Assets.parts(look)) do
+			p.Anchored = false
+			p.CanCollide = false
+			p.Massless = true
+			Util.weld(root, p)
+		end
+		head = Assets.parts(look)[1]
+		barH = ground + Assets.height(look) + 1.5 - root.Position.Y
+	else
+		head, barH = builders[kind](model, root)
+	end
 	local hum = Instance.new("Humanoid")
 	hum.RequiresNeck = false
 	hum.BreakJointsOnDeath = false
