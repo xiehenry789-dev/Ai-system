@@ -1,0 +1,19 @@
+{
+  "name": "WizardMeadow",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {
+      "Shared": { "$path": "src/shared" },
+      "ClientModules": { "$path": "src/client/Modules" }
+    },
+    "ServerScriptService": {
+      "Main": { "$path": "src/server/Main.server.luau" },
+      "Modules": { "$path": "src/server/Modules" }
+    },
+    "StarterPlayer": {
+      "StarterPlayerScripts": {
+        "Client": { "$path": "src/client/Client.client.luau" }
+      }
+    }
+  }
+}

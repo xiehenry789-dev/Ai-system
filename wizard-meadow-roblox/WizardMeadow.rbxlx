@@ -1,0 +1,2347 @@
+<roblox xmlns:xmime="http://www.w3.org/2005/05/xmlmime" version="4"><Item class="ReplicatedStorage" referent="RBX6"><Properties><string name="Name">ReplicatedStorage</string></Properties><Item class="Folder" referent="RBX2"><Properties><string name="Name">Shared</string></Properties><Item class="ModuleScript" referent="RBX1"><Properties><string name="Name">Config</string><ProtectedString name="Source"><![CDATA[-- Wizard Meadow: everything the server and the players' clients both need to know.
+-- Distances are in studs (a Roblox character is about 5 studs tall).
+
+local Config = {}
+
+-- Where things are (the server builds them here; cutscenes on the client fly to them)
+Config.Places = {
+	tower = Vector3.new(0, 0, 0),
+	village = Vector3.new(240, 0, 60),
+	hollow = Vector3.new(-30, 0, -420),
+	lake = Vector3.new(-200, 0, 150),
+	wards = { Vector3.new(90, 0, -110), Vector3.new(-160, 0, -40), Vector3.new(120, 0, 230) },
+}
+
+-- Spells unlock as you level up. Number keys pick them; click (or tap) casts at the point you aim at.
+Config.Spells = {
+	{ id = "fireball", name = "Fireball", level = 1, cooldown = 0.6, damage = 24, radius = 7,
+		color = Color3.fromRGB(255, 140, 50), desc = "A ball of fire that bursts on impact." },
+	{ id = "frost", name = "Frost Nova", level = 2, cooldown = 6, damage = 14, radius = 20, freeze = 3,
+		color = Color3.fromRGB(140, 210, 255), desc = "Freezes everything around you for a moment." },
+	{ id = "lightning", name = "Lightning", level = 3, cooldown = 2.5, damage = 42, radius = 9, chain = 2,
+		color = Color3.fromRGB(255, 240, 140), desc = "Calls a bolt down where you aim; it jumps to two more foes." },
+	{ id = "mend", name = "Mend", level = 4, cooldown = 12, heal = 55,
+		color = Color3.fromRGB(140, 255, 160), desc = "Knits your wounds closed." },
+	{ id = "meteor", name = "Meteor", level = 6, cooldown = 10, damage = 95, radius = 22,
+		color = Color3.fromRGB(255, 90, 40), desc = "Pulls a burning stone out of the sky." },
+}
+
+Config.SpellById = {}
+for i, s in ipairs(Config.Spells) do
+	s.index = i
+	Config.SpellById[s.id] = s
+end
+
+-- Every creature fights differently: imps lob fire, slimes lunge, wolves hunt in packs, the King does everything.
+Config.Enemies = {
+	imp = { name = "Imp", hp = 45, damage = 7, speed = 15, xp = 14, gold = { 1, 3 }, range = 5, aggro = 75, throws = true },
+	slime = { name = "Bog Slime", hp = 70, damage = 10, speed = 10, xp = 18, gold = { 1, 4 }, range = 6, aggro = 60, lunges = true },
+	wolf = { name = "Hollow Wolf", hp = 60, damage = 9, speed = 22, xp = 20, gold = { 2, 4 }, range = 6, aggro = 90 },
+	king = { name = "The Hollow King", hp = 1600, damage = 22, speed = 13, xp = 450, gold = { 80, 120 }, range = 12, aggro = 110, boss = true },
+}
+
+function Config.xpToNext(level)
+	return 40 + (level - 1) * 35
+end
+
+-- The story, one chapter at a time.
+Config.Story = {
+	{ id = "waking", title = "The Waking", objective = "Reach level 3",
+		intro = { "Long ago, the wards of Meadowvale kept the dark out.", "Then, one by one, they went quiet.", "Beneath the Old Tower, a young wizard slept through all of it." } },
+	{ id = "hollow", title = "Crown Hollow", objective = "Defeat the Hollow King in the south",
+		intro = { "To the south lies a hollow where nothing grows.", "Something waits there, wearing a crown." } },
+	{ id = "wards", title = "The Wards", objective = "Relight the three ward stones",
+		intro = { "The King is gone, but the wards are still dark.", "Three stones. Three lights. Then the meadow can sleep." } },
+	{ id = "free", title = "Meadowvale", objective = "The wards are lit. The meadow is yours to wander.",
+		intro = { "One by one, the old stones remembered how to burn.", "And for the first time in a long time, Meadowvale slept soundly." } },
+}
+
+Config.VillagerLines = {
+	"The miller swears the wind's been blowing backwards since the wards went out. The miller also swears at the wind.",
+	"We used to leave the doors open in summer. Now we leave them open so we can run out faster.",
+	"If you pass the standing stones, tell them I'm sorry. I used to climb on them.",
+	"My boy wants to be a wizard. I told him to be a baker. Nobody throws fireballs at bakers.",
+	"If you see a goat with a bell, he's ours. If he's not wearing the bell, he's someone else's.",
+}
+Config.NightLines = {
+	"Get inside, wizard. The nights are longer than they used to be.",
+	"Can't sleep. Every time I close my eyes I hear digging.",
+}
+Config.ResidentGreet = {
+	"Oh! A wizard. In my house. Wipe your feet, at least.",
+	"You could knock, you know.",
+	"Come in, come in. Mind the rug, it was my mother's.",
+	"Shut the door behind you, you're letting the cold in.",
+	"If you're here about the chickens, it wasn't me.",
+}
+Config.ResidentTalk = {
+	"Sit if you like. The stool on the left wobbles.",
+	"There's soup, but I wouldn't.",
+	"Something was on the roof last night. I told myself it was a cat. A very big cat.",
+	"The fire's the best part of the day. Don't tell anyone I said that.",
+	"Everyone says the wards will come back. I say keep your door shut and your fire lit.",
+}
+Config.ResidentSleep = { "Mmf... five more minutes...", "Zzz... no, the other turnip...", "(snoring)" }
+Config.DrawerFinds = { "A folded letter, never sent. You put it back.", "Socks. Only socks.", "A wooden horse with one leg missing.", "Candle stubs and a lot of string." }
+
+Config.PipTips = {
+	"Right. Staff, wizard, meadow full of monsters. Let's start with the basics.",
+	"Move with WASD. Hold right mouse to look around.",
+	"Click to throw a Fireball where you aim. On a phone, tap the spot.",
+	"More spells unlock as you level up. Press 1 to 5 to switch between them.",
+	"When a prompt appears, press E: doors, beds, people, wells, all sorts.",
+	"Our first job: reach level 3. The imps around the tower will help with that. Unwillingly.",
+}
+
+return Config
+]]></ProtectedString></Properties></Item></Item><Item class="Folder" referent="RBX5"><Properties><string name="Name">ClientModules</string></Properties><Item class="ModuleScript" referent="RBX3"><Properties><string name="Name">Cutscene</string><ProtectedString name="Source"><![CDATA[-- Cutscenes: the camera flies between shots while the story is told underneath.
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
+local Config = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Config"))
+local HUD = require(script.Parent.HUD)
+
+local Cutscene = { playing = false }
+local P = Config.Places
+local camera = workspace.CurrentCamera
+
+local function view(from, at)
+	return CFrame.lookAt(from, at)
+end
+
+-- each shot: start and end camera, how long, and an optional line of story
+local SCENES = {}
+function SCENES.waking()
+	local w, t = P.wards[1], P.tower
+	local lines = Config.Story[1].intro
+	return {
+		{ view(w + Vector3.new(-60, 30, 50), w + Vector3.new(0, 8, 0)), view(w + Vector3.new(-30, 16, 30), w + Vector3.new(0, 8, 0)), 6, lines[1] },
+		{ view(w + Vector3.new(30, 10, 30), w + Vector3.new(0, 6, 0)), view(w + Vector3.new(20, 6, 18), w + Vector3.new(0, 6, 0)), 5, lines[2] },
+		{ view(t + Vector3.new(90, 20, 90), t + Vector3.new(0, 40, 0)), view(t + Vector3.new(50, 8, 50), t + Vector3.new(0, 55, 0)), 6, lines[3] },
+	}
+end
+function SCENES.hollow()
+	local h = P.hollow
+	local lines = Config.Story[2].intro
+	return {
+		{ view(h + Vector3.new(-160, 90, 160), h), view(h + Vector3.new(-70, 40, 70), h), 6, lines[1] },
+		{ view(h + Vector3.new(0, 14, 30), h + Vector3.new(0, 16, -30)), view(h + Vector3.new(0, 18, -6), h + Vector3.new(0, 20, -30)), 6, lines[2] },
+	}
+end
+function SCENES.kingDone()
+	local h = P.hollow
+	local lines = Config.Story[3].intro
+	return {
+		{ view(h + Vector3.new(40, 10, 40), h), view(h + Vector3.new(60, 90, 60), h), 6, lines[1] },
+		{ view(P.wards[2] + Vector3.new(40, 40, 40), P.wards[2]), view(P.wards[2] + Vector3.new(20, 14, 20), P.wards[2] + Vector3.new(0, 6, 0)), 6, lines[2] },
+	}
+end
+function SCENES.ending()
+	local lines = Config.Story[4].intro
+	return {
+		{ view(P.wards[3] + Vector3.new(50, 30, 50), P.wards[3] + Vector3.new(0, 60, 0)), view(P.wards[3] + Vector3.new(30, 60, 30), P.wards[3] + Vector3.new(0, 140, 0)), 6, lines[1] },
+		{ view(P.tower + Vector3.new(150, 80, 220), P.village), view(P.tower + Vector3.new(220, 120, 260), P.tower), 8, lines[2] },
+	}
+end
+
+function Cutscene.play(name, done)
+	local shots = SCENES[name] and SCENES[name]()
+	if not shots or Cutscene.playing then
+		if done then
+			done()
+		end
+		return
+	end
+	Cutscene.playing = true
+	local skipped = false
+	local conn = UserInputService.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch or input.KeyCode == Enum.KeyCode.Space or input.KeyCode == Enum.KeyCode.ButtonA then
+			skipped = true
+		end
+	end)
+	task.spawn(function()
+		HUD.fade(true, 0.5).Completed:Wait()
+		camera.CameraType = Enum.CameraType.Scriptable
+		HUD.letterbox(true)
+		for _, s in ipairs(shots) do
+			if skipped then
+				break
+			end
+			camera.CFrame = s[1]
+			HUD.fade(false, 0.7)
+			if s[4] then
+				HUD.say(s[4])
+			end
+			local tw = TweenService:Create(camera, TweenInfo.new(s[3], Enum.EasingStyle.Sine, Enum.EasingDirection.InOut), { CFrame = s[2] })
+			tw:Play()
+			local t0 = os.clock()
+			while os.clock() - t0 < s[3] - 0.6 and not skipped do
+				task.wait()
+			end
+			HUD.fade(true, 0.6).Completed:Wait()
+			tw:Cancel()
+		end
+		conn:Disconnect()
+		HUD.subtitle.TextTransparency = 1
+		HUD.letterbox(false)
+		camera.CameraType = Enum.CameraType.Custom
+		HUD.fade(false, 0.8)
+		Cutscene.playing = false
+		if done then
+			done()
+		end
+	end)
+end
+
+return Cutscene
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX4"><Properties><string name="Name">HUD</string><ProtectedString name="Source"><![CDATA[-- The screen: health, level and experience, gold, the spell bar, the current objective,
+-- messages, a fade to black, cutscene letterboxing, and Pip's tips.
+local Players = game:GetService("Players")
+local TweenService = game:GetService("TweenService")
+local Config = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Config"))
+
+local HUD = {}
+local player = Players.LocalPlayer
+local C = Color3.fromRGB
+local PARCH, INK, EDGE, RED = C(242, 230, 202), C(42, 26, 12), C(122, 90, 54), C(150, 44, 30)
+local BODY, TITLE = Enum.Font.Merriweather, Enum.Font.Fantasy
+
+local function new(class, props, parent)
+	local o = Instance.new(class)
+	for k, v in pairs(props) do
+		o[k] = v
+	end
+	o.Parent = parent
+	return o
+end
+
+local function parchment(frame)
+	frame.BackgroundColor3 = PARCH
+	frame.BorderSizePixel = 0
+	new("UICorner", { CornerRadius = UDim.new(0, 6) }, frame)
+	new("UIStroke", { Color = EDGE, Thickness = 1.5 }, frame)
+	return frame
+end
+
+local function bar(parent, pos, size, color)
+	local bg = new("Frame", { Position = pos, Size = size, BackgroundColor3 = C(40, 28, 20), BorderSizePixel = 0 }, parent)
+	new("UICorner", { CornerRadius = UDim.new(0, 4) }, bg)
+	local fill = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = color, BorderSizePixel = 0 }, bg)
+	new("UICorner", { CornerRadius = UDim.new(0, 4) }, fill)
+	local label = new("TextLabel", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Font = BODY, TextSize = 13, TextColor3 = C(255, 246, 230), TextStrokeTransparency = 0.5, ZIndex = 3 }, bg)
+	return fill, label
+end
+
+function HUD.build()
+	local gui = new("ScreenGui", { Name = "WizardHUD", ResetOnSpawn = false, IgnoreGuiInset = true, ZIndexBehavior = Enum.ZIndexBehavior.Sibling }, player:WaitForChild("PlayerGui"))
+	HUD.gui = gui
+
+	-- bottom left: who you are
+	local stats = parchment(new("Frame", { Position = UDim2.new(0, 16, 1, -96), Size = UDim2.fromOffset(260, 80) }, gui))
+	HUD.level = new("TextLabel", { Position = UDim2.fromOffset(12, 6), Size = UDim2.fromOffset(150, 20), BackgroundTransparency = 1, Font = TITLE, TextSize = 18, TextColor3 = INK, TextXAlignment = Enum.TextXAlignment.Left, Text = "Level 1" }, stats)
+	HUD.gold = new("TextLabel", { Position = UDim2.fromOffset(140, 6), Size = UDim2.fromOffset(108, 20), BackgroundTransparency = 1, Font = BODY, TextSize = 14, TextColor3 = C(140, 96, 20), TextXAlignment = Enum.TextXAlignment.Right, Text = "0 gold" }, stats)
+	HUD.hp, HUD.hpText = bar(stats, UDim2.fromOffset(12, 32), UDim2.fromOffset(236, 18), C(186, 46, 36))
+	HUD.xp, HUD.xpText = bar(stats, UDim2.fromOffset(12, 56), UDim2.fromOffset(236, 12), C(220, 170, 70))
+	HUD.xpText.TextSize = 10
+
+	-- bottom centre: spells
+	local spellbar = new("Frame", { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -16), Size = UDim2.fromOffset(5 * 76, 72), BackgroundTransparency = 1 }, gui)
+	new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 6), HorizontalAlignment = Enum.HorizontalAlignment.Center }, spellbar)
+	HUD.slots = {}
+	for i, s in ipairs(Config.Spells) do
+		local slot = parchment(new("TextButton", { Size = UDim2.fromOffset(70, 70), Text = "", AutoButtonColor = false }, spellbar))
+		local dot = new("Frame", { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 8), Size = UDim2.fromOffset(26, 26), BackgroundColor3 = s.color, BorderSizePixel = 0 }, slot)
+		new("UICorner", { CornerRadius = UDim.new(1, 0) }, dot)
+		new("TextLabel", { Position = UDim2.new(0, 0, 1, -26), Size = UDim2.new(1, 0, 0, 20), BackgroundTransparency = 1, Font = BODY, TextSize = 11, TextColor3 = INK, Text = s.name }, slot)
+		new("TextLabel", { Position = UDim2.fromOffset(4, 2), Size = UDim2.fromOffset(14, 14), BackgroundTransparency = 1, Font = BODY, TextSize = 11, TextColor3 = EDGE, Text = tostring(i) }, slot)
+		local cd = new("Frame", { Size = UDim2.fromScale(1, 0), Position = UDim2.fromScale(0, 1), AnchorPoint = Vector2.new(0, 1), BackgroundColor3 = C(20, 14, 10), BackgroundTransparency = 0.45, BorderSizePixel = 0, ZIndex = 4 }, slot)
+		local lock = new("TextLabel", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = C(30, 24, 20), BackgroundTransparency = 0.25, Font = BODY, TextSize = 12, TextColor3 = C(230, 220, 200), Text = "Level " .. s.level, ZIndex = 5 }, slot)
+		new("UICorner", { CornerRadius = UDim.new(0, 6) }, lock)
+		HUD.slots[i] = { button = slot, cd = cd, lock = lock, stroke = slot:FindFirstChildOfClass("UIStroke") }
+	end
+
+	-- top right: what to do next
+	local obj = parchment(new("Frame", { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -16, 0, 56), Size = UDim2.fromOffset(280, 62) }, gui))
+	HUD.chapter = new("TextLabel", { Position = UDim2.fromOffset(12, 6), Size = UDim2.new(1, -24, 0, 22), BackgroundTransparency = 1, Font = TITLE, TextSize = 18, TextColor3 = RED, TextXAlignment = Enum.TextXAlignment.Left }, obj)
+	HUD.objective = new("TextLabel", { Position = UDim2.fromOffset(12, 30), Size = UDim2.new(1, -24, 0, 26), BackgroundTransparency = 1, Font = BODY, TextSize = 13, TextColor3 = INK, TextXAlignment = Enum.TextXAlignment.Left, TextWrapped = true }, obj)
+
+	-- middle: big banners; left: a running feed of small things
+	HUD.banner = new("TextLabel", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.26), Size = UDim2.fromOffset(600, 50), BackgroundTransparency = 1, Font = TITLE, TextSize = 40, TextColor3 = C(255, 233, 168), TextStrokeTransparency = 0.3, TextTransparency = 1, TextStrokeColor3 = C(40, 24, 10) }, gui)
+	HUD.banner2 = new("TextLabel", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.32), Size = UDim2.fromOffset(600, 30), BackgroundTransparency = 1, Font = BODY, TextSize = 20, TextColor3 = C(255, 240, 210), TextStrokeTransparency = 0.4, TextTransparency = 1 }, gui)
+	HUD.feed = new("Frame", { Position = UDim2.new(0, 16, 1, -260), Size = UDim2.fromOffset(380, 150), BackgroundTransparency = 1 }, gui)
+	new("UIListLayout", { VerticalAlignment = Enum.VerticalAlignment.Bottom, Padding = UDim.new(0, 2) }, HUD.feed)
+
+	-- fades and cutscenes
+	HUD.black = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = C(4, 5, 8), BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 20 }, gui)
+	HUD.barTop = new("Frame", { Size = UDim2.new(1, 0, 0.12, 0), Position = UDim2.fromScale(0, -0.12), BackgroundColor3 = C(0, 0, 0), BorderSizePixel = 0, ZIndex = 18 }, gui)
+	HUD.barBottom = new("Frame", { Size = UDim2.new(1, 0, 0.12, 0), Position = UDim2.fromScale(0, 1), BackgroundColor3 = C(0, 0, 0), BorderSizePixel = 0, ZIndex = 18 }, gui)
+	HUD.subtitle = new("TextLabel", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.94), Size = UDim2.new(0.8, 0, 0, 40), BackgroundTransparency = 1, Font = BODY, TextSize = 22, TextColor3 = C(242, 230, 202), TextTransparency = 1, TextWrapped = true, ZIndex = 21 }, gui)
+	HUD.skip = new("TextLabel", { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -20, 0, 14), Size = UDim2.fromOffset(200, 20), BackgroundTransparency = 1, Font = BODY, TextSize = 13, TextColor3 = C(200, 190, 170), Text = "Click or press Space to skip", Visible = false, ZIndex = 21 }, gui)
+
+	-- Pip's tips
+	local pip = parchment(new("Frame", { AnchorPoint = Vector2.new(0, 0), Position = UDim2.fromOffset(16, 56), Size = UDim2.fromOffset(320, 104), Visible = false }, gui))
+	new("TextLabel", { Position = UDim2.fromOffset(12, 6), Size = UDim2.fromOffset(100, 18), BackgroundTransparency = 1, Font = TITLE, TextSize = 16, TextColor3 = RED, Text = "Pip", TextXAlignment = Enum.TextXAlignment.Left }, pip)
+	HUD.pipText = new("TextLabel", { Position = UDim2.fromOffset(12, 26), Size = UDim2.new(1, -24, 0, 44), BackgroundTransparency = 1, Font = BODY, TextSize = 14, TextColor3 = INK, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top }, pip)
+	HUD.pipNext = new("TextButton", { AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -10, 1, -8), Size = UDim2.fromOffset(70, 24), BackgroundColor3 = C(58, 38, 24), Font = BODY, TextSize = 13, TextColor3 = PARCH, Text = "Next" }, pip)
+	new("UICorner", { CornerRadius = UDim.new(0, 4) }, HUD.pipNext)
+	HUD.pipSkip = new("TextButton", { AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -86, 1, -8), Size = UDim2.fromOffset(80, 24), BackgroundColor3 = C(58, 38, 24), Font = BODY, TextSize = 13, TextColor3 = PARCH, Text = "Skip tips" }, pip)
+	new("UICorner", { CornerRadius = UDim.new(0, 4) }, HUD.pipSkip)
+	HUD.pip = pip
+	return gui
+end
+
+function HUD.setSelected(i)
+	for k, s in ipairs(HUD.slots) do
+		s.stroke.Color = k == i and C(220, 160, 40) or EDGE
+		s.stroke.Thickness = k == i and 3 or 1.5
+	end
+end
+
+function HUD.message(text, color)
+	local l = new("TextLabel", { Size = UDim2.new(1, 0, 0, 20), BackgroundTransparency = 1, Font = BODY, TextSize = 15, TextColor3 = color or C(255, 240, 220), TextStrokeTransparency = 0.4, TextXAlignment = Enum.TextXAlignment.Left, Text = text }, HUD.feed)
+	task.delay(4, function()
+		TweenService:Create(l, TweenInfo.new(1), { TextTransparency = 1, TextStrokeTransparency = 1 }):Play()
+		task.wait(1)
+		l:Destroy()
+	end)
+end
+
+function HUD.showBanner(label, text, color)
+	label.Text = text
+	label.TextColor3 = color or label.TextColor3
+	label.TextTransparency = 0
+	label.TextStrokeTransparency = 0.3
+	task.delay(2.6, function()
+		if label.Text == text then
+			TweenService:Create(label, TweenInfo.new(1), { TextTransparency = 1, TextStrokeTransparency = 1 }):Play()
+		end
+	end)
+end
+
+function HUD.fade(to, t)
+	local tw = TweenService:Create(HUD.black, TweenInfo.new(t or 0.6), { BackgroundTransparency = to and 0 or 1 })
+	tw:Play()
+	return tw
+end
+
+function HUD.letterbox(on)
+	TweenService:Create(HUD.barTop, TweenInfo.new(0.6), { Position = UDim2.fromScale(0, on and 0 or -0.12) }):Play()
+	TweenService:Create(HUD.barBottom, TweenInfo.new(0.6), { Position = UDim2.fromScale(0, on and 0.88 or 1) }):Play()
+	HUD.skip.Visible = on
+end
+
+function HUD.say(text)
+	HUD.subtitle.Text = text
+	HUD.subtitle.TextTransparency = 1
+	TweenService:Create(HUD.subtitle, TweenInfo.new(0.6), { TextTransparency = 0 }):Play()
+end
+
+function HUD.setObjective(chapter)
+	local c = Config.Story[chapter] or Config.Story[#Config.Story]
+	HUD.chapter.Text = c.title
+	local text = c.objective
+	if c.id == "wards" then
+		local mask, n = player:GetAttribute("Wards") or 0, 0
+		for k = 0, 2 do
+			if math.floor(mask / 2 ^ k) % 2 == 1 then
+				n = n + 1
+			end
+		end
+		text = text .. " (" .. n .. "/3)"
+	end
+	HUD.objective.Text = text
+end
+
+return HUD
+]]></ProtectedString></Properties></Item></Item></Item><Item class="ServerScriptService" referent="RBX18"><Properties><string name="Name">ServerScriptService</string></Properties><Item class="Script" referent="RBX7"><Properties><string name="Name">Main</string><ProtectedString name="Source"><![CDATA[-- Wizard Meadow: builds the world when the server starts and runs everything in it.
+local Modules = script.Parent:WaitForChild("Modules")
+local Net = require(Modules.Net) -- creates the remotes first, so clients can find them
+local Util = require(Modules.Util)
+local World = require(Modules.World)
+local Houses = require(Modules.Houses)
+local NPC = require(Modules.NPC)
+local Enemies = require(Modules.Enemies)
+local Progress = require(Modules.Progress)
+local Spells = require(Modules.Spells)
+local Story = require(Modules.Story)
+
+local C = Color3.fromRGB
+
+Progress.start()
+World.build()
+
+-- Brookhollow: houses around the square, their doors facing the well
+local village = Util.folder("Brookhollow", workspace)
+local V = World.VILLAGE
+for i = 1, 7 do
+	local a = i / 7 * math.pi * 2 + 0.3
+	local p = V + Vector3.new(math.cos(a) * 52, 0, math.sin(a) * 52)
+	local cf = CFrame.lookAt(p, Vector3.new(V.X, 0, V.Z)) * CFrame.Angles(0, math.pi, 0)
+	Houses.build(cf, village)
+end
+Houses.watch()
+for _ = 1, 5 do
+	NPC.villager(V, 30)
+end
+
+-- the well heals; the windmill turns faster if you push it
+local wellPrompt = Util.prompt(World.wellPart, "Drink", "Well", 0, 12)
+local wellCd = {}
+wellPrompt.Triggered:Connect(function(player)
+	if wellCd[player] and os.clock() < wellCd[player] then
+		Net.notify(player, "The bucket is still coming up.", C(191, 227, 255))
+		return
+	end
+	wellCd[player] = os.clock() + 15
+	local _, hum = Util.alive(player)
+	if hum then
+		hum.Health = math.min(hum.MaxHealth, hum.Health + hum.MaxHealth * 0.3)
+	end
+	Net.notify(player, "Cold, and it tastes of stone. You feel better.", C(191, 227, 255))
+end)
+local millPrompt = Util.prompt(World.millHub, "Push the sails", "Windmill", 0, 40)
+millPrompt.Triggered:Connect(function(player)
+	World.mill.boost = math.min(6, World.mill.boost + 2.4)
+	Net.notify(player, "The sails groan and pick up speed.", C(232, 220, 192))
+end)
+
+-- monsters: imps round the tower, slimes by the lake, wolves in the far woods, and the King in his hollow
+local T = World.TOWER
+for i = 1, 4 do
+	local a = i / 4 * math.pi * 2 + 0.6
+	Enemies.camp("imp", T + Vector3.new(math.cos(a) * 110, 0, math.sin(a) * 110), 3, 6)
+end
+Enemies.camp("slime", World.LAKE + Vector3.new(80, 0, -20), 3, 8)
+Enemies.camp("slime", World.LAKE + Vector3.new(-10, 0, -85), 3, 8)
+Enemies.camp("wolf", Vector3.new(-320, 0, -200), 4, 10)
+Enemies.camp("wolf", Vector3.new(330, 0, -260), 4, 10)
+Enemies.camp("king", World.HOLLOW + Vector3.new(0, 0, -20), 1, 0)
+for _, w in ipairs(World.WARDS) do
+	Enemies.camp("imp", w + Vector3.new(24, 0, 0), 2, 5)
+end
+
+Enemies.onKilled = function(e, player)
+	if player and player.Parent then
+		Progress.addXP(player, e.cfg.xp)
+		Progress.addGold(player, math.random(e.cfg.gold[1], e.cfg.gold[2]))
+	end
+	if e.kind == "king" then
+		Story.kingFallen(e.root.Position)
+	end
+end
+
+Enemies.start()
+Spells.start()
+Story.start()
+]]></ProtectedString></Properties></Item><Item class="Folder" referent="RBX17"><Properties><string name="Name">Modules</string></Properties><Item class="ModuleScript" referent="RBX8"><Properties><string name="Name">Enemies</string><ProtectedString name="Source"><![CDATA[-- Monsters: imps that lob fire, slimes that lunge, wolves that hunt in packs, and the Hollow King.
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local Debris = game:GetService("Debris")
+local TweenService = game:GetService("TweenService")
+local Util = require(script.Parent.Util)
+local Net = require(script.Parent.Net)
+local Config = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Config"))
+
+local Enemies = { all = {}, onKilled = nil }
+local C = Color3.fromRGB
+local M = Enum.Material
+local folder = Util.folder("Enemies", workspace)
+
+-- body parts are welded to an invisible root that a Humanoid walks around
+local function body(model, root, size, offset, props)
+	props = props or {}
+	props.Size = size
+	props.CFrame = root.CFrame * CFrame.new(offset)
+	props.Anchored = false
+	props.CanCollide = false
+	props.Massless = true
+	props.Parent = model
+	local p = Util.part(props)
+	Util.weld(root, p)
+	return p
+end
+
+local builders = {}
+function builders.imp(model, root)
+	local red = C(196, 64, 40)
+	body(model, root, Vector3.new(2.6, 2.6, 2.6), Vector3.new(0, 0, 0), { Shape = Enum.PartType.Ball, Color = red, Material = M.SmoothPlastic })
+	local head = body(model, root, Vector3.new(2, 2, 2), Vector3.new(0, 2, -0.2), { Shape = Enum.PartType.Ball, Color = red, Material = M.SmoothPlastic })
+	for _, sx in ipairs({ -1, 1 }) do
+		body(model, root, Vector3.new(0.4, 1.2, 0.4), Vector3.new(sx * 0.6, 3.2, -0.2), { Color = C(40, 30, 28) })
+		body(model, root, Vector3.new(0.4, 0.4, 0.2), Vector3.new(sx * 0.4, 2.2, -1.05), { Color = C(255, 220, 90), Material = M.Neon })
+		body(model, root, Vector3.new(0.2, 1.6, 2.2), Vector3.new(sx * 1.6, 0.6, 0.6), { Color = C(120, 36, 30) })
+		body(model, root, Vector3.new(0.5, 1.4, 0.5), Vector3.new(sx * 0.6, -1.6, 0), { Color = C(140, 44, 30) })
+	end
+	return head, 1.6
+end
+function builders.slime(model, root)
+	local g = C(100, 190, 80)
+	body(model, root, Vector3.new(4.4, 3.4, 4.4), Vector3.new(0, 0, 0), { Shape = Enum.PartType.Ball, Color = g, Material = M.Glass, Transparency = 0.25 })
+	body(model, root, Vector3.new(1.6, 1.6, 1.6), Vector3.new(0, -0.2, 0), { Shape = Enum.PartType.Ball, Color = C(60, 120, 50), Material = M.SmoothPlastic })
+	for _, sx in ipairs({ -1, 1 }) do
+		body(model, root, Vector3.new(0.6, 0.8, 0.3), Vector3.new(sx * 0.8, 0.6, -2), { Color = C(20, 30, 20) })
+	end
+	return root, 0.6
+end
+function builders.wolf(model, root)
+	local fur = C(92, 96, 108)
+	body(model, root, Vector3.new(2.4, 2.4, 5), Vector3.new(0, 0, 0), { Color = fur, Material = M.Fabric })
+	local head = body(model, root, Vector3.new(1.8, 1.8, 2.4), Vector3.new(0, 0.8, -3.2), { Color = fur, Material = M.Fabric })
+	body(model, root, Vector3.new(1, 0.8, 1.2), Vector3.new(0, 0.4, -4.6), { Color = C(60, 62, 70), Material = M.Fabric })
+	for _, sx in ipairs({ -1, 1 }) do
+		body(model, root, Vector3.new(0.4, 0.4, 0.2), Vector3.new(sx * 0.45, 1.1, -4.4), { Color = C(255, 120, 60), Material = M.Neon })
+		body(model, root, Vector3.new(0.5, 0.9, 0.3), Vector3.new(sx * 0.5, 2, -2.8), { Color = fur })
+		for _, sz in ipairs({ -1, 1 }) do
+			body(model, root, Vector3.new(0.6, 2.4, 0.6), Vector3.new(sx * 0.8, -2, sz * 1.8), { Color = C(70, 72, 82) })
+		end
+	end
+	body(model, root, Vector3.new(0.6, 0.6, 3), Vector3.new(0, 0.6, 3.6), { Color = fur })
+	return head, 2.4
+end
+function builders.king(model, root)
+	local steel, dark, gold = C(58, 54, 70), C(28, 26, 36), C(217, 164, 65)
+	body(model, root, Vector3.new(7, 7, 4), Vector3.new(0, 2, 0), { Color = steel, Material = M.Metal })
+	body(model, root, Vector3.new(6, 4, 3.6), Vector3.new(0, -3, 0), { Color = dark, Material = M.Metal })
+	body(model, root, Vector3.new(0.6, 4, 0.4), Vector3.new(0, 2, -2.1), { Color = C(180, 110, 255), Material = M.Neon })
+	local head = body(model, root, Vector3.new(3.2, 3.6, 3.2), Vector3.new(0, 7.4, 0), { Color = dark, Material = M.Metal })
+	for _, sx in ipairs({ -1, 1 }) do
+		body(model, root, Vector3.new(1, 0.3, 0.2), Vector3.new(sx * 0.8, 7.6, -1.65), { Color = C(190, 120, 255), Material = M.Neon })
+		body(model, root, Vector3.new(3, 2, 4), Vector3.new(sx * 5, 4.6, 0), { Color = steel, Material = M.Metal })
+		body(model, root, Vector3.new(2, 7, 2), Vector3.new(sx * 5, 0, 0), { Color = steel, Material = M.Metal })
+		body(model, root, Vector3.new(2.4, 7, 2.4), Vector3.new(sx * 1.8, -8, 0), { Color = dark, Material = M.Metal })
+		-- a tattered cape
+		body(model, root, Vector3.new(3, 10, 0.2), Vector3.new(sx * 1.6, -1, 2.3), { Color = C(58, 26, 74), Material = M.Fabric })
+	end
+	for k = 0, 8 do
+		local a = k / 9 * math.pi * 2
+		body(model, root, Vector3.new(0.4, k % 2 == 0 and 1.6 or 1, 0.4), Vector3.new(math.cos(a) * 1.3, 10, math.sin(a) * 1.3), { Color = gold, Material = M.Metal })
+	end
+	return head, 11
+end
+
+local function healthBar(e, height)
+	local gui = Instance.new("BillboardGui")
+	gui.Size = UDim2.fromOffset(e.cfg.boss and 220 or 90, e.cfg.boss and 22 or 16)
+	gui.StudsOffset = Vector3.new(0, height, 0)
+	gui.AlwaysOnTop = true
+	gui.MaxDistance = e.cfg.boss and 200 or 80
+	gui.Parent = e.root
+	local bg = Instance.new("Frame")
+	bg.Size = UDim2.new(1, 0, 0, 6)
+	bg.Position = UDim2.fromOffset(0, 10)
+	bg.BackgroundColor3 = C(30, 20, 20)
+	bg.BorderSizePixel = 0
+	bg.Parent = gui
+	local fill = Instance.new("Frame")
+	fill.Size = UDim2.fromScale(1, 1)
+	fill.BackgroundColor3 = C(200, 50, 40)
+	fill.BorderSizePixel = 0
+	fill.Parent = bg
+	local name = Instance.new("TextLabel")
+	name.Size = UDim2.new(1, 0, 0, 10)
+	name.BackgroundTransparency = 1
+	name.Text = e.cfg.name
+	name.TextColor3 = C(255, 240, 220)
+	name.TextStrokeTransparency = 0.4
+	name.Font = Enum.Font.Merriweather
+	name.TextSize = 10
+	name.Parent = gui
+	e.bar = fill
+	e.gui = gui
+end
+
+function Enemies.spawn(kind, pos, home)
+	local cfg = Config.Enemies[kind]
+	local model = Instance.new("Model")
+	model.Name = cfg.name
+	local hip = ({ imp = 2.2, slime = 0.4, wolf = 2.8, king = 9 })[kind]
+	local rootSize = kind == "king" and Vector3.new(6, 6, 4) or Vector3.new(2, 2, 2)
+	local root = Util.part({ Name = "HumanoidRootPart", Size = rootSize, Transparency = 1, Anchored = false, CanCollide = true,
+		Position = pos + Vector3.new(0, hip + rootSize.Y / 2 + 1, 0), Parent = model })
+	model.PrimaryPart = root
+	local head, barH = builders[kind](model, root)
+	local hum = Instance.new("Humanoid")
+	hum.RequiresNeck = false
+	hum.BreakJointsOnDeath = false
+	hum.HipHeight = hip
+	hum.MaxHealth = cfg.hp
+	hum.Health = cfg.hp
+	hum.WalkSpeed = cfg.speed
+	hum.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
+	hum.Parent = model
+	model.Parent = folder
+	root:SetNetworkOwner(nil)
+	local e = { kind = kind, cfg = cfg, model = model, root = root, hum = hum, head = head, home = home or pos, cd = 1, special = 4, summon = 18 }
+	healthBar(e, barH)
+	hum.HealthChanged:Connect(function(h)
+		e.bar.Size = UDim2.fromScale(math.max(0, h / hum.MaxHealth), 1)
+	end)
+	hum.Died:Connect(function()
+		Enemies.die(e)
+	end)
+	Enemies.all[model] = e
+	return e
+end
+
+-- numbers that pop out of whatever you hit
+local function damageNumber(pos, amount, color)
+	local p = Util.part({ Size = Vector3.new(0.2, 0.2, 0.2), Position = pos, Transparency = 1, CanCollide = false, CanQuery = false })
+	local g = Instance.new("BillboardGui")
+	g.Size = UDim2.fromOffset(60, 30)
+	g.AlwaysOnTop = true
+	g.Parent = p
+	local t = Instance.new("TextLabel")
+	t.Size = UDim2.fromScale(1, 1)
+	t.BackgroundTransparency = 1
+	t.Text = tostring(math.floor(amount + 0.5))
+	t.TextColor3 = color or C(255, 230, 160)
+	t.TextStrokeTransparency = 0.2
+	t.Font = Enum.Font.Merriweather
+	t.TextScaled = true
+	t.Parent = g
+	TweenService:Create(p, TweenInfo.new(0.9), { Position = pos + Vector3.new(0, 4, 0) }):Play()
+	TweenService:Create(t, TweenInfo.new(0.9), { TextTransparency = 1, TextStrokeTransparency = 1 }):Play()
+	Debris:AddItem(p, 1)
+end
+
+function Enemies.damage(e, amount, player, color)
+	if e.dead then
+		return
+	end
+	e.lastHit = player
+	e.aggroOn = player
+	e.hum:TakeDamage(amount)
+	damageNumber(e.root.Position + Vector3.new(math.random(-1, 1), 3, 0), amount, color)
+end
+
+function Enemies.freeze(e, seconds)
+	e.frozenUntil = os.clock() + seconds
+	e.hum.WalkSpeed = 0
+end
+
+-- every living enemy within r of pos
+function Enemies.near(pos, r)
+	local out = {}
+	for _, e in pairs(Enemies.all) do
+		if not e.dead and (e.root.Position - pos).Magnitude < r + e.root.Size.X / 2 then
+			out[#out + 1] = e
+		end
+	end
+	return out
+end
+
+function Enemies.die(e)
+	if e.dead then
+		return
+	end
+	e.dead = true
+	Enemies.all[e.model] = nil
+	if e.gui then
+		e.gui:Destroy()
+	end
+	-- the body falls apart
+	for _, d in ipairs(e.model:GetDescendants()) do
+		if d:IsA("WeldConstraint") then
+			d:Destroy()
+		elseif d:IsA("BasePart") then
+			d.CanCollide = true
+			d.Massless = false
+			d.AssemblyLinearVelocity = Vector3.new(math.random(-12, 12), math.random(8, 20), math.random(-12, 12))
+		end
+	end
+	Debris:AddItem(e.model, 4)
+	if Enemies.onKilled then
+		Enemies.onKilled(e, e.lastHit)
+	end
+end
+
+-- a ball of fire thrown at a player
+local function throwFire(e, target, speed, dmg)
+	local from = e.head.Position
+	local ball = Util.ball(from, 0.8, { Material = M.Neon, Color = C(255, 120, 40), CanCollide = false, CanQuery = false })
+	local fire = Instance.new("Fire")
+	fire.Size = 3
+	fire.Parent = ball
+	local dir = (target - from).Unit
+	local t = 0
+	local conn
+	conn = RunService.Heartbeat:Connect(function(dt)
+		t = t + dt
+		local p = ball.Position + dir * speed * dt
+		ball.Position = p
+		for _, player in ipairs(Players:GetPlayers()) do
+			local root, hum = Util.alive(player)
+			if root and (root.Position - p).Magnitude < 3.5 then
+				hum:TakeDamage(dmg)
+				t = 99
+			end
+		end
+		if t > 3 then
+			conn:Disconnect()
+			ball:Destroy()
+		end
+	end)
+end
+
+local function slam(e, radius, dmg)
+	local pos = e.root.Position - Vector3.new(0, e.hum.HipHeight + 2, 0)
+	local ring = Util.cylinder(pos, 0.6, 2, { Material = M.Neon, Color = C(180, 110, 255), CanCollide = false, CanQuery = false, Transparency = 0.2 })
+	TweenService:Create(ring, TweenInfo.new(0.5), { Size = Vector3.new(0.6, radius * 2, radius * 2), Transparency = 1 }):Play()
+	Debris:AddItem(ring, 0.6)
+	for _, player in ipairs(Players:GetPlayers()) do
+		local root, hum = Util.alive(player)
+		if root and (root.Position - e.root.Position).Magnitude < radius then
+			hum:TakeDamage(dmg)
+			root.AssemblyLinearVelocity = (root.Position - e.root.Position).Unit * 60 + Vector3.new(0, 40, 0)
+		end
+	end
+end
+
+-- the thinking: find the nearest player in reach, chase, attack; wander home when there is nobody
+local function think(e, dt)
+	if e.frozenUntil then
+		if os.clock() < e.frozenUntil then
+			return
+		end
+		e.frozenUntil = nil
+		e.hum.WalkSpeed = e.cfg.speed
+	end
+	e.cd = e.cd - dt
+	e.special = e.special - dt
+	e.summon = e.summon - dt
+	local best, bd, bhum
+	for _, player in ipairs(Players:GetPlayers()) do
+		local root, hum = Util.alive(player)
+		if root then
+			local d = (root.Position - e.root.Position).Magnitude
+			if d < (e.aggroOn == player and e.cfg.aggro * 1.6 or e.cfg.aggro) and (not bd or d < bd) then
+				best, bd, bhum = root, d, hum
+			end
+		end
+	end
+	local fromHome = (e.root.Position - e.home).Magnitude
+	if not best or fromHome > 160 then
+		e.aggroOn = nil
+		if fromHome > 8 then
+			e.hum:MoveTo(e.home)
+		end
+		if fromHome > 160 then
+			e.hum.Health = e.hum.MaxHealth
+		end
+		return
+	end
+	local cfg = e.cfg
+	if cfg.boss then
+		if e.special <= 0 and bd < 30 then
+			e.special = 5
+			slam(e, 26, cfg.damage)
+		elseif e.summon <= 0 then
+			e.summon = 20
+			for k = 1, 3 do
+				local a = k / 3 * math.pi * 2
+				Enemies.spawn("imp", e.root.Position + Vector3.new(math.cos(a) * 14, -8, math.sin(a) * 14), e.home)
+			end
+		elseif e.cd <= 0 and bd > 18 then
+			e.cd = 2.4
+			for k = -2, 2 do
+				throwFire(e, best.Position + Vector3.new(k * 5, 0, 0), 70, 12)
+			end
+		end
+	end
+	if bd > cfg.range then
+		e.hum:MoveTo(best.Position)
+		if cfg.throws and e.cd <= 0 and bd < 40 and bd > 10 then
+			e.cd = 2.2 + math.random()
+			throwFire(e, best.Position, 60, 6)
+		elseif cfg.lunges and e.cd <= 0 and bd < 16 then
+			e.cd = 2.5
+			e.root.AssemblyLinearVelocity = (best.Position - e.root.Position).Unit * 50 + Vector3.new(0, 30, 0)
+		end
+	elseif e.cd <= 0 then
+		e.cd = cfg.boss and 1.8 or 1.2
+		bhum:TakeDamage(cfg.damage)
+		e.hum:MoveTo(e.root.Position)
+	end
+end
+
+-- camps refill a while after they are cleared
+function Enemies.camp(kind, center, count, radius)
+	local camp = { alive = {} }
+	local function fill()
+		for i = 1, count do
+			local a = i / count * math.pi * 2
+			local p = center + Vector3.new(math.cos(a) * radius, 0, math.sin(a) * radius)
+			camp.alive[#camp.alive + 1] = Enemies.spawn(kind, p, center)
+		end
+	end
+	fill()
+	task.spawn(function()
+		while true do
+			task.wait(5)
+			local n = 0
+			for _, e in ipairs(camp.alive) do
+				if not e.dead then
+					n = n + 1
+				end
+			end
+			if n == 0 then
+				task.wait(kind == "king" and 240 or 60)
+				camp.alive = {}
+				fill()
+			end
+		end
+	end)
+	return camp
+end
+
+function Enemies.start()
+	local acc = 0
+	RunService.Heartbeat:Connect(function(dt)
+		acc = acc + dt
+		if acc < 0.15 then
+			return
+		end
+		for _, e in pairs(Enemies.all) do
+			if not e.dead then
+				think(e, acc)
+			end
+		end
+		acc = 0
+	end)
+end
+
+return Enemies
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX9"><Properties><string name="Name">Houses</string><ProtectedString name="Source"><![CDATA[-- Houses you can walk into: a hinged door, a plank floor, a bed, a hearth with a real fire,
+-- a table with stools you can sit on, drawers to search, and often someone who lives there.
+local TweenService = game:GetService("TweenService")
+local Players = game:GetService("Players")
+local Lighting = game:GetService("Lighting")
+local Util = require(script.Parent.Util)
+local Net = require(script.Parent.Net)
+local NPC = require(script.Parent.NPC)
+local Config = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Config"))
+
+local Houses = { list = {} }
+local C = Color3.fromRGB
+local M = Enum.Material
+local W, D, H, T = 24, 20, 12, 1 -- width, depth, wall height, wall thickness
+
+local WALLS = { C(222, 212, 192), C(206, 196, 176), C(230, 222, 204) }
+local ROOFS = { C(160, 64, 48), C(70, 84, 120), C(120, 80, 50) }
+local BLANKETS = { C(150, 58, 46), C(58, 90, 138), C(90, 122, 58), C(138, 106, 42) }
+
+-- `cf` is the house centre on the ground; the door faces the house's local +Z.
+function Houses.build(cf, folder)
+	local f = Instance.new("Model")
+	f.Name = "House"
+	f.Parent = folder
+	local wallC, roofC = Util.pick(WALLS), Util.pick(ROOFS)
+	local function put(size, lpos, props)
+		props = props or {}
+		props.Size = size
+		props.CFrame = cf * CFrame.new(lpos)
+		props.Parent = props.Parent or f
+		if not props.Material then
+			props.Material = M.Brick
+			props.Color = props.Color or wallC
+		end
+		return Util.part(props)
+	end
+	-- floor
+	put(Vector3.new(W, 1, D), Vector3.new(0, 0.5, 0), { Material = M.WoodPlanks, Color = C(140, 96, 60) })
+	-- front wall with a doorway (5 wide, 8 tall)
+	local dw, dh = 5, 8
+	local side = (W - dw) / 2
+	put(Vector3.new(side, H, T), Vector3.new(-(dw / 2 + side / 2), H / 2 + 1, D / 2 - T / 2))
+	put(Vector3.new(side, H, T), Vector3.new(dw / 2 + side / 2, H / 2 + 1, D / 2 - T / 2))
+	put(Vector3.new(dw, H - dh, T), Vector3.new(0, dh + (H - dh) / 2 + 1, D / 2 - T / 2))
+	-- back wall with two windows
+	local wy0, wy1, ww = 4, 8, 4
+	put(Vector3.new(W, wy0, T), Vector3.new(0, wy0 / 2 + 1, -D / 2 + T / 2))
+	put(Vector3.new(W, H - wy1, T), Vector3.new(0, wy1 + (H - wy1) / 2 + 1, -D / 2 + T / 2))
+	local cols = { -W / 2, -W / 4 - ww / 2, -W / 4 + ww / 2, W / 4 - ww / 2, W / 4 + ww / 2, W / 2 }
+	for k = 1, 5, 2 do
+		local x0, x1 = cols[k], cols[k + 1]
+		put(Vector3.new(x1 - x0, wy1 - wy0, T), Vector3.new((x0 + x1) / 2, (wy0 + wy1) / 2 + 1, -D / 2 + T / 2))
+	end
+	-- side walls
+	put(Vector3.new(T, H, D), Vector3.new(-W / 2 + T / 2, H / 2 + 1, 0))
+	put(Vector3.new(T, H, D), Vector3.new(W / 2 - T / 2, H / 2 + 1, 0))
+	-- the roof: two wedges meeting at the ridge
+	local rise = 7
+	put(Vector3.new(W + 2, rise, D / 2 + 1), Vector3.new(0, H + 1 + rise / 2, -D / 4 - 0.5), { Class = "WedgePart", Material = M.Slate, Color = roofC })
+	local front = put(Vector3.new(W + 2, rise, D / 2 + 1), Vector3.new(0, H + 1 + rise / 2, D / 4 + 0.5), { Class = "WedgePart", Material = M.Slate, Color = roofC })
+	front.CFrame = front.CFrame * CFrame.Angles(0, math.pi, 0)
+	-- chimney
+	put(Vector3.new(3, 8, 3), Vector3.new(W / 2 - 3, H + rise, -2), { Material = M.Cobblestone, Color = C(120, 112, 104) })
+
+	-- the door, hinged on its left edge; it swings inward
+	local hinge = cf * CFrame.new(-dw / 2, 1, D / 2 - T / 2)
+	local closed = hinge * CFrame.new(dw / 2, dh / 2, 0)
+	local open = hinge * CFrame.Angles(0, math.rad(100), 0) * CFrame.new(dw / 2, dh / 2, 0)
+	local door = Util.part({ Name = "Door", Size = Vector3.new(dw - 0.1, dh - 0.1, 0.6), CFrame = closed, Material = M.WoodPlanks, Color = C(110, 70, 40), Parent = f })
+	local knob = Util.part({ Size = Vector3.new(0.4, 0.4, 1), CFrame = closed * CFrame.new(dw / 2 - 0.8, 0, 0), Material = M.Metal, Color = C(40, 38, 36), Anchored = false, CanCollide = false, Massless = true, Parent = door })
+	Util.weld(door, knob)
+	local isOpen = false
+	local doorPrompt = Util.prompt(door, "Open", "Door", 0, 9)
+	doorPrompt.Triggered:Connect(function()
+		isOpen = not isOpen
+		doorPrompt.ActionText = isOpen and "Close" or "Open"
+		TweenService:Create(door, TweenInfo.new(0.6, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { CFrame = isOpen and open or closed }):Play()
+	end)
+
+	-- furniture, in house-local studs (x across, z from the back wall at -D/2 to the door at +D/2)
+	local ix, iz = W / 2 - T, D / 2 - T
+	-- bed against the back wall
+	local bx, bz = -ix + 3, -iz + 4.5
+	put(Vector3.new(5, 1.4, 9), Vector3.new(bx, 1.7, bz), { Material = M.WoodPlanks, Color = C(80, 52, 34) })
+	put(Vector3.new(4.6, 0.8, 8.6), Vector3.new(bx, 2.8, bz), { Material = M.Fabric, Color = C(236, 226, 206) })
+	put(Vector3.new(4.8, 0.3, 5.4), Vector3.new(bx, 3.3, bz + 1.6), { Material = M.Fabric, Color = Util.pick(BLANKETS) })
+	put(Vector3.new(3.2, 0.6, 1.6), Vector3.new(bx, 3.4, bz - 3.3), { Material = M.Fabric, Color = C(244, 238, 226) })
+	put(Vector3.new(5, 4, 0.5), Vector3.new(bx, 3, bz - 4.5), { Material = M.WoodPlanks, Color = C(80, 52, 34) })
+	local bedTop = cf * CFrame.new(bx, 3.6, bz)
+	local bedPrompt = Util.prompt(put(Vector3.new(1, 1, 1), Vector3.new(bx + 2.8, 3, bz), { Transparency = 1, CanCollide = false, Material = M.SmoothPlastic }), "Sleep", "Bed", 0, 8)
+	-- hearth on the right wall, with a real fire
+	local hx, hz = ix - 1.6, -2
+	put(Vector3.new(3.2, 0.6, 6.4), Vector3.new(hx, 1.3, hz), { Material = M.Cobblestone, Color = C(110, 106, 104) })
+	put(Vector3.new(3.2, 5, 1), Vector3.new(hx, 3.5, hz - 2.7), { Material = M.Cobblestone, Color = C(120, 114, 110) })
+	put(Vector3.new(3.2, 5, 1), Vector3.new(hx, 3.5, hz + 2.7), { Material = M.Cobblestone, Color = C(120, 114, 110) })
+	put(Vector3.new(3.6, 1, 6.8), Vector3.new(hx, 6.4, hz), { Material = M.Cobblestone, Color = C(100, 96, 94) })
+	local logs = put(Vector3.new(1.6, 0.8, 2.6), Vector3.new(hx - 0.3, 2, hz), { Material = M.Wood, Color = C(70, 44, 26) })
+	local fire = Instance.new("Fire")
+	fire.Size = 4
+	fire.Heat = 6
+	fire.Parent = logs
+	local glow = Instance.new("PointLight")
+	glow.Color = C(255, 160, 80)
+	glow.Range = 26
+	glow.Brightness = 1.6
+	glow.Shadows = true
+	glow.Parent = logs
+	local firePrompt = Util.prompt(logs, "Put out", "Fire", 0, 8)
+	firePrompt.Triggered:Connect(function()
+		fire.Enabled = not fire.Enabled
+		glow.Enabled = fire.Enabled
+		firePrompt.ActionText = fire.Enabled and "Put out" or "Light"
+	end)
+	-- table and two stools you can actually sit on
+	local tx, tz = 4, 1
+	put(Vector3.new(6, 0.4, 3.6), Vector3.new(tx, 4.4, tz), { Material = M.WoodPlanks, Color = C(150, 104, 64) })
+	for _, sx in ipairs({ -1, 1 }) do
+		for _, sz in ipairs({ -1, 1 }) do
+			put(Vector3.new(0.4, 3.2, 0.4), Vector3.new(tx + sx * 2.6, 2.6, tz + sz * 1.4), { Material = M.Wood, Color = C(90, 60, 38) })
+		end
+	end
+	local seats = {}
+	for _, sz in ipairs({ -1, 1 }) do
+		local seat = put(Vector3.new(1.8, 0.4, 1.8), Vector3.new(tx, 2.6, tz + sz * 3.2), { Class = "Seat", Material = M.WoodPlanks, Color = C(150, 104, 64) })
+		seat.CFrame = cf * CFrame.new(tx, 2.6, tz + sz * 3.2) * CFrame.Angles(0, sz < 0 and math.pi or 0, 0)
+		put(Vector3.new(1.4, 1.6, 1.4), Vector3.new(tx, 1.6, tz + sz * 3.2), { Material = M.Wood, Color = C(90, 60, 38) })
+		seats[#seats + 1] = seat
+	end
+	put(Vector3.new(0.9, 0.9, 0.9), Vector3.new(tx - 1, 5.05, tz), { Shape = Enum.PartType.Ball, Material = M.SmoothPlastic, Color = C(140, 90, 60) })
+	-- drawers by the door
+	local dx, dz = -ix + 1.4, iz - 3.5
+	local drawers = put(Vector3.new(2.6, 4.4, 4.6), Vector3.new(dx, 3.2, dz), { Material = M.WoodPlanks, Color = C(130, 88, 54) })
+	for k = 0, 2 do
+		put(Vector3.new(0.1, 1, 4), Vector3.new(dx + 1.32, 2 + k * 1.35, dz), { Material = M.Wood, Color = C(80, 52, 34) })
+	end
+	local searchedDay = {}
+	local drawerPrompt = Util.prompt(drawers, "Search", "Drawers", 0.6, 8)
+	drawerPrompt.Triggered:Connect(function(player)
+		local day = math.floor(workspace.DistributedGameTime / (20 * 60))
+		if searchedDay[player] == day then
+			Net.notify(player, "Nothing left but socks.", C(232, 220, 192))
+			return
+		end
+		searchedDay[player] = day
+		local r = math.random()
+		local Progress = require(script.Parent.Progress)
+		if r < 0.5 then
+			Progress.addGold(player, math.random(2, 10))
+		elseif r < 0.7 then
+			local _, hum = Util.alive(player)
+			if hum then
+				hum.Health = hum.MaxHealth
+			end
+			Net.notify(player, "A small bottle of something red. You drink it. You feel much better.", C(255, 140, 140))
+		else
+			Net.notify(player, Util.pick(Config.DrawerFinds), C(232, 220, 192))
+		end
+	end)
+	-- a barrel and a rug
+	Util.cylinder((cf * CFrame.new(ix - 1.6, 1, iz - 1.6)).Position, 4, 1.5, { Material = M.WoodPlanks, Color = C(120, 80, 46), Parent = f })
+	put(Vector3.new(8, 0.1, 6), Vector3.new(-2, 1.05, -1), { Material = M.Fabric, Color = Util.pick({ C(140, 58, 58), C(58, 74, 122), C(106, 90, 42) }) })
+
+	local house = { cf = cf, model = f, ix = ix, iz = iz, bedTop = bedTop, seats = seats, door = door, greeted = {} }
+	-- sleeping: heal fully, and at night skip to morning
+	bedPrompt.Triggered:Connect(function(player)
+		local night = Lighting.ClockTime < 6.2 or Lighting.ClockTime > 19.2
+		Net.get("Fade"):FireClient(player, 1.4)
+		task.delay(1.4, function()
+			local _, hum = Util.alive(player)
+			if hum then
+				hum.Health = hum.MaxHealth
+			end
+			if night then
+				Lighting.ClockTime = 7
+			end
+			Net.notify(player, night and "You sleep soundly, and wake with the sun." or "You nap for a while. It helps.", C(255, 217, 160))
+		end)
+	end)
+	-- a little under two thirds of homes have someone in
+	if math.random() < 0.65 then
+		house.resident = NPC.resident(house)
+	end
+	Houses.list[#Houses.list + 1] = house
+	return house
+end
+
+-- is this world point inside the house?
+function Houses.contains(house, pos)
+	local l = house.cf:PointToObjectSpace(pos)
+	return math.abs(l.X) < house.ix and math.abs(l.Z) < house.iz and l.Y > -2 and l.Y < H + 2
+end
+
+-- notice when someone walks in, so whoever lives there can say hello
+function Houses.watch()
+	task.spawn(function()
+		while true do
+			task.wait(0.5)
+			for _, player in ipairs(Players:GetPlayers()) do
+				local root = Util.alive(player)
+				for _, house in ipairs(Houses.list) do
+					local inside = root and Houses.contains(house, root.Position)
+					if inside and not house.greeted[player] then
+						house.greeted[player] = true
+						if house.resident then
+							NPC.greet(house.resident, player)
+						end
+					elseif not inside and house.greeted[player] then
+						house.greeted[player] = nil
+					end
+				end
+			end
+		end
+	end)
+end
+
+return Houses
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX10"><Properties><string name="Name">NPC</string><ProtectedString name="Source"><![CDATA[-- The people of Meadowvale: villagers who wander the square, and residents who live their day indoors.
+local Players = game:GetService("Players")
+local Lighting = game:GetService("Lighting")
+local Util = require(script.Parent.Util)
+local Net = require(script.Parent.Net)
+local Config = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Config"))
+
+local NPC = {}
+local C = Color3.fromRGB
+local NAMES = { "Mara", "Tobin", "Edda", "Fenn", "Hal", "Isolde", "Jory", "Kit", "Lark", "Mott", "Nell", "Osric", "Pim", "Rosa", "Tamsin", "Vera", "Wynn", "Bess", "Corin", "Juno", "Maud", "Gil" }
+local SKIN = { C(234, 188, 150), C(208, 154, 116), C(168, 112, 80), C(120, 80, 56) }
+local CLOTH = { C(122, 59, 46), C(62, 90, 122), C(106, 106, 58), C(138, 90, 42), C(78, 58, 106), C(90, 106, 74) }
+local PANTS = { C(74, 58, 42), C(58, 58, 66), C(90, 74, 58) }
+
+-- Roblox's own R15 animations
+local ANIM = { idle = "rbxassetid://507766388", walk = "rbxassetid://507777826", sit = "rbxassetid://2506281703" }
+
+local function isNight()
+	return Lighting.ClockTime < 6.2 or Lighting.ClockTime > 19.2
+end
+
+-- a person built from a HumanoidDescription, so they move and animate like a player
+function NPC.make(pos, name)
+	local d = Instance.new("HumanoidDescription")
+	local skin, cloth, pants = Util.pick(SKIN), Util.pick(CLOTH), Util.pick(PANTS)
+	d.HeadColor = skin
+	d.LeftArmColor = skin
+	d.RightArmColor = skin
+	d.TorsoColor = cloth
+	d.LeftLegColor = pants
+	d.RightLegColor = pants
+	d.HeightScale = 0.92 + math.random() * 0.14
+	local model = Players:CreateHumanoidModelFromDescription(d, Enum.HumanoidRigType.R15)
+	model.Name = name
+	local hum = model:FindFirstChildOfClass("Humanoid")
+	hum.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
+	hum.WalkSpeed = 6
+	model:PivotTo(CFrame.new(pos + Vector3.new(0, 3, 0)))
+	model.Parent = Util.folder("People", workspace)
+	model.PrimaryPart = model.PrimaryPart or model:FindFirstChild("HumanoidRootPart")
+	model.PrimaryPart:SetNetworkOwner(nil)
+	local animator = hum:FindFirstChildOfClass("Animator") or Instance.new("Animator", hum)
+	local tracks = {}
+	for k, id in pairs(ANIM) do
+		local a = Instance.new("Animation")
+		a.AnimationId = id
+		local ok, track = pcall(function()
+			return animator:LoadAnimation(a)
+		end)
+		if ok then
+			tracks[k] = track
+		end
+	end
+	local person = { model = model, hum = hum, root = model.PrimaryPart, head = model:FindFirstChild("Head"), tracks = tracks, name = name, talkUntil = 0 }
+	if tracks.idle then
+		tracks.idle:Play()
+	end
+	hum.Running:Connect(function(speed)
+		if tracks.walk then
+			if speed > 0.5 and not tracks.walk.IsPlaying then
+				tracks.walk:Play()
+			elseif speed <= 0.5 and tracks.walk.IsPlaying then
+				tracks.walk:Stop()
+			end
+		end
+	end)
+	return person
+end
+
+local function say(p, player, text)
+	if p.head then
+		Net.bubble(player, p.head, text)
+	end
+end
+
+local function face(p, player)
+	local root = Util.alive(player)
+	if root and not p.hum.Sit and not p.lying then
+		local here = p.root.Position
+		p.root.CFrame = CFrame.lookAt(here, Vector3.new(root.Position.X, here.Y, root.Position.Z))
+	end
+end
+
+-- walk to a point and wait until arrived (or give up after a while)
+local function walkTo(p, target, timeout)
+	p.hum:MoveTo(target)
+	local t0 = os.clock()
+	while os.clock() - t0 < (timeout or 8) do
+		if (Vector3.new(p.root.Position.X, 0, p.root.Position.Z) - Vector3.new(target.X, 0, target.Z)).Magnitude < 1.6 then
+			return true
+		end
+		task.wait(0.2)
+		if p.talkUntil > os.clock() then
+			p.hum:MoveTo(p.root.Position)
+			while p.talkUntil > os.clock() do
+				task.wait(0.2)
+			end
+			p.hum:MoveTo(target)
+		end
+	end
+	return false
+end
+
+-- villagers wander the village square and gossip
+function NPC.villager(center, radius)
+	local p = NPC.make(center + Vector3.new(math.random(-10, 10), 0, math.random(-10, 10)), Util.pick(NAMES))
+	local prompt = Util.prompt(p.root, "Talk", p.name, 0, 10)
+	prompt.Triggered:Connect(function(player)
+		p.talkUntil = os.clock() + 4
+		face(p, player)
+		say(p, player, isNight() and Util.pick(Config.NightLines) or Util.pick(Config.VillagerLines))
+	end)
+	task.spawn(function()
+		while p.model.Parent do
+			local a, r = math.random() * math.pi * 2, math.random() * radius
+			walkTo(p, center + Vector3.new(math.cos(a) * r, 0, math.sin(a) * r), 10)
+			task.wait(2 + math.random() * 6)
+		end
+	end)
+	return p
+end
+
+-- residents keep to their own home: the hearth, the table, the window, the rug; bed at night
+function NPC.resident(house)
+	local cf = house.cf
+	local function at(x, z)
+		return (cf * CFrame.new(x, 1, z)).Position
+	end
+	local ix, iz = house.ix, house.iz
+	local spots = {
+		hearth = at(ix - 5, -2),
+		window = at(6, -iz + 2.5),
+		rug = at(-2, -1),
+		drawers = at(-ix + 4.5, iz - 3.5),
+		bedside = at(-ix + 7, -iz + 6),
+	}
+	local p = NPC.make(spots.rug, Util.pick(NAMES))
+	p.house = house
+	local prompt = Util.prompt(p.root, "Talk", p.name, 0, 9)
+	prompt.Triggered:Connect(function(player)
+		if p.lying then
+			say(p, player, Util.pick(Config.ResidentSleep))
+			return
+		end
+		p.talkUntil = os.clock() + 5
+		face(p, player)
+		say(p, player, math.random() < 0.6 and Util.pick(Config.ResidentTalk) or Util.pick(Config.VillagerLines))
+	end)
+	local function standUp()
+		if p.lying then
+			p.lying = false
+			p.root.Anchored = false
+			p.model:PivotTo(CFrame.new(spots.bedside + Vector3.new(0, 3, 0)))
+			p.hum.PlatformStand = false
+		end
+		if p.hum.Sit then
+			p.hum.Sit = false
+			p.hum.Jump = true
+			task.wait(0.5)
+		end
+	end
+	task.spawn(function()
+		local order = { "hearth", "stool", "window", "rug", "drawers" }
+		while p.model.Parent do
+			if isNight() then
+				if not p.lying then
+					standUp()
+					walkTo(p, spots.bedside, 10)
+					-- lie down on the bed
+					p.lying = true
+					p.hum.PlatformStand = true
+					p.root.Anchored = true
+					p.model:PivotTo(house.bedTop * CFrame.new(0, 1.2, 0.4) * CFrame.Angles(-math.pi / 2, 0, 0))
+				end
+				task.wait(3)
+			else
+				standUp()
+				local where = Util.pick(order)
+				if where == "stool" then
+					local seat = Util.pick(house.seats)
+					if not seat.Occupant then
+						walkTo(p, seat.Position + (seat.CFrame.LookVector * -2.5), 8)
+						seat:Sit(p.hum)
+					end
+				else
+					walkTo(p, spots[where], 9)
+					if where == "hearth" then
+						p.root.CFrame = CFrame.lookAt(p.root.Position, p.root.Position + house.cf.RightVector)
+					end
+				end
+				task.wait(8 + math.random() * 10)
+			end
+		end
+	end)
+	return p
+end
+
+function NPC.greet(p, player)
+	if p.lying then
+		say(p, player, Util.pick(Config.ResidentSleep))
+	else
+		p.talkUntil = os.clock() + 4
+		face(p, player)
+		say(p, player, Util.pick(Config.ResidentGreet))
+	end
+end
+
+return NPC
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX11"><Properties><string name="Name">Net</string><ProtectedString name="Source"><![CDATA[-- The remote events the server and clients talk through.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Net = {}
+local folder = ReplicatedStorage:FindFirstChild("Remotes") or Instance.new("Folder")
+folder.Name = "Remotes"
+folder.Parent = ReplicatedStorage
+
+-- Cast: client -> server (spell id, aim point)
+-- Notify: server -> client (kind, text, color) for toasts and the feed
+-- Bubble: server -> client (part, text) speech over someone's head
+-- Fade: server -> client (seconds) fade to black and back
+-- Story: server -> client (chapter index, event) story beats and cutscenes
+for _, name in ipairs({ "Cast", "Notify", "Bubble", "Fade", "Story" }) do
+	if not folder:FindFirstChild(name) then
+		local r = Instance.new("RemoteEvent")
+		r.Name = name
+		r.Parent = folder
+	end
+end
+
+function Net.get(name)
+	return folder:WaitForChild(name)
+end
+
+function Net.notify(player, text, color, kind)
+	Net.get("Notify"):FireClient(player, kind or "feed", text, color)
+end
+
+function Net.bubble(player, part, text)
+	Net.get("Bubble"):FireClient(player, part, text)
+end
+
+return Net
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX12"><Properties><string name="Name">Progress</string><ProtectedString name="Source"><![CDATA[-- Levels, experience and gold, saved between visits.
+local Players = game:GetService("Players")
+local DataStoreService = game:GetService("DataStoreService")
+local Net = require(script.Parent.Net)
+local Config = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Config"))
+
+local Progress = { onLevel = nil }
+local C = Color3.fromRGB
+local store
+pcall(function()
+	store = DataStoreService:GetDataStore("WizardMeadow_v1")
+end)
+
+local function stat(player, name)
+	return player:FindFirstChild("leaderstats") and player.leaderstats:FindFirstChild(name)
+end
+
+function Progress.load(player)
+	local data
+	if store then
+		local ok, res = pcall(function()
+			return store:GetAsync("p" .. player.UserId)
+		end)
+		if ok then
+			data = res
+		end
+	end
+	data = data or {}
+	local ls = Instance.new("Folder")
+	ls.Name = "leaderstats"
+	ls.Parent = player
+	local lv = Instance.new("IntValue")
+	lv.Name = "Level"
+	lv.Value = data.level or 1
+	lv.Parent = ls
+	local gold = Instance.new("IntValue")
+	gold.Name = "Gold"
+	gold.Value = data.gold or 0
+	gold.Parent = ls
+	player:SetAttribute("Level", lv.Value)
+	player:SetAttribute("XP", data.xp or 0)
+	player:SetAttribute("Chapter", data.chapter or 1)
+	player:SetAttribute("Wards", data.wards or 0)
+	player:SetAttribute("SeenIntro", data.seenIntro or false)
+end
+
+function Progress.save(player)
+	if not store or not stat(player, "Level") then
+		return
+	end
+	local data = {
+		level = stat(player, "Level").Value,
+		gold = stat(player, "Gold").Value,
+		xp = player:GetAttribute("XP"),
+		chapter = player:GetAttribute("Chapter"),
+		wards = player:GetAttribute("Wards"),
+		seenIntro = player:GetAttribute("SeenIntro"),
+	}
+	pcall(function()
+		store:SetAsync("p" .. player.UserId, data)
+	end)
+end
+
+function Progress.addGold(player, n)
+	local g = stat(player, "Gold")
+	if g then
+		g.Value = g.Value + n
+		Net.notify(player, "+" .. n .. " gold", C(255, 217, 138))
+	end
+end
+
+function Progress.addXP(player, n)
+	local lv = stat(player, "Level")
+	if not lv then
+		return
+	end
+	local xp = (player:GetAttribute("XP") or 0) + n
+	while xp >= Config.xpToNext(lv.Value) do
+		xp = xp - Config.xpToNext(lv.Value)
+		lv.Value = lv.Value + 1
+		player:SetAttribute("Level", lv.Value)
+		local char = player.Character
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		if hum then
+			hum.MaxHealth = 100 + (lv.Value - 1) * 12
+			hum.Health = hum.MaxHealth
+		end
+		Net.notify(player, "Level " .. lv.Value, C(255, 233, 168), "banner")
+		for _, s in ipairs(Config.Spells) do
+			if s.level == lv.Value then
+				Net.notify(player, "New spell: " .. s.name .. " (" .. s.index .. ")", s.color, "banner2")
+			end
+		end
+		if Progress.onLevel then
+			Progress.onLevel(player, lv.Value)
+		end
+	end
+	player:SetAttribute("XP", xp)
+end
+
+function Progress.start()
+	local function joined(player)
+		Progress.load(player)
+		local function spawned(char)
+			local hum = char:WaitForChild("Humanoid")
+			hum.MaxHealth = 100 + ((player:GetAttribute("Level") or 1) - 1) * 12
+			hum.Health = hum.MaxHealth
+		end
+		player.CharacterAdded:Connect(spawned)
+		if player.Character then
+			spawned(player.Character)
+		end
+	end
+	Players.PlayerAdded:Connect(joined)
+	for _, p in ipairs(Players:GetPlayers()) do
+		joined(p)
+	end
+	Players.PlayerRemoving:Connect(Progress.save)
+	game:BindToClose(function()
+		for _, p in ipairs(Players:GetPlayers()) do
+			Progress.save(p)
+		end
+	end)
+	-- a save every few minutes, in case
+	task.spawn(function()
+		while true do
+			task.wait(180)
+			for _, p in ipairs(Players:GetPlayers()) do
+				Progress.save(p)
+			end
+		end
+	end)
+end
+
+return Progress
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX13"><Properties><string name="Name">Spells</string><ProtectedString name="Source"><![CDATA[-- Spells, cast on the server so nobody can cheat their damage up.
+local RunService = game:GetService("RunService")
+local Debris = game:GetService("Debris")
+local TweenService = game:GetService("TweenService")
+local Util = require(script.Parent.Util)
+local Net = require(script.Parent.Net)
+local Enemies = require(script.Parent.Enemies)
+local Progress = require(script.Parent.Progress)
+local Config = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Config"))
+
+local Spells = {}
+local C = Color3.fromRGB
+local M = Enum.Material
+local lastCast = {}
+
+-- a bright sphere that swells and fades: every explosion uses it
+local function burst(pos, radius, color, t)
+	local b = Util.ball(pos, 0.5, { Material = M.Neon, Color = color, CanCollide = false, CanQuery = false, Transparency = 0.1 })
+	local light = Instance.new("PointLight")
+	light.Color = color
+	light.Range = radius * 3
+	light.Brightness = 4
+	light.Parent = b
+	TweenService:Create(b, TweenInfo.new(t or 0.45, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Size = Vector3.new(radius * 2, radius * 2, radius * 2), Transparency = 1 }):Play()
+	TweenService:Create(light, TweenInfo.new(t or 0.45), { Brightness = 0 }):Play()
+	Debris:AddItem(b, (t or 0.45) + 0.1)
+end
+
+local function sparks(pos, color, n)
+	local a = Util.part({ Size = Vector3.new(1, 1, 1), Position = pos, Transparency = 1, CanCollide = false, CanQuery = false })
+	local pe = Instance.new("ParticleEmitter")
+	pe.Color = ColorSequence.new(color)
+	pe.LightEmission = 1
+	pe.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.6), NumberSequenceKeypoint.new(1, 0) })
+	pe.Speed = NumberRange.new(10, 26)
+	pe.SpreadAngle = Vector2.new(180, 180)
+	pe.Lifetime = NumberRange.new(0.4, 0.9)
+	pe.Acceleration = Vector3.new(0, -30, 0)
+	pe.Rate = 0
+	pe.Parent = a
+	pe:Emit(n or 30)
+	Debris:AddItem(a, 1.2)
+end
+
+local function hurtArea(player, pos, radius, dmg, color)
+	for _, e in ipairs(Enemies.near(pos, radius)) do
+		Enemies.damage(e, dmg, player, color)
+	end
+end
+
+local cast = {}
+
+function cast.fireball(player, s, root, aim)
+	local from = root.Position + Vector3.new(0, 1.5, 0) + root.CFrame.LookVector * 2
+	local dir = (aim - from)
+	dir = dir.Magnitude > 0.1 and dir.Unit or root.CFrame.LookVector
+	local ball = Util.ball(from, 0.9, { Material = M.Neon, Color = s.color, CanCollide = false, CanQuery = false })
+	local fire = Instance.new("Fire")
+	fire.Size = 3
+	fire.Heat = 0
+	fire.Parent = ball
+	local light = Instance.new("PointLight")
+	light.Color = s.color
+	light.Range = 16
+	light.Parent = ball
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = { player.Character, ball }
+	local t, conn = 0, nil
+	conn = RunService.Heartbeat:Connect(function(dt)
+		t = t + dt
+		local step = dir * 130 * dt
+		local hit = workspace:Raycast(ball.Position, step, params)
+		local nearFoe = Enemies.near(ball.Position, 2)[1]
+		if hit or nearFoe or t > 2 then
+			conn:Disconnect()
+			local p = hit and hit.Position or ball.Position
+			ball:Destroy()
+			burst(p, s.radius, s.color)
+			sparks(p, s.color, 24)
+			hurtArea(player, p, s.radius, s.damage, s.color)
+			return
+		end
+		ball.Position = ball.Position + step
+	end)
+end
+
+function cast.frost(player, s, root)
+	local p = root.Position - Vector3.new(0, 2.5, 0)
+	local ring = Util.cylinder(p, 0.4, 2, { Material = M.Ice, Color = s.color, CanCollide = false, CanQuery = false, Transparency = 0.2 })
+	TweenService:Create(ring, TweenInfo.new(0.4, Enum.EasingStyle.Quad), { Size = Vector3.new(0.4, s.radius * 2, s.radius * 2), Transparency = 1 }):Play()
+	Debris:AddItem(ring, 0.5)
+	sparks(root.Position, s.color, 40)
+	for _, e in ipairs(Enemies.near(root.Position, s.radius)) do
+		Enemies.damage(e, s.damage, player, s.color)
+		Enemies.freeze(e, e.cfg.boss and s.freeze * 0.4 or s.freeze)
+		-- a shell of ice for as long as they are frozen
+		local ice = Util.part({ Size = e.root.Size * 1.8 + Vector3.new(1, 3, 1), CFrame = e.root.CFrame, Material = M.Ice, Color = s.color, Transparency = 0.45, CanCollide = false, CanQuery = false })
+		Debris:AddItem(ice, e.cfg.boss and s.freeze * 0.4 or s.freeze)
+	end
+end
+
+-- a jagged bolt between two points
+local function bolt(a, b, color)
+	local n = 7
+	local prev = a
+	for k = 1, n do
+		local t = k / n
+		local p = a:Lerp(b, t)
+		if k < n then
+			p = p + Vector3.new(math.random() - 0.5, math.random() - 0.5, math.random() - 0.5) * 6
+		end
+		local seg = Util.part({ Size = Vector3.new(0.4, 0.4, (p - prev).Magnitude), CFrame = CFrame.lookAt((p + prev) / 2, p), Material = M.Neon, Color = color, CanCollide = false, CanQuery = false })
+		TweenService:Create(seg, TweenInfo.new(0.3), { Transparency = 1 }):Play()
+		Debris:AddItem(seg, 0.35)
+		prev = p
+	end
+end
+
+function cast.lightning(player, s, root, aim)
+	if (aim - root.Position).Magnitude > 140 then
+		aim = root.Position + (aim - root.Position).Unit * 140
+	end
+	bolt(aim + Vector3.new(0, 90, 0), aim, s.color)
+	burst(aim, s.radius, s.color, 0.3)
+	sparks(aim, s.color, 30)
+	local hit = {}
+	for _, e in ipairs(Enemies.near(aim, s.radius)) do
+		Enemies.damage(e, s.damage, player, s.color)
+		hit[e] = true
+	end
+	-- the bolt jumps on to the nearest foes nobody has hit yet
+	local from = aim
+	for _ = 1, s.chain do
+		local best, bd
+		for _, e in ipairs(Enemies.near(from, 40)) do
+			local d = (e.root.Position - from).Magnitude
+			if not hit[e] and (not bd or d < bd) then
+				best, bd = e, d
+			end
+		end
+		if not best then
+			break
+		end
+		bolt(from, best.root.Position, s.color)
+		Enemies.damage(best, s.damage * 0.6, player, s.color)
+		hit[best] = true
+		from = best.root.Position
+	end
+end
+
+function cast.mend(player, s, root)
+	local _, hum = Util.alive(player)
+	hum.Health = math.min(hum.MaxHealth, hum.Health + s.heal)
+	sparks(root.Position, s.color, 40)
+	burst(root.Position, 5, s.color, 0.6)
+end
+
+function cast.meteor(player, s, root, aim)
+	local sky = aim + Vector3.new(-40, 120, -40)
+	local rock = Util.ball(sky, 4, { Material = M.Basalt, Color = C(70, 50, 40), CanCollide = false, CanQuery = false })
+	local fire = Instance.new("Fire")
+	fire.Size = 12
+	fire.Parent = rock
+	local tw = TweenService:Create(rock, TweenInfo.new(0.9, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Position = aim })
+	tw:Play()
+	tw.Completed:Connect(function()
+		rock:Destroy()
+		burst(aim, s.radius, s.color, 0.7)
+		sparks(aim, C(255, 160, 80), 70)
+		hurtArea(player, aim, s.radius, s.damage, s.color)
+	end)
+end
+
+function Spells.start()
+	Net.get("Cast").OnServerEvent:Connect(function(player, id, aim)
+		local s = Config.SpellById[id]
+		local root = Util.alive(player)
+		if not s or not root or typeof(aim) ~= "Vector3" then
+			return
+		end
+		if (player:GetAttribute("Level") or 1) < s.level then
+			return
+		end
+		local key = player.UserId .. id
+		local now = os.clock()
+		if lastCast[key] and now - lastCast[key] < s.cooldown * 0.9 then
+			return
+		end
+		lastCast[key] = now
+		cast[id](player, s, root, aim)
+	end)
+end
+
+return Spells
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX14"><Properties><string name="Name">Story</string><ProtectedString name="Source"><![CDATA[-- The story, one chapter at a time, for each player.
+local Players = game:GetService("Players")
+local Net = require(script.Parent.Net)
+local Util = require(script.Parent.Util)
+local World = require(script.Parent.World)
+local Progress = require(script.Parent.Progress)
+local Config = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Config"))
+
+local Story = {}
+local C = Color3.fromRGB
+
+local function setChapter(player, n, event)
+	if (player:GetAttribute("Chapter") or 1) >= n then
+		return
+	end
+	player:SetAttribute("Chapter", n)
+	Net.get("Story"):FireClient(player, n, event)
+end
+
+function Story.start()
+	-- when you first arrive, the opening plays once
+	local function intro(player)
+		player:WaitForChild("leaderstats")
+		if not player:GetAttribute("SeenIntro") then
+			player:SetAttribute("SeenIntro", true)
+			task.wait(2)
+			Net.get("Story"):FireClient(player, 1, "waking")
+		end
+	end
+	local function joined(player)
+		player.CharacterAdded:Connect(function()
+			intro(player)
+		end)
+		if player.Character then
+			task.spawn(intro, player)
+		end
+	end
+	Players.PlayerAdded:Connect(joined)
+	for _, p in ipairs(Players:GetPlayers()) do
+		joined(p)
+	end
+	-- chapter 1 ends at level 3
+	Progress.onLevel = function(player, level)
+		if level >= 3 then
+			setChapter(player, 2, "hollow")
+		end
+	end
+	-- the ward stones: hold E to relight them once the King has fallen
+	for i, w in ipairs(World.wardParts) do
+		local prompt = Util.prompt(w.stone, "Relight the ward", "Ward stone", 2.5, 12)
+		prompt.Triggered:Connect(function(player)
+			if (player:GetAttribute("Chapter") or 1) < 3 then
+				Net.notify(player, "The stone is cold. Something else has to fall first.", C(220, 210, 255))
+				return
+			end
+			local mask = player:GetAttribute("Wards") or 0
+			local bit = 2 ^ (i - 1)
+			if math.floor(mask / bit) % 2 == 1 then
+				Net.notify(player, "This one already burns.", C(255, 214, 140))
+				return
+			end
+			mask = mask + bit
+			player:SetAttribute("Wards", mask)
+			World.lightWard(i)
+			local n = 0
+			for k = 0, 2 do
+				if math.floor(mask / 2 ^ k) % 2 == 1 then
+					n = n + 1
+				end
+			end
+			Net.notify(player, "Ward " .. n .. " of 3 relit.", C(255, 214, 140), "banner")
+			if n >= 3 then
+				setChapter(player, 4, "ending")
+			end
+		end)
+	end
+end
+
+-- the King falls: everyone who helped moves on
+function Story.kingFallen(position)
+	for _, player in ipairs(Players:GetPlayers()) do
+		local root = Util.alive(player)
+		if root and (root.Position - position).Magnitude < 200 then
+			setChapter(player, 3, "kingDone")
+		end
+	end
+end
+
+return Story
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX15"><Properties><string name="Name">Util</string><ProtectedString name="Source"><![CDATA[-- Small helpers for building the world out of parts.
+local Util = {}
+
+-- A part with the given properties; anchored and smooth unless told otherwise.
+function Util.part(props)
+	local p = Instance.new(props.Class or "Part")
+	p.Anchored = true
+	p.TopSurface = Enum.SurfaceType.Smooth
+	p.BottomSurface = Enum.SurfaceType.Smooth
+	for k, v in pairs(props) do
+		if k ~= "Class" and k ~= "Parent" then
+			p[k] = v
+		end
+	end
+	p.Parent = props.Parent or workspace
+	return p
+end
+
+-- An upright cylinder standing on `base` (a Vector3 at its bottom centre).
+function Util.cylinder(base, height, radius, props)
+	props = props or {}
+	props.Shape = Enum.PartType.Cylinder
+	props.Size = Vector3.new(height, radius * 2, radius * 2)
+	props.CFrame = CFrame.new(base + Vector3.new(0, height / 2, 0)) * CFrame.Angles(0, 0, math.rad(90))
+	return Util.part(props)
+end
+
+function Util.ball(center, radius, props)
+	props = props or {}
+	props.Shape = Enum.PartType.Ball
+	props.Size = Vector3.new(radius * 2, radius * 2, radius * 2)
+	props.Position = center
+	return Util.part(props)
+end
+
+function Util.weld(a, b)
+	local w = Instance.new("WeldConstraint")
+	w.Part0 = a
+	w.Part1 = b
+	w.Parent = a
+	return w
+end
+
+function Util.prompt(parent, action, object, hold, distance)
+	local pp = Instance.new("ProximityPrompt")
+	pp.ActionText = action
+	pp.ObjectText = object or ""
+	pp.HoldDuration = hold or 0
+	pp.MaxActivationDistance = distance or 9
+	pp.RequiresLineOfSight = false
+	pp.Parent = parent
+	return pp
+end
+
+function Util.folder(name, parent)
+	local f = parent:FindFirstChild(name)
+	if not f then
+		f = Instance.new("Folder")
+		f.Name = name
+		f.Parent = parent
+	end
+	return f
+end
+
+function Util.pick(list)
+	return list[math.random(1, #list)]
+end
+
+-- Ground height at (x, z): the top of whatever is below, or 0.
+local groundParams = RaycastParams.new()
+groundParams.FilterType = Enum.RaycastFilterType.Include
+function Util.groundY(x, z)
+	groundParams.FilterDescendantsInstances = { workspace.Terrain }
+	local hit = workspace:Raycast(Vector3.new(x, 300, z), Vector3.new(0, -600, 0), groundParams)
+	return hit and hit.Position.Y or 0
+end
+
+-- The player's character root and humanoid, if alive.
+function Util.alive(player)
+	local c = player.Character
+	local h = c and c:FindFirstChildOfClass("Humanoid")
+	local r = c and c:FindFirstChild("HumanoidRootPart")
+	if h and r and h.Health > 0 then
+		return r, h
+	end
+	return nil
+end
+
+return Util
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX16"><Properties><string name="Name">World</string><ProtectedString name="Source"><![CDATA[-- Builds Meadowvale: the meadow, the lake, the Old Tower, the ward stones, the woods,
+-- Brookhollow village, the windmill and well, and Crown Hollow to the south.
+local Lighting = game:GetService("Lighting")
+local RunService = game:GetService("RunService")
+local Util = require(script.Parent.Util)
+local Places = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Config")).Places
+
+local World = {}
+World.TOWER = Places.tower
+World.VILLAGE = Places.village
+World.HOLLOW = Places.hollow
+World.LAKE = Places.lake
+World.WARDS = Places.wards
+World.wardParts = {}
+World.lanterns = {}
+
+local C = Color3.fromRGB
+local M = Enum.Material
+
+local function terrain()
+	local T = workspace.Terrain
+	T:Clear()
+	T:FillBlock(CFrame.new(0, -8, 0), Vector3.new(1700, 16, 1700), M.Grass)
+	-- a ring of rolling hills closes the meadow in
+	for i = 1, 46 do
+		local a = i / 46 * math.pi * 2 + math.random() * 0.1
+		local r = 560 + math.random() * 160
+		T:FillBall(Vector3.new(math.cos(a) * r, -30 + math.random() * 20, math.sin(a) * r), 60 + math.random() * 50, M.Grass)
+	end
+	-- a few gentle swells inside
+	local keep = { World.TOWER, World.VILLAGE, World.HOLLOW, World.LAKE, World.WARDS[1], World.WARDS[2], World.WARDS[3] }
+	for i = 1, 12 do
+		local a, r = math.random() * math.pi * 2, 140 + math.random() * 300
+		local p = Vector3.new(math.cos(a) * r, -34, math.sin(a) * r)
+		local clear = true
+		for _, q in ipairs(keep) do
+			if (Vector3.new(q.X, -34, q.Z) - p).Magnitude < 130 then
+				clear = false
+			end
+		end
+		if clear then
+			T:FillBall(p, 40, M.Grass)
+		end
+	end
+	-- the lake: sand shore, a bowl, water
+	local L = World.LAKE
+	T:FillCylinder(CFrame.new(L.X, -2, L.Z), 4, 70, M.Sand)
+	T:FillCylinder(CFrame.new(L.X, -7, L.Z), 14, 62, M.Air)
+	T:FillCylinder(CFrame.new(L.X, -16, L.Z), 6, 64, M.Mud)
+	T:FillCylinder(CFrame.new(L.X, -8, L.Z), 12, 62, M.Water)
+	-- Crown Hollow: dead ground where nothing grows
+	local H = World.HOLLOW
+	T:FillCylinder(CFrame.new(H.X, -4, H.Z), 8, 95, M.Ground)
+	T:FillCylinder(CFrame.new(H.X, -3, H.Z), 6, 70, M.Slate)
+	-- paths between the places that matter
+	local function path(a, b)
+		local d = (b - a)
+		local n = math.ceil(d.Magnitude / 10)
+		for k = 0, n do
+			local p = a + d * (k / n)
+			T:FillBlock(CFrame.new(p.X, -2, p.Z) * CFrame.Angles(0, math.atan2(d.X, d.Z), 0), Vector3.new(9, 4, 14), M.Ground)
+		end
+	end
+	path(World.TOWER + Vector3.new(0, 0, 20), World.VILLAGE)
+	path(World.TOWER, World.HOLLOW + Vector3.new(0, 0, 90))
+	for _, w in ipairs(World.WARDS) do
+		path(World.TOWER, w)
+	end
+end
+
+local function tower()
+	local f = Util.folder("OldTower", workspace)
+	local base = World.TOWER
+	Util.cylinder(base - Vector3.new(0, 1, 0), 3, 17, { Material = M.Cobblestone, Color = C(120, 116, 110), Parent = f })
+	Util.cylinder(base, 64, 13, { Material = M.Cobblestone, Color = C(150, 146, 138), Parent = f })
+	-- the roof: stacked rings that narrow to a point
+	for i = 0, 7 do
+		Util.cylinder(base + Vector3.new(0, 64 + i * 3, 0), 3, 15 - i * 1.9, { Material = M.Slate, Color = C(52, 62, 96), Parent = f })
+	end
+	Util.part({ Size = Vector3.new(5, 9, 1), Position = base + Vector3.new(0, 4.5, 13), Color = C(80, 52, 30), Material = M.WoodPlanks, Parent = f })
+	for i = 1, 4 do
+		local a = i / 4 * math.pi * 2 + 0.4
+		Util.part({ Size = Vector3.new(2, 4, 0.5), CFrame = CFrame.new(base + Vector3.new(math.cos(a) * 13.1, 22 + i * 9, math.sin(a) * 13.1)) * CFrame.Angles(0, -a + math.pi / 2, 0),
+			Color = C(25, 22, 30), Parent = f })
+	end
+	local spawn = Instance.new("SpawnLocation")
+	spawn.Anchored = true
+	spawn.Size = Vector3.new(8, 1, 8)
+	spawn.Position = base + Vector3.new(0, 0.5, 24)
+	spawn.Transparency = 1
+	spawn.CanCollide = false
+	spawn.Neutral = true
+	spawn.Duration = 0
+	spawn.Parent = f
+end
+
+local function wards()
+	local f = Util.folder("Wards", workspace)
+	for i, w in ipairs(World.WARDS) do
+		for k = 1, 6 do
+			local a = k / 6 * math.pi * 2
+			local h = 9 + math.random() * 5
+			Util.part({ Size = Vector3.new(3, h, 2), CFrame = CFrame.new(w + Vector3.new(math.cos(a) * 14, h / 2 - 0.5, math.sin(a) * 14)) * CFrame.Angles(math.random() * 0.1, -a, math.random() * 0.1),
+				Material = M.Slate, Color = C(110, 110, 118), Parent = f })
+		end
+		local stone = Util.part({ Name = "WardStone" .. i, Size = Vector3.new(4, 10, 4), Position = w + Vector3.new(0, 5, 0), Material = M.Slate, Color = C(90, 90, 100), Parent = f })
+		local rune = Util.part({ Name = "Rune", Size = Vector3.new(1.2, 6, 4.2), Position = w + Vector3.new(0, 5.5, 0), Material = M.Neon, Color = C(255, 214, 140), Transparency = 0.85, CanCollide = false, Parent = stone })
+		local light = Instance.new("PointLight")
+		light.Color = C(255, 214, 140)
+		light.Range = 30
+		light.Brightness = 0
+		light.Parent = rune
+		World.wardParts[i] = { stone = stone, rune = rune, light = light }
+	end
+end
+
+function World.lightWard(i)
+	local w = World.wardParts[i]
+	if not w or w.lit then
+		return
+	end
+	w.lit = true
+	w.rune.Transparency = 0
+	w.light.Brightness = 3
+	local beam = Util.part({ Size = Vector3.new(2, 220, 2), Position = w.stone.Position + Vector3.new(0, 110, 0), Material = M.Neon, Color = C(255, 230, 170), Transparency = 0.4, CanCollide = false, Parent = w.stone })
+	beam.CastShadow = false
+end
+
+local function tree(pos, scale, folder)
+	local s = scale
+	local trunk = Util.cylinder(pos - Vector3.new(0, 1, 0), 9 * s, 1.1 * s, { Material = M.Wood, Color = C(100, 70, 45), Parent = folder })
+	local greens = { C(88, 150, 64), C(70, 132, 56), C(106, 164, 72) }
+	for k = 1, 3 do
+		local o = Vector3.new((math.random() - 0.5) * 4 * s, (9 + k * 1.8) * s, (math.random() - 0.5) * 4 * s)
+		Util.ball(pos + o, (4.6 - k * 0.6) * s, { Material = M.Grass, Color = greens[k], CanCollide = false, Parent = trunk })
+	end
+	return trunk
+end
+
+local function woods()
+	local f = Util.folder("Trees", workspace)
+	local avoid = { World.TOWER, World.VILLAGE, World.HOLLOW, World.LAKE, World.WARDS[1], World.WARDS[2], World.WARDS[3] }
+	local placed = 0
+	while placed < 170 do
+		local a, r = math.random() * math.pi * 2, 60 + math.random() * 470
+		local p = Vector3.new(math.cos(a) * r, 0, math.sin(a) * r)
+		local ok = true
+		for _, q in ipairs(avoid) do
+			if (Vector3.new(q.X, 0, q.Z) - p).Magnitude < 75 then
+				ok = false
+			end
+		end
+		if ok then
+			tree(p, 0.8 + math.random() * 0.7, f)
+			placed = placed + 1
+		end
+	end
+end
+
+local function well(pos, f)
+	Util.cylinder(pos, 3, 4, { Material = M.Cobblestone, Color = C(130, 126, 120), Parent = f })
+	Util.cylinder(pos + Vector3.new(0, 2.2, 0), 1, 3.2, { Material = M.Water, Color = C(40, 90, 130), Transparency = 0.2, Parent = f })
+	for _, sx in ipairs({ -1, 1 }) do
+		Util.part({ Size = Vector3.new(0.6, 7, 0.6), Position = pos + Vector3.new(sx * 3.4, 5.5, 0), Material = M.Wood, Color = C(90, 60, 38), Parent = f })
+	end
+	local roof = Util.part({ Name = "Well", Size = Vector3.new(9, 0.8, 6), CFrame = CFrame.new(pos + Vector3.new(0, 9, 0)), Material = M.WoodPlanks, Color = C(150, 60, 45), Parent = f })
+	return roof
+end
+
+local function windmill(pos, f)
+	Util.cylinder(pos, 30, 7, { Material = M.Brick, Color = C(210, 200, 182), Parent = f })
+	for i = 0, 3 do
+		Util.cylinder(pos + Vector3.new(0, 30 + i * 2, 0), 2, 7.5 - i * 1.8, { Material = M.WoodPlanks, Color = C(130, 60, 45), Parent = f })
+	end
+	local hub = Util.part({ Name = "MillHub", Size = Vector3.new(2, 2, 2), Position = pos + Vector3.new(0, 26, 8), Material = M.Wood, Color = C(70, 46, 30), Parent = f })
+	local sails = {}
+	for i = 0, 3 do
+		local s = Util.part({ Size = Vector3.new(4, 22, 0.4), Material = M.Fabric, Color = C(235, 228, 210), Parent = f })
+		sails[#sails + 1] = { part = s, a = i * math.pi / 2 }
+	end
+	World.mill = { hub = hub, sails = sails, angle = 0, boost = 0 }
+	return hub
+end
+
+local function lantern(pos, f)
+	Util.part({ Size = Vector3.new(0.6, 9, 0.6), Position = pos + Vector3.new(0, 4.5, 0), Material = M.Wood, Color = C(60, 40, 26), Parent = f })
+	local glass = Util.part({ Size = Vector3.new(1.4, 1.8, 1.4), Position = pos + Vector3.new(0, 8.4, 0), Material = M.Glass, Color = C(255, 210, 140), Transparency = 0.2, Parent = f })
+	local l = Instance.new("PointLight")
+	l.Color = C(255, 176, 96)
+	l.Range = 22
+	l.Brightness = 1.6
+	l.Enabled = false
+	l.Parent = glass
+	World.lanterns[#World.lanterns + 1] = { glass = glass, light = l }
+end
+
+local function hollow()
+	local f = Util.folder("CrownHollow", workspace)
+	local H = World.HOLLOW
+	for k = 1, 10 do
+		local a = k / 10 * math.pi * 2
+		local h = 12 + math.random() * 14
+		Util.part({ Size = Vector3.new(4, h, 4), CFrame = CFrame.new(H + Vector3.new(math.cos(a) * 52, h / 2 - 1, math.sin(a) * 52)) * CFrame.Angles((math.random() - 0.5) * 0.3, a, (math.random() - 0.5) * 0.3),
+			Material = M.Slate, Color = C(70, 66, 76), Parent = f })
+	end
+	-- the throne
+	Util.part({ Size = Vector3.new(14, 3, 10), Position = H + Vector3.new(0, 1.5, -30), Material = M.Slate, Color = C(50, 46, 58), Parent = f })
+	Util.part({ Size = Vector3.new(10, 16, 2), Position = H + Vector3.new(0, 11, -34), Material = M.Slate, Color = C(44, 40, 52), Parent = f })
+	-- dead trees
+	for k = 1, 14 do
+		local a, r = math.random() * math.pi * 2, 66 + math.random() * 26
+		local p = H + Vector3.new(math.cos(a) * r, 0, math.sin(a) * r)
+		local t = Util.cylinder(p - Vector3.new(0, 1, 0), 12, 0.9, { Material = M.Wood, Color = C(50, 40, 36), Parent = f })
+		for b = 1, 2 do
+			Util.part({ Size = Vector3.new(0.6, 6, 0.6), CFrame = CFrame.new(p + Vector3.new(0, 7 + b * 2, 0)) * CFrame.Angles(0, math.random() * 6, 0.9) * CFrame.new(0, 3, 0),
+				Material = M.Wood, Color = C(50, 40, 36), Parent = t })
+		end
+	end
+	local glow = Util.part({ Size = Vector3.new(1, 1, 1), Position = H + Vector3.new(0, 6, -30), Transparency = 1, CanCollide = false, Parent = f })
+	local l = Instance.new("PointLight")
+	l.Color = C(180, 110, 255)
+	l.Range = 50
+	l.Brightness = 2
+	l.Parent = glow
+end
+
+local function atmosphere()
+	Lighting.ClockTime = 8
+	Lighting.Brightness = 2.2
+	Lighting.EnvironmentDiffuseScale = 0.6
+	Lighting.EnvironmentSpecularScale = 0.4
+	Lighting.OutdoorAmbient = C(120, 120, 130)
+	Lighting.GlobalShadows = true
+	local a = Lighting:FindFirstChildOfClass("Atmosphere") or Instance.new("Atmosphere")
+	a.Density = 0.32
+	a.Offset = 0.2
+	a.Color = C(200, 214, 230)
+	a.Decay = C(110, 120, 140)
+	a.Glare = 0.4
+	a.Haze = 1.4
+	a.Parent = Lighting
+	local cc = Instance.new("ColorCorrectionEffect")
+	cc.Saturation = 0.12
+	cc.Contrast = 0.06
+	cc.TintColor = C(255, 248, 236)
+	cc.Parent = Lighting
+	local bloom = Instance.new("BloomEffect")
+	bloom.Intensity = 0.5
+	bloom.Size = 30
+	bloom.Threshold = 1.6
+	bloom.Parent = Lighting
+	local rays = Instance.new("SunRaysEffect")
+	rays.Intensity = 0.06
+	rays.Parent = Lighting
+end
+
+function World.isNight()
+	local t = Lighting.ClockTime
+	return t < 6.2 or t > 19.2
+end
+
+function World.build()
+	atmosphere()
+	terrain()
+	tower()
+	wards()
+	woods()
+	hollow()
+	local vf = Util.folder("Brookhollow", workspace)
+	World.wellPart = well(World.VILLAGE, vf)
+	World.millHub = windmill(World.VILLAGE + Vector3.new(70, 0, -55), vf)
+	for i = 1, 8 do
+		local a = i / 8 * math.pi * 2
+		lantern(World.VILLAGE + Vector3.new(math.cos(a) * 24, 0, math.sin(a) * 24), vf)
+	end
+	for i = 1, 6 do
+		lantern(World.VILLAGE:Lerp(World.TOWER, i / 7) + Vector3.new(7, 0, 0), vf)
+	end
+
+	-- a slow day: a full cycle every 20 minutes; lanterns light at dusk; the mill turns
+	local DAY = 20 * 60
+	RunService.Heartbeat:Connect(function(dt)
+		Lighting.ClockTime = (Lighting.ClockTime + dt * 24 / DAY) % 24
+		local night = World.isNight()
+		if night ~= World._night then
+			World._night = night
+			for _, l in ipairs(World.lanterns) do
+				l.light.Enabled = night
+				l.glass.Material = night and M.Neon or M.Glass
+			end
+		end
+		local m = World.mill
+		if m then
+			m.boost = m.boost * math.exp(-dt * 0.5)
+			m.angle = m.angle + dt * (0.5 + m.boost)
+			local hubCF = CFrame.new(m.hub.Position, m.hub.Position + Vector3.new(0, 0, 1))
+			for _, s in ipairs(m.sails) do
+				s.part.CFrame = hubCF * CFrame.Angles(0, 0, m.angle + s.a) * CFrame.new(0, 11.5, -0.5)
+			end
+		end
+	end)
+end
+
+return World
+]]></ProtectedString></Properties></Item></Item></Item><Item class="StarterPlayer" referent="RBX21"><Properties><string name="Name">StarterPlayer</string></Properties><Item class="StarterPlayerScripts" referent="RBX20"><Properties><string name="Name">StarterPlayerScripts</string></Properties><Item class="LocalScript" referent="RBX19"><Properties><string name="Name">Client</string><ProtectedString name="Source"><![CDATA[-- Wizard Meadow, on your side: controls, spells, the screen, Pip, cutscenes and speech bubbles.
+local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+local TextChatService = game:GetService("TextChatService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
+local Modules = ReplicatedStorage:WaitForChild("ClientModules")
+local HUD = require(Modules:WaitForChild("HUD"))
+local Cutscene = require(Modules:WaitForChild("Cutscene"))
+local RemoteFolder = ReplicatedStorage:WaitForChild("Remotes")
+local Remotes = {}
+for _, n in ipairs({ "Cast", "Notify", "Bubble", "Fade", "Story" }) do
+	Remotes[n] = RemoteFolder:WaitForChild(n)
+end
+
+local player = Players.LocalPlayer
+local camera = workspace.CurrentCamera
+local C = Color3.fromRGB
+
+HUD.build()
+
+-- ── stats on screen ──
+local function level()
+	return player:GetAttribute("Level") or 1
+end
+local function refreshStats()
+	local lv = level()
+	HUD.level.Text = "Level " .. lv
+	local xp, need = player:GetAttribute("XP") or 0, Config.xpToNext(lv)
+	HUD.xp.Size = UDim2.fromScale(math.clamp(xp / need, 0, 1), 1)
+	HUD.xpText.Text = xp .. " / " .. need .. " XP"
+	local ls = player:FindFirstChild("leaderstats")
+	HUD.gold.Text = (ls and ls:FindFirstChild("Gold") and ls.Gold.Value or 0) .. " gold"
+	for i, s in ipairs(Config.Spells) do
+		HUD.slots[i].lock.Visible = lv < s.level
+	end
+	HUD.setObjective(player:GetAttribute("Chapter") or 1)
+end
+for _, a in ipairs({ "Level", "XP", "Chapter", "Wards" }) do
+	player:GetAttributeChangedSignal(a):Connect(refreshStats)
+end
+task.spawn(function()
+	local ls = player:WaitForChild("leaderstats")
+	ls:WaitForChild("Gold").Changed:Connect(refreshStats)
+	refreshStats()
+end)
+
+local function watchHealth(char)
+	local hum = char:WaitForChild("Humanoid")
+	local function upd()
+		HUD.hp.Size = UDim2.fromScale(math.clamp(hum.Health / hum.MaxHealth, 0, 1), 1)
+		HUD.hpText.Text = math.floor(hum.Health + 0.5) .. " / " .. math.floor(hum.MaxHealth)
+	end
+	hum.HealthChanged:Connect(upd)
+	hum:GetPropertyChangedSignal("MaxHealth"):Connect(upd)
+	upd()
+end
+player.CharacterAdded:Connect(watchHealth)
+if player.Character then
+	task.spawn(watchHealth, player.Character)
+end
+
+-- ── spells ──
+local selected = 1
+local lastCast = {}
+HUD.setSelected(selected)
+
+local function aimFrom(screenPos, isTouch)
+	-- mouse positions include the top bar; touch positions do not
+	local ray = isTouch and camera:ScreenPointToRay(screenPos.X, screenPos.Y) or camera:ViewportPointToRay(screenPos.X, screenPos.Y)
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = { player.Character }
+	local hit = workspace:Raycast(ray.Origin, ray.Direction * 600, params)
+	return hit and hit.Position or (ray.Origin + ray.Direction * 200)
+end
+
+local function cast(screenPos, isTouch)
+	if Cutscene.playing then
+		return
+	end
+	local s = Config.Spells[selected]
+	if level() < s.level then
+		HUD.message(s.name .. " unlocks at level " .. s.level, C(230, 200, 160))
+		return
+	end
+	local now = os.clock()
+	if lastCast[s.id] and now - lastCast[s.id] < s.cooldown then
+		return
+	end
+	lastCast[s.id] = now
+	Remotes.Cast:FireServer(s.id, aimFrom(screenPos, isTouch))
+end
+
+local function pickSpell(i)
+	if Config.Spells[i] then
+		selected = i
+		HUD.setSelected(i)
+	end
+end
+
+for i, s in ipairs(HUD.slots) do
+	s.button.Activated:Connect(function()
+		pickSpell(i)
+	end)
+end
+
+local KEYS = { Enum.KeyCode.One, Enum.KeyCode.Two, Enum.KeyCode.Three, Enum.KeyCode.Four, Enum.KeyCode.Five }
+UserInputService.InputBegan:Connect(function(input, processed)
+	if processed then
+		return
+	end
+	for i, k in ipairs(KEYS) do
+		if input.KeyCode == k then
+			pickSpell(i)
+		end
+	end
+	if input.UserInputType == Enum.UserInputType.MouseButton1 then
+		cast(UserInputService:GetMouseLocation())
+	elseif input.KeyCode == Enum.KeyCode.ButtonR2 then
+		cast(camera.ViewportSize / 2)
+	elseif input.KeyCode == Enum.KeyCode.DPadRight then
+		pickSpell(selected % #Config.Spells + 1)
+	elseif input.KeyCode == Enum.KeyCode.DPadLeft then
+		pickSpell((selected - 2) % #Config.Spells + 1)
+	end
+end)
+-- on a phone, tap the ground to cast there
+UserInputService.TouchTapInWorld:Connect(function(pos, processed)
+	if not processed then
+		cast(pos, true)
+	end
+end)
+
+-- cooldown shading on the spell bar
+RunService.RenderStepped:Connect(function()
+	local now = os.clock()
+	for i, s in ipairs(Config.Spells) do
+		local t = lastCast[s.id] and (now - lastCast[s.id]) / s.cooldown or 1
+		HUD.slots[i].cd.Size = UDim2.fromScale(1, math.clamp(1 - t, 0, 1))
+	end
+end)
+
+-- ── messages from the server ──
+Remotes.Notify.OnClientEvent:Connect(function(kind, text, color)
+	if kind == "banner" then
+		HUD.showBanner(HUD.banner, text, color)
+	elseif kind == "banner2" then
+		HUD.showBanner(HUD.banner2, text, color)
+	else
+		HUD.message(text, color)
+	end
+end)
+
+Remotes.Bubble.OnClientEvent:Connect(function(part, text)
+	if not part then
+		return
+	end
+	local ok = pcall(function()
+		TextChatService:DisplayBubble(part, text)
+	end)
+	if not ok then
+		-- older chat: a simple floating label instead
+		local g = Instance.new("BillboardGui")
+		g.Size = UDim2.fromOffset(260, 60)
+		g.StudsOffset = Vector3.new(0, 3, 0)
+		g.Parent = part
+		local l = Instance.new("TextLabel")
+		l.Size = UDim2.fromScale(1, 1)
+		l.BackgroundColor3 = C(242, 230, 202)
+		l.TextColor3 = C(42, 26, 12)
+		l.TextWrapped = true
+		l.Font = Enum.Font.Merriweather
+		l.TextSize = 14
+		l.Text = text
+		l.Parent = g
+		task.delay(5, function()
+			g:Destroy()
+		end)
+	end
+end)
+
+Remotes.Fade.OnClientEvent:Connect(function(t)
+	HUD.fade(true, 0.6)
+	task.delay(t or 1.2, function()
+		HUD.fade(false, 0.9)
+	end)
+end)
+
+-- ── Pip: a little fairy who floats at your shoulder and teaches you the basics ──
+local pip = Instance.new("Part")
+pip.Shape = Enum.PartType.Ball
+pip.Size = Vector3.new(0.6, 0.6, 0.6)
+pip.Material = Enum.Material.Neon
+pip.Color = C(255, 170, 210)
+pip.Anchored = true
+pip.CanCollide = false
+pip.CanQuery = false
+pip.CastShadow = false
+pip.Parent = workspace
+local pipLight = Instance.new("PointLight")
+pipLight.Color = C(255, 190, 220)
+pipLight.Range = 10
+pipLight.Brightness = 1.2
+pipLight.Parent = pip
+for _, sx in ipairs({ -1, 1 }) do
+	local wing = Instance.new("Part")
+	wing.Size = Vector3.new(0.9, 0.6, 0.05)
+	wing.Material = Enum.Material.Glass
+	wing.Transparency = 0.4
+	wing.Color = C(220, 240, 255)
+	wing.CanCollide = false
+	wing.CanQuery = false
+	wing.Anchored = true
+	wing.Name = sx < 0 and "WingL" or "WingR"
+	wing.Parent = pip
+end
+local pipPos = Vector3.zero
+RunService.RenderStepped:Connect(function(dt)
+	local char = player.Character
+	local head = char and char:FindFirstChild("Head")
+	if not head then
+		return
+	end
+	local t = os.clock()
+	local want = head.Position + head.CFrame.RightVector * 2.4 + Vector3.new(0, 1.2 + math.sin(t * 2) * 0.3, 0)
+	pipPos = pipPos:Lerp(want, math.min(1, dt * 4))
+	pip.CFrame = CFrame.new(pipPos) * CFrame.Angles(0, head.Orientation.Y * math.pi / 180, 0)
+	local flap = math.sin(t * 30) * 0.6
+	pip.WingL.CFrame = pip.CFrame * CFrame.new(-0.45, 0.1, 0.1) * CFrame.Angles(0, flap, 0.4)
+	pip.WingR.CFrame = pip.CFrame * CFrame.new(0.45, 0.1, 0.1) * CFrame.Angles(0, -flap, -0.4)
+end)
+
+local tip = 0
+local function showTip()
+	tip = tip + 1
+	if tip > #Config.PipTips then
+		HUD.pip.Visible = false
+		return
+	end
+	HUD.pip.Visible = true
+	HUD.pipText.Text = Config.PipTips[tip]
+end
+HUD.pipNext.Activated:Connect(showTip)
+HUD.pipSkip.Activated:Connect(function()
+	tip = #Config.PipTips
+	HUD.pip.Visible = false
+end)
+
+-- ── the story ──
+Remotes.Story.OnClientEvent:Connect(function(chapter, event)
+	Cutscene.play(event, function()
+		local c = Config.Story[chapter]
+		if c then
+			HUD.showBanner(HUD.banner, c.title, C(255, 233, 168))
+			HUD.showBanner(HUD.banner2, c.objective, C(255, 240, 210))
+		end
+		refreshStats()
+		if event == "waking" and tip == 0 then
+			showTip()
+		end
+	end)
+end)
+]]></ProtectedString></Properties></Item></Item></Item></roblox>
