@@ -646,6 +646,7 @@ body.narr #hud,body.narr #status,body.narr #tracker,body.narr #clock,body.narr #
 #narr .nr-blink{position:absolute;inset:0;background:#000;opacity:0;pointer-events:none}
 #narr.cut::before{height:30vh}
 #warmmsg{position:fixed;left:0;right:0;bottom:28px;text-align:center;z-index:60;pointer-events:none;font:italic 18px Alegreya,Georgia,serif;color:#f3e6c8;text-shadow:0 1px 4px #000;letter-spacing:.02em;transition:opacity .8s}#warmmsg.done{opacity:0}
+#perf{position:fixed;left:8px;bottom:8px;z-index:90;margin:0;padding:8px 10px;background:rgba(10,12,16,.82);color:#e8f0d8;font:12px/1.45 ui-monospace,Consolas,monospace;border-radius:6px;pointer-events:none;white-space:pre}
 </style>
 
 <canvas id="c" tabindex="0" aria-label="Wizard Meadow, a first-person magic sandbox"></canvas>
@@ -832,7 +833,7 @@ const SET=Object.assign({vol:1,sens:1,invY:false,sound:true},(()=>{try{return JS
 let homeOpen=true,gamePlayed=false,homeFrom='start',lastPtr='';document.body.classList.add('home');
 const pendingFx=[];
 const CULL={main:{value:null},shad:{value:null}},PROPCH=[],QUAL={shadR:115,lodR:LOW?420:650};
-let bookOpen=false,blockXP=0,VW=window.innerWidth,VH=window.innerHeight,mapDirty=true,groundDirty=true;
+let bookOpen=false,blockXP=0,VW=window.innerWidth,VH=window.innerHeight,mapDirty=true,groundDirty=true,mapRect=null,groundRect=null,mapReady=false;
 function mulberry(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
 const rnd=mulberry(20261116);
 const rr=(a,b)=>a+(b-a)*rnd();
@@ -1255,7 +1256,7 @@ function paintBlob(x,z,r,rgb,alpha,ragged){
   };
   one(px,py,pr,alpha);
   for(let i=0;i<(ragged||0);i++){const a=Math.random()*6.28,d=pr*fr(0.5,0.95);one(px+Math.cos(a)*d,py+Math.sin(a)*d,pr*fr(0.16,0.38),alpha*0.9);}
-  paintDirty=true;groundDirty=true;mapDirty=true;
+  paintDirty=true;mapMark(x,z,r*1.2+1,true);
 }
 const SCORCH='15,14,12', FROSTC='202,231,255', FRESH='98,172,56';
 
@@ -1639,13 +1640,13 @@ function addTree(x,z,s,grow){
   TR.x[i]=x;TR.z[i]=z;TR.y[i]=groundH(x,z);TR.s[i]=s;TR.rot[i]=Math.random()*6.28;TR.w[i]=fr(0.9,1.15);
   TR.fx[i*2]=TR.fx[i*2+1]=TR.fxT[i*2]=TR.fxT[i*2+1]=0;TR.fxDirty=true;
   if(grow){TR.grow[i]=0;TR.growing.push(i);TR.grown.push(i);}else TR.grow[i]=1;
-  treeMatrix(i);mapDirty=true;return i;
+  treeMatrix(i);mapMark(x,z,4);return i;
 }
 function updateTrees(dt){
-  for(let k=TR.growing.length-1;k>=0;k--){const i=TR.growing[k];TR.grow[i]+=dt/2.6;if(TR.grow[i]>=1){TR.grow[i]=1;TR.growing.splice(k,1);}treeMatrix(i);}
+  for(let k=TR.growing.length-1;k>=0;k--){const i=TR.growing[k];TR.grow[i]+=dt/2.6;if(TR.grow[i]>=1){TR.grow[i]=1;TR.growing.splice(k,1);}treeMatrix(i);mapMark(TR.x[i],TR.z[i],4);}
   let dirty=TR.fxDirty;TR.fxDirty=false;
-  for(let i=0;i<TR.n*2;i++){const d=TR.fxT[i]-TR.fx[i];if(d>0.002||d<-0.002){TR.fx[i]+=d*Math.min(1,dt*2.2);dirty=true;}}
-  if(dirty){TR.mesh.geometry.attributes.aFx.needsUpdate=true;mapDirty=true;}if(TR.growing.length)mapDirty=true;
+  for(let i=0;i<TR.n*2;i++){const d=TR.fxT[i]-TR.fx[i];if(d>0.002||d<-0.002){TR.fx[i]+=d*Math.min(1,dt*2.2);dirty=true;const j=i>>1;mapMark(TR.x[j],TR.z[j],4);}}
+  if(dirty)TR.mesh.geometry.attributes.aFx.needsUpdate=true;
 }
 function treesNear(x,z,r,fn){for(let i=0;i<TR.n;i++){const dx=TR.x[i]-x,dz=TR.z[i]-z,d2=dx*dx+dz*dz;if(d2<r*r)fn(i,Math.sqrt(d2));}}
 (function(){
@@ -1776,7 +1777,7 @@ function writeMatrix(i){
   a[o+8]=mm[2]*sz;a[o+9]=mm[5]*sz;a[o+10]=mm[8]*sz;a[o+11]=0;
   a[o+12]=pp[i*3];a[o+13]=pp[i*3+1];a[o+14]=pp[i*3+2];a[o+15]=1;
 }
-function setPieceColor(i,r,g,b){mapDirty=true;pcol[i*3]=r;pcol[i*3+1]=g;pcol[i*3+2]=b;const a=pieceMesh.instanceColor.array;a[i*3]=r;a[i*3+1]=g;a[i*3+2]=b;colorDirty=true;}
+function setPieceColor(i,r,g,b){mapMarkPiece(i);pcol[i*3]=r;pcol[i*3+1]=g;pcol[i*3+2]=b;const a=pieceMesh.instanceColor.array;a[i*3]=r;a[i*3+1]=g;a[i*3+2]=b;colorDirty=true;}
 function queueWake(i,delay){if(pqueued[i]||pstate[i]===S_AWAKE||pstate[i]>=S_GONE)return;pqueued[i]=1;pending.push(i,simTime+delay);}
 function wake(i){
   const s=pstate[i];if(s===S_AWAKE||s>=S_GONE)return false;
@@ -3763,7 +3764,7 @@ function updateCulling(dt){
   for(const c of PROPCH){const d=Math.hypot(c.x-cx,c.z-cz)-c.r;c.m.visible=d<(c.small?Math.min(fogR,240):fogR);c.m.castShadow=c.cast&&Math.hypot(c.x-player.x,c.z-player.z)-c.r<QUAL.shadR;}
   for(const t of TERR.tiles){const d=Math.hypot(t.x-cx,t.z-cz)-t.r,vis=d<fogR+80,near=d<QUAL.lodR;if(t.low===t.full)t.full.visible=vis;else{t.full.visible=vis&&near;t.low.visible=vis&&!near;}}
 }
-function setShadowSize(n){sun.shadow.mapSize.set(n,n);if(sun.shadow.map){sun.shadow.map.dispose();sun.shadow.map=null;}}
+function setShadowSize(n){perfEv('shadow quality changed');sun.shadow.mapSize.set(n,n);if(sun.shadow.map){sun.shadow.map.dispose();sun.shadow.map=null;}}
 /* ── Pip, the fairy who wakes you and teaches you magic ── */
 const FAIRY={g:null,wings:[],glow:null,x:0,y:0,z:0,init:false,arrive:0};
 (function(){
@@ -5902,7 +5903,7 @@ function footfall(e,mv){const sgn=Math.sin(e.phase)>0;if(e.lastStep!==undefined&
   if(d<26){shake((e.base==='golem'?0.12:0.08)*(e.m.scale||1),e.x,e.z);const s=sgn?1:-1,fx=e.x+Math.cos(e.yaw)*0.45*s,fz=e.z-Math.sin(e.yaw)*0.45*s,gy=groundH(fx,fz);
     for(let i=0;i<5;i++)PB.spawn(fx+fr(-0.3,0.3),gy+0.1,fz+fr(-0.3,0.3),fr(-1,1),fr(0.3,1),fr(-1,1),fr(0.6,1),0.35,1,0.55,0.5,0.42,0.45,0.6,0.57,0.5,0,1.5);}}e.lastStep=sgn;}
 function spawnEnemy(type,x,z,o){
-  o=o||{};
+  o=o||{};perfEv('monster appeared');
   const T0=ETYPES[type],base=T0.base||type,m=NEWB[base]?NEWB[base](T0):base==='imp'?buildImp():base==='golem'?buildGolem():base==='wisp'?buildWisp():base==='archer'?buildArcher():base==='brute'?buildBrute():base==='spider'?buildSpider():base==='wolf'?buildWolf():buildBoss();
   if(T0.recolor)T0.recolor.forEach((c,i)=>{if(m.mats[i])m.mats[i].color.set(new T.Color(c).convertSRGBToLinear());});if(T0.tail)addTail(m);if(T0.acc)addAcc(m,T0,base);if(base!=='boss')detailMonster(m,base,T0);if(m.halo&&T0.orb){m.halo.material.color.set(T0.orb);m.rings.forEach(r=>r.material.color.set(new T.Color(T0.orb).convertSRGBToLinear()));}
   {const sc=(T0.scale||1)*(o.elite?1.45:1)*(o.mini?0.55:1);if(sc!==1){m.g.scale.setScalar(sc);m.scale=sc;}}
@@ -8102,7 +8103,7 @@ const feedEl=$('feed'),trackerEl=$('tracker'),promptEl=$('prompt');
 function feed(text,color){const d=document.createElement('div');d.className='fi';d.textContent=text;if(color)d.style.color=color;feedEl.prepend(d);
   while(feedEl.children.length>5)feedEl.lastChild.remove();setTimeout(()=>{d.classList.add('out');setTimeout(()=>d.remove(),600);},2600);}
 let lvlTimer=0;
-function banner(title,sub){const b=$('lvlup');b.querySelector('b').textContent=title;b.querySelector('span').textContent=sub||'';b.hidden=false;b.classList.remove('show');void b.offsetWidth;b.classList.add('show');
+function banner(title,sub){perfEv('banner');const b=$('lvlup');b.querySelector('b').textContent=title;b.querySelector('span').textContent=sub||'';b.hidden=false;b.classList.remove('show');void b.offsetWidth;b.classList.add('show');
   clearTimeout(lvlTimer);lvlTimer=setTimeout(()=>{b.hidden=true;},3400);}
 /* xp & levels */
 let blockFlushT=0,saveT=-1,trackerDirty=true;
@@ -8868,7 +8869,7 @@ player.max=maxHP();player.hp=player.max;
 /* ───────────────────────── map: minimap + full map ───────────────────────── */
 const MS=LOW?1536:2048,MPM=MS/TEXW,W2M=v=>(v/TEXW+0.5)*MS;
 const groundLayer=document.createElement('canvas');groundLayer.width=groundLayer.height=MS;const glx=groundLayer.getContext('2d');
-const mapLayer=document.createElement('canvas');mapLayer.width=mapLayer.height=MS;const mlx=mapLayer.getContext('2d');
+const mapLayer=document.createElement('canvas');mapLayer.width=mapLayer.height=MS;const mlx=mapLayer.getContext('2d');mapReady=true;
 const shadeCan=(function(){ // hill shading baked once
   const N=512,c=document.createElement('canvas');c.width=c.height=N;const x=c.getContext('2d'),img=x.createImageData(N,N),d=img.data,e=TEXW/N;
   let lx=-0.55,ly=0.62,lz=-0.56;const ll=Math.hypot(lx,ly,lz);lx/=ll;ly/=ll;lz/=ll;
@@ -8885,34 +8886,48 @@ const LABELS=[
   {n:'Hollow Farm',x:FARM.x,z:FARM.z},{n:'Old Wood',x:DARK.x,z:DARK.z},...VILLAGES.map(v=>({n:v.name,x:v.x,z:v.z,icon:'village'})),...CAMPS.map(c=>({n:c.name+' · Lv '+campLv(c),x:c.x,z:c.z,icon:'camp',ref:c})),{n:'Crown Hollow',x:CROWN.x,z:CROWN.z,icon:'boss'},...BIOMES.map(b=>({n:b.name,x:b.cx,z:b.cz,big:1})),...WAYSTONES.map(w=>({n:'',x:w.x,z:w.z,icon:'way',ref:w})),{n:'Start',x:START.x,z:START.z+5,small:1}
 ];
 LABELS.push({n:'Mount Cinder',x:VOLC.x,z:VOLC.z+36},{n:'Saltmere Light',x:LIGHT.x,z:LIGHT.z+9,small:1},{n:'Floating Isles',x:-140,z:-1370});
-function rebuildGround(){
+function rebuildGround(R){
+  if(R){glx.save();glx.beginPath();glx.rect(R[0],R[1],R[2]-R[0],R[3]-R[1]);glx.clip();}
   glx.globalCompositeOperation='source-over';glx.drawImage(gcan,0,0,MS,MS);
   glx.globalCompositeOperation='multiply';glx.drawImage(shadeCan,0,0,MS,MS);
   glx.globalCompositeOperation='source-over';
   const lx=W2M(LAKE.x),lz=W2M(LAKE.z),lr=LAKE_WR*MPM,g=glx.createRadialGradient(lx,lz,lr*0.1,lx,lz,lr);
   g.addColorStop(0,'#1d5a82');g.addColorStop(0.8,'#2f7aa3');g.addColorStop(1,'#62a9c6');
   glx.fillStyle=g;glx.beginPath();glx.arc(lx,lz,lr,0,6.2832);glx.fill();glx.strokeStyle='rgba(225,240,245,.6)';glx.lineWidth=1.5;glx.stroke();
+  if(R)glx.restore();
 }
-function rebuildMap(){
-  const x=mlx;x.drawImage(groundLayer,0,0);
-  for(const s of SOLIDS){const cx=W2M(s.x),cz=W2M(s.z),r=s.r*MPM;x.fillStyle='rgba(0,0,0,.3)';x.beginPath();x.arc(cx+1.5,cz+1.5,r,0,6.2832);x.fill();
+function rebuildMap(R){
+  const x=mlx;
+  // with a box, only that patch is redrawn; anything wholly outside it is skipped
+  const out=R?(cx,cz,r)=>cx+r<R[0]||cx-r>R[2]||cz+r<R[1]||cz-r>R[3]:()=>false;
+  if(R){x.save();x.beginPath();x.rect(R[0],R[1],R[2]-R[0],R[3]-R[1]);x.clip();}
+  x.drawImage(groundLayer,0,0);
+  for(const s of SOLIDS){const cx=W2M(s.x),cz=W2M(s.z),r=s.r*MPM;if(out(cx,cz,r+3))continue;x.fillStyle='rgba(0,0,0,.3)';x.beginPath();x.arc(cx+1.5,cz+1.5,r,0,6.2832);x.fill();
     x.fillStyle=s.r>3?'#e3d8c0':'#9a968e';x.beginPath();x.arc(cx,cz,r,0,6.2832);x.fill();if(s.r>3){x.fillStyle='#7a3526';x.beginPath();x.arc(cx,cz,r*0.62,0,6.2832);x.fill();}}
   x.fillStyle='rgba(10,20,8,.3)';x.beginPath();
-  for(let i=0;i<TR.n;i++){const tx=W2M(TR.x[i]),tz=W2M(TR.z[i]),r=2*TR.s[i]*Math.min(1,TR.grow[i]*1.4)*MPM;if(r<0.5||tx<-9||tz<-9||tx>MS+9||tz>MS+9)continue;x.moveTo(tx+r*1.35,tz+r*0.35);x.arc(tx+r*0.35,tz+r*0.35,r,0,6.2832);}
+  for(let i=0;i<TR.n;i++){const tx=W2M(TR.x[i]),tz=W2M(TR.z[i]),r=2*TR.s[i]*Math.min(1,TR.grow[i]*1.4)*MPM;if(r<0.5||tx<-9||tz<-9||tx>MS+9||tz>MS+9||out(tx,tz,r*1.5+2))continue;x.moveTo(tx+r*1.35,tz+r*0.35);x.arc(tx+r*0.35,tz+r*0.35,r,0,6.2832);}
   x.fill();
-  for(let i=0;i<TR.n;i++){const tx=W2M(TR.x[i]),tz=W2M(TR.z[i]),r=2*TR.s[i]*Math.min(1,TR.grow[i]*1.4)*MPM;if(r<0.5||tx<-9||tz<-9||tx>MS+9||tz>MS+9)continue;
+  for(let i=0;i<TR.n;i++){const tx=W2M(TR.x[i]),tz=W2M(TR.z[i]),r=2*TR.s[i]*Math.min(1,TR.grow[i]*1.4)*MPM;if(r<0.5||tx<-9||tz<-9||tx>MS+9||tz>MS+9||out(tx,tz,r+2))continue;
     const burnt=TR.fx[i*2]>0.5,froz=TR.fx[i*2+1]>0.5;x.fillStyle=burnt?'#2b2622':froz?'#cfe5f0':'#3c7a2c';x.beginPath();x.arc(tx,tz,r,0,6.2832);x.fill();
     if(!burnt&&!froz){x.fillStyle='#58983b';x.beginPath();x.arc(tx-r*0.25,tz-r*0.25,r*0.55,0,6.2832);x.fill();}}
   const quad=(i,o)=>{qmat(i);const hx=ph[i*3],hy=ph[i*3+1],hz=ph[i*3+2],vx=Math.abs(mm[3]),vy=Math.abs(mm[4]),vz=Math.abs(mm[5]);let ax,az,bx,bz;
     if(vy>=vx&&vy>=vz){ax=mm[0]*hx;az=mm[6]*hx;bx=mm[2]*hz;bz=mm[8]*hz;}else if(vx>=vz){ax=mm[1]*hy;az=mm[7]*hy;bx=mm[2]*hz;bz=mm[8]*hz;}else{ax=mm[0]*hx;az=mm[6]*hx;bx=mm[1]*hy;bz=mm[7]*hy;}
     const cx=W2M(pp[i*3])+o,cz=W2M(pp[i*3+2])+o;ax*=MPM;az*=MPM;bx*=MPM;bz*=MPM;
     x.moveTo(cx+ax+bx,cz+az+bz);x.lineTo(cx+ax-bx,cz+az-bz);x.lineTo(cx-ax-bx,cz-az-bz);x.lineTo(cx-ax+bx,cz-az+bz);x.closePath();};
-  x.fillStyle='rgba(0,0,0,.38)';x.beginPath();for(let i=0;i<pn;i++){const s=pstate[i];if(s!==S_GONE&&s!==S_HELD)quad(i,1.3);}x.fill();
-  for(let i=0;i<pn;i++){const s=pstate[i];if(s===S_GONE||s===S_HELD)continue;
-    const f=(0.9+Math.min(0.3,(pp[i*3+1]-groundH(pp[i*3],pp[i*3+2]))*0.025))*255;
-    x.fillStyle='rgb('+Math.min(255,Math.sqrt(pcol[i*3])*f|0)+','+Math.min(255,Math.sqrt(pcol[i*3+1])*f|0)+','+Math.min(255,Math.sqrt(pcol[i*3+2])*f|0)+')';
-    x.beginPath();quad(i,0);x.fill();}
+  const pin=i=>{const s=pstate[i];if(s===S_GONE||s===S_HELD)return false;if(!R)return true;const e=Math.max(ph[i*3],ph[i*3+1],ph[i*3+2])*MPM*1.5+2;return !out(W2M(pp[i*3]),W2M(pp[i*3+2]),e);};
+  const list=[];for(let i=0;i<pn;i++)if(pin(i))list.push(i);
+  x.fillStyle='rgba(0,0,0,.38)';x.beginPath();for(const i of list)quad(i,1.3);x.fill();
+  const byCol=new Map();
+  for(const i of list){const f=(0.9+Math.min(0.3,(pp[i*3+1]-groundH(pp[i*3],pp[i*3+2]))*0.025))*255;
+    const k=(Math.min(255,Math.sqrt(pcol[i*3])*f|0)&0xf8)<<16|(Math.min(255,Math.sqrt(pcol[i*3+1])*f|0)&0xf8)<<8|(Math.min(255,Math.sqrt(pcol[i*3+2])*f|0)&0xf8);
+    let a=byCol.get(k);if(!a)byCol.set(k,a=[]);a.push(i);}
+  for(const [k,a] of byCol){x.fillStyle='rgb('+(k>>16)+','+(k>>8&255)+','+(k&255)+')';x.beginPath();for(const i of a)quad(i,0);x.fill();}
+  if(R)x.restore();
 }
+function mapMark(wx,wz,rw,ground){if(!mapReady){mapDirty=true;if(ground)groundDirty=true;return;}const cx=W2M(wx),cz=W2M(wz),r=(rw||3)*MPM+3;
+  if(!mapRect)mapRect=[cx-r,cz-r,cx+r,cz+r];else{if(cx-r<mapRect[0])mapRect[0]=cx-r;if(cz-r<mapRect[1])mapRect[1]=cz-r;if(cx+r>mapRect[2])mapRect[2]=cx+r;if(cz+r>mapRect[3])mapRect[3]=cz+r;}
+  if(ground){if(!groundRect)groundRect=[cx-r,cz-r,cx+r,cz+r];else{groundRect[0]=Math.min(groundRect[0],cx-r);groundRect[1]=Math.min(groundRect[1],cz-r);groundRect[2]=Math.max(groundRect[2],cx+r);groundRect[3]=Math.max(groundRect[3],cz+r);}}}
+function mapMarkPiece(i){mapMark(pp[i*3],pp[i*3+2],Math.max(ph[i*3],ph[i*3+1],ph[i*3+2])*1.5+0.5);}
 function drawMapIcon(x,L,sx,sy){
   x.save();x.translate(sx,sy);x.lineWidth=2;x.lineJoin='round';x.strokeStyle='rgba(8,12,10,.9)';
   if(L.icon==='way'){const on=L.ref.found;x.fillStyle=on?'#6ab4ff':'#7a7a80';x.beginPath();x.moveTo(0,-9);x.lineTo(6,0);x.lineTo(0,9);x.lineTo(-6,0);x.closePath();x.fill();x.stroke();if(on){x.fillStyle='#e8f4ff';x.beginPath();x.arc(0,0,2.2,0,6.283);x.fill();}}
@@ -9041,7 +9056,7 @@ const QS={ups:0,downs:0,lastDown:-1e9};
 function resize(){
   const r=canvas.getBoundingClientRect(),w=Math.max(1,Math.round(r.width||window.innerWidth)),h=Math.max(1,Math.round(r.height||window.innerHeight));
   if(w===VW&&h===VH&&camera.userData.sized&&renderer.getPixelRatio()===PR)return;camera.userData.sized=true;
-  VW=w;VH=h;renderer.setPixelRatio(PR);renderer.setSize(w,h,false);
+  perfEv('screen resized');VW=w;VH=h;renderer.setPixelRatio(PR);renderer.setSize(w,h,false);
   // match the drawing buffer to the real on-screen box and keep the lens from going fish-eye on tall or wide screens
   const asp=w/h;camera.aspect=asp;camera.fov=baseFov=clamp(2*Math.atan(1/asp)*180/Math.PI,58,72);camera.updateProjectionMatrix();
   const tanH=Math.tan(camera.fov*Math.PI/360),sc=h*PR/(2*tanH);PA.mat.uniforms.uScale.value=sc;PB.mat.uniforms.uScale.value=sc;
@@ -9072,8 +9087,26 @@ function warmGPU(){
   fpsAvg=16;last=performance.now();window.__pl=last;
   console.log('warm-up '+Math.round(performance.now()-t0)+' ms, '+renderer.info.programs.length+' shaders');
 }
+/* ── F3: a small performance readout, to see exactly what a slow frame was spent on ── */
+var PERF={on:false,el:null,t0:0,t1:0,t2:0,ev:[],log:[],shown:0};
+function perfEv(s){if(PERF&&PERF.on)PERF.ev.push(s);}
+function perfToggle(){PERF.on=!PERF.on;if(!PERF.el){PERF.el=document.createElement('pre');PERF.el.id='perf';document.body.appendChild(PERF.el);}PERF.el.hidden=!PERF.on;PERF.log.length=0;}
+window.addEventListener('keydown',e=>{if(e.code==='F3'){e.preventDefault();perfToggle();}},true);
+function perfTick(raw){
+  const now=performance.now(),f={t:now,ms:raw*1000,code:PERF.t1-PERF.t0,draw:PERF.t2-PERF.t1,after:now-PERF.t2,ev:PERF.ev.join(', ')};PERF.ev=[];
+  PERF.log.push(f);while(PERF.log.length&&now-PERF.log[0].t>8000)PERF.log.shift();
+  if(now-PERF.shown<500)return;PERF.shown=now;
+  let w=PERF.log[0],sum=0;for(const g of PERF.log){sum+=g.ms;if(g.ms>w.ms)w=g;}
+  const fps=PERF.log.length/(Math.max(1,now-PERF.log[0].t)/1000),slow=PERF.log.filter(g=>g.ms>50).length,r=v=>Math.max(0,v).toFixed(0);
+  PERF.el.textContent='FPS '+fps.toFixed(0)+'   frame '+(sum/PERF.log.length).toFixed(1)+' ms   hitches (>50 ms) in 8 s: '+slow+
+    '\nWorst frame in 8 s: '+r(w.ms)+' ms\n  game code '+r(w.code)+' · drawing '+r(w.draw)+' · map '+r(w.after)+' · waiting on graphics/browser '+r(w.ms-w.code-w.draw-w.after)+
+    (w.ev?'\n  during it: '+w.ev:'')+
+    '\nResolution '+PR.toFixed(2)+'x · grass '+grassMesh.count+' · shadows '+sun.shadow.mapSize.x+' · quality steps down '+QS.downs+' up '+QS.ups+
+    '\nMonsters '+enemies.length+' · moving blocks '+awake.length+' · '+PERF.calls+' draw calls · '+renderer.info.programs.length+' shaders'+
+    '\nF3 to hide';
+}
 function frame(now){
-  requestAnimationFrame(frame);
+  requestAnimationFrame(frame);PERF.t0=performance.now();
   if(!warmDone&&frameN>=3&&!LOW){
     // say what is happening, let the words paint, then do the work
     let m=$('warmmsg');if(!m){m=document.createElement('div');m.id='warmmsg';m.textContent='Preparing the world…';document.body.appendChild(m);warmGPU.at=frameN+3;}
@@ -9121,17 +9154,22 @@ function frame(now){
     if(frameN%2===0){const h=aim(locked?VW/2:hoverX,locked?VH/2:hoverY),s=SPELLS[selected];reticle.position.set(h.x,(h.piece>=0?h.y:h.gy)+0.12,h.z);reticle.scale.setScalar(s.r*0.5*(selected===0?fireScale()*1.4:1));reticle.material.color.copy(s.lin);reticle.rotation.y=time*0.6;}
     reticle.visible=cooldown<=0.05&&CD[selected]<=0.05;
   }else reticle.visible=false;
-  renderer.clear();renderer.render(scene,camera);if(!homeOpen&&!STC.open&&!CUT.on){renderer.clearDepth();renderer.render(staffScene,camera);}
-  if((mapDirty||awake.length>0||voidBusy||tornadoBusy)&&time>=nextMapBuild){if(groundDirty){rebuildGround();groundDirty=false;}rebuildMap();mapDirty=false;nextMapBuild=time+0.35;}
+  PERF.t1=performance.now();renderer.clear();renderer.render(scene,camera);PERF.calls=renderer.info.render.calls;if(!homeOpen&&!STC.open&&!CUT.on){renderer.clearDepth();renderer.render(staffScene,camera);}PERF.t2=performance.now();
+  for(const i of awake)mapMarkPiece(i);
+  if(time>=nextMapBuild){
+    if(mapDirty){if(groundDirty){rebuildGround();groundDirty=false;}groundRect=null;rebuildMap();perfEv('whole map redrawn');mapDirty=false;mapRect=null;nextMapBuild=time+0.35;}
+    else if(mapRect){if(groundRect){rebuildGround(groundRect);groundRect=null;}rebuildMap(mapRect);mapRect=null;nextMapBuild=time+0.2;}}
   if(frameN%2===0)drawMini();
   // drop resolution a little if the device is struggling
   fpsAvg+=(Math.min(50,raw*1000)-fpsAvg)*0.05;
   // keep it smooth: step quality down when frames run long, and back up when there is room
   if(time>4&&!paused()&&!CUT.on&&!document.hidden){if(fpsAvg>24){fastT=0;slowT+=raw;if(slowT>2.5){slowT=0;QS.lastDown=time;QS.downs++;
-      if(PR>0.75){PR=Math.max(0.7,PR*0.8);resize();}else if(grassMesh.count>12000)grassMesh.count=Math.max(12000,Math.floor(grassMesh.count*0.75));
+      if(grassMesh.count>CFG.grass*0.6)grassMesh.count=Math.floor(grassMesh.count*0.8);
+      else if(PR>0.75){PR=Math.max(0.7,PR*0.72);resize();}else if(grassMesh.count>12000)grassMesh.count=Math.max(12000,Math.floor(grassMesh.count*0.75));
       else if(sun.shadow.mapSize.x>1024)setShadowSize(1024);else if(QUAL.lodR>300)QUAL.lodR=300;}}
     else if(fpsAvg<13&&GFX!=='fast'&&QS.ups<2&&time-QS.lastDown>40){slowT=0;fastT+=raw;if(fastT>10){fastT=0;QS.ups++;if(grassMesh.count<CFG.grass)grassMesh.count=Math.min(CFG.grass,Math.floor(grassMesh.count*1.2));else if(PR<CFG.pr){PR=Math.min(CFG.pr,PR*1.1);resize();}}}
     else{slowT=Math.max(0,slowT-raw*0.5);fastT=0;}}
+  if(PERF.on)perfTick(raw);
 }
 requestAnimationFrame(frame);
 window.__wm={toggleBroom,flyPlayer,BROOM,keys,openBook,closeBook,bkGo,bkGoPage,bkSetup,bkPose,BK,NODES,CHESTS,SPELLS,CD,ROAMERS,learnSpell,openChest,pickup,BIOMES,cast2:(i,x,z,e)=>{const ry=groundH(x,z),h={x,y:ry,z,gy:ry,piece:-1,tree:-1,dist:10,enemy:e||null};if(SPELLS[i].mode){SPELL_FX[i](h);}else{const rune=spawnRune(i,x,ry,z);CASTERS[i](h,rune);}},openShop,fire:(x,y,z)=>launchFireball({x,y,z,gy:groundH(x,z),piece:0}),player,SKILL,gainXP,openPanel,openDialog,VILLAGERS,dropItem,enemies,COMBAT,CAMPS,BOSS,VILLAGES,CROWN,spawn:(t,x,z)=>spawnEnemy(t,x,z),skipLock:()=>{lockFailed=true;updatePause();},openMap,closeMap,setWp:(x,z)=>{waypoint={x,z};},cast:(i,x,z)=>{selectSpell(i,true);cooldown=0;const ry=groundH(x,z),h={x,y:ry,z,gy:ry,piece:-1,tree:-1,dist:10};const rune=spawnRune(i,x,ry,z);castT=0;CASTERS[i](h,rune);},
