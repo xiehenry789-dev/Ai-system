@@ -2,6 +2,7 @@
 local Players = game:GetService("Players")
 local DataStoreService = game:GetService("DataStoreService")
 local Net = require(script.Parent.Net)
+local Magic = require(script.Parent.Magic)
 local Config = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Config"))
 
 local Progress = { onLevel = nil }
@@ -32,6 +33,7 @@ function Progress.load(player)
 	player:SetAttribute("Chapter", data.chapter or 1)
 	player:SetAttribute("Wards", data.wards or 0)
 	player:SetAttribute("SeenIntro", data.seenIntro or false)
+	Magic.load(player, data.magic)
 	local ls = Instance.new("Folder")
 	ls.Name = "leaderstats"
 	local lv = Instance.new("IntValue")
@@ -57,6 +59,7 @@ function Progress.reset(player)
 	player:SetAttribute("Chapter", 1)
 	player:SetAttribute("Wards", 0)
 	player:SetAttribute("SeenIntro", false)
+	Magic.reset(player)
 	local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
 	if hum then
 		hum.MaxHealth = 100
@@ -75,6 +78,7 @@ function Progress.save(player)
 		chapter = player:GetAttribute("Chapter"),
 		wards = player:GetAttribute("Wards"),
 		seenIntro = player:GetAttribute("SeenIntro"),
+		magic = Magic.save(player),
 	}
 	pcall(function()
 		store:SetAsync("p" .. player.UserId, data)
@@ -106,11 +110,8 @@ function Progress.addXP(player, n)
 			hum.Health = hum.MaxHealth
 		end
 		Net.notify(player, "Level " .. lv.Value, C(255, 233, 168), "banner")
-		for _, s in ipairs(Config.Spells) do
-			if s.level == lv.Value then
-				Net.notify(player, "New spell: " .. s.name .. " (" .. s.index .. ")", s.color, "banner2")
-			end
-		end
+		Net.notify(player, "Skill point gained · spend it to rank up a spell in your Grimoire (K)", C(242, 230, 202), "banner2")
+		Magic.addPoint(player)
 		if Progress.onLevel then
 			Progress.onLevel(player, lv.Value)
 		end

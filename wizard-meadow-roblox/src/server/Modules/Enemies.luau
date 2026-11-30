@@ -175,13 +175,35 @@ function Enemies.damage(e, amount, player, color)
 	end
 	e.lastHit = player
 	e.aggroOn = player
+	if e.iced and e.frozenUntil and os.clock() < e.frozenUntil then
+		amount = amount * 1.5
+	end
 	e.hum:TakeDamage(amount)
 	damageNumber(e.root.Position + Vector3.new(math.random(-1, 1), 3, 0), amount, color)
 end
 
 function Enemies.freeze(e, seconds)
-	e.frozenUntil = os.clock() + seconds
+	e.frozenUntil = math.max(e.frozenUntil or 0, os.clock() + seconds)
+	e.iced = true
 	e.hum.WalkSpeed = 0
+end
+
+-- a short stop without the ice (stuns from storms, roots from vines)
+function Enemies.hold(e, seconds)
+	e.frozenUntil = math.max(e.frozenUntil or 0, os.clock() + seconds)
+	e.hum.WalkSpeed = 0
+end
+
+-- damage over time: burning, poison
+function Enemies.dot(e, perSecond, seconds, player, color)
+	e.dots = e.dots or {}
+	table.insert(e.dots, { dps = perSecond, left = seconds, player = player, color = color })
+end
+
+function Enemies.push(e, velocity)
+	if not e.dead then
+		e.root.AssemblyLinearVelocity = velocity
+	end
 end
 
 -- every living enemy within r of pos
@@ -264,11 +286,28 @@ end
 
 -- the thinking: find the nearest player in reach, chase, attack; wander home when there is nobody
 local function think(e, dt)
+	if e.dots then
+		for k = #e.dots, 1, -1 do
+			local d = e.dots[k]
+			d.left = d.left - dt
+			if not e.dead then
+				e.lastHit = d.player
+				e.hum:TakeDamage(d.dps * dt)
+			end
+			if d.left <= 0 then
+				table.remove(e.dots, k)
+			end
+		end
+		if e.dead then
+			return
+		end
+	end
 	if e.frozenUntil then
 		if os.clock() < e.frozenUntil then
 			return
 		end
 		e.frozenUntil = nil
+		e.iced = false
 		e.hum.WalkSpeed = e.cfg.speed
 	end
 	e.cd = e.cd - dt
@@ -350,6 +389,10 @@ function Enemies.camp(kind, center, count, radius)
 				end
 			end
 			if n == 0 then
+				local last = camp.alive[#camp.alive]
+				if Enemies.onCampCleared and last and last.lastHit then
+					Enemies.onCampCleared(kind, last.lastHit)
+				end
 				task.wait(kind == "king" and 240 or 60)
 				camp.alive = {}
 				fill()

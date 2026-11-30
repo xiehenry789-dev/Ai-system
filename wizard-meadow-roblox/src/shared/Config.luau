@@ -20,26 +20,6 @@ for i = 1, 4 do
 	Config.Places.impCamps[i] = Vector3.new(math.cos(a) * 110, 0, math.sin(a) * 110)
 end
 
--- Spells unlock as you level up. Number keys pick them; click (or tap) casts at the point you aim at.
-Config.Spells = {
-	{ id = "fireball", name = "Fireball", level = 1, cooldown = 0.6, damage = 24, radius = 7,
-		color = Color3.fromRGB(255, 140, 50), desc = "A ball of fire that bursts on impact." },
-	{ id = "frost", name = "Frost Nova", level = 2, cooldown = 6, damage = 14, radius = 20, freeze = 3,
-		color = Color3.fromRGB(140, 210, 255), desc = "Freezes everything around you for a moment." },
-	{ id = "lightning", name = "Lightning", level = 3, cooldown = 2.5, damage = 42, radius = 9, chain = 2,
-		color = Color3.fromRGB(255, 240, 140), desc = "Calls a bolt down where you aim; it jumps to two more foes." },
-	{ id = "mend", name = "Mend", level = 4, cooldown = 12, heal = 55,
-		color = Color3.fromRGB(140, 255, 160), desc = "Knits your wounds closed." },
-	{ id = "meteor", name = "Meteor", level = 6, cooldown = 10, damage = 95, radius = 22,
-		color = Color3.fromRGB(255, 90, 40), desc = "Pulls a burning stone out of the sky." },
-}
-
-Config.SpellById = {}
-for i, s in ipairs(Config.Spells) do
-	s.index = i
-	Config.SpellById[s.id] = s
-end
-
 -- Every creature fights differently: imps lob fire, slimes lunge, wolves hunt in packs, the King does everything.
 Config.Enemies = {
 	imp = { name = "Imp", hp = 45, damage = 7, speed = 15, xp = 14, gold = { 1, 3 }, range = 5, aggro = 75, throws = true },
@@ -96,7 +76,9 @@ Config.PipTips = {
 	"Right. Staff, wizard, meadow full of monsters. Let's start with the basics.",
 	"Move with WASD and look around with the mouse. Space jumps.",
 	"Click to throw a Fireball at the little circle in the middle. On a phone, tap the spot.",
-	"More spells unlock as you level up. Press 1 to 5, Q, or scroll the wheel to switch.",
+	"Press K to open your Grimoire. A hundred spells, ten schools. Study one when you have what its page asks for.",
+	"Glowing plants are reagents: walk over them to pick them. Monsters drop parts, and cleared camps leave runes.",
+	"Up to five spells go on your bar. Press 1 to 5, Q, or scroll the wheel to switch.",
 	"When a prompt appears, press E: doors, beds, people, wells, all sorts.",
 	"Our first job: reach level 3. The imps around the tower will help with that. Unwillingly.",
 }

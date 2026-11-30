@@ -21,9 +21,10 @@ local function step(name, fn)
 	return ok
 end
 
-local Net, Util, World, Houses, NPC, Enemies, Progress, Spells, Story, Scenery
+local Net, Util, World, Houses, NPC, Enemies, Progress, Spells, Story, Scenery, Magic
 step("Loading modules", function()
 	Net = require(Modules.Net)
+	Magic = require(Modules.Magic)
 	Util = require(Modules.Util)
 	World = require(Modules.World)
 	Progress = require(Modules.Progress)
@@ -110,15 +111,23 @@ step("Monsters", function()
 		if player and player.Parent then
 			Progress.addXP(player, e.cfg.xp)
 			Progress.addGold(player, math.random(e.cfg.gold[1], e.cfg.gold[2]))
+			Magic.drop(player, e.kind)
 		end
 		if e.kind == "king" then
 			Story.kingFallen(e.root.Position)
+		end
+	end
+	Enemies.onCampCleared = function(kind, player)
+		if player and player.Parent and kind ~= "king" then
+			Magic.campCleared(player)
 		end
 	end
 	Enemies.start()
 end)
 
 step("Spells", function()
+	Magic.start()
+	Magic.plantReagents()
 	Spells.start()
 end)
 step("Story", function()

@@ -4,6 +4,7 @@
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 local Config = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Config"))
+local Book = require(game:GetService("ReplicatedStorage").Shared:WaitForChild("Spellbook"))
 
 local HUD = {}
 local player = Players.LocalPlayer
@@ -64,21 +65,24 @@ function HUD.build()
 	local row = new("Frame", { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 12), Size = UDim2.fromOffset(5 * 64, 70), BackgroundTransparency = 1 }, play)
 	new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 6), HorizontalAlignment = Enum.HorizontalAlignment.Center, VerticalAlignment = Enum.VerticalAlignment.Top }, row)
 	HUD.slots = {}
-	for i, s in ipairs(Config.Spells) do
+	for i = 1, 5 do
 		local slot = new("TextButton", { Size = UDim2.fromOffset(52, 52), Text = "", AutoButtonColor = false, BackgroundColor3 = C(52, 34, 22), BorderSizePixel = 0 }, row)
 		new("UICorner", { CornerRadius = UDim.new(0, 5) }, slot)
 		local stroke = new("UIStroke", { Color = C(150, 110, 60), Thickness = 2, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, slot)
-		local gem = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(24, 24), BackgroundColor3 = s.color, BorderSizePixel = 0, Rotation = 45 }, slot)
+		local gem = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.45), Size = UDim2.fromOffset(22, 22), BackgroundColor3 = C(80, 60, 40), BorderSizePixel = 0, Rotation = 45 }, slot)
 		new("UICorner", { CornerRadius = UDim.new(0, 4) }, gem)
-		new("UIGradient", { Color = ColorSequence.new(C(255, 255, 255), s.color), Rotation = 135 }, gem)
+		local grad = new("UIGradient", { Color = ColorSequence.new(C(255, 255, 255), C(80, 60, 40)), Rotation = 135 }, gem)
+		local letter = shadowText({ AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.45), Size = UDim2.fromOffset(20, 20), Font = TITLE, TextSize = 14, TextColor3 = C(40, 24, 12), TextStrokeTransparency = 1, Text = "", ZIndex = 3 }, slot)
 		shadowText({ Position = UDim2.fromOffset(4, 1), Size = UDim2.fromOffset(12, 14), Font = BODY, TextSize = 11, TextColor3 = PARCH, Text = tostring(i) }, slot)
+		local short = shadowText({ AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -1), Size = UDim2.new(1, -2, 0, 11), Font = BODY, TextSize = 9, TextColor3 = PARCH, Text = "", TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 3 }, slot)
 		local cd = new("Frame", { Size = UDim2.fromScale(1, 0), Position = UDim2.fromScale(0, 1), AnchorPoint = Vector2.new(0, 1), BackgroundColor3 = C(10, 6, 4), BackgroundTransparency = 0.35, BorderSizePixel = 0, ZIndex = 4 }, slot)
-		local lock = shadowText({ Size = UDim2.fromScale(1, 1), BackgroundTransparency = 0.2, Font = BODY, TextSize = 10, TextColor3 = C(220, 210, 190), Text = "Lv " .. s.level, ZIndex = 5, TextWrapped = true }, slot)
-		lock.BackgroundTransparency = 0.25
+		local lock = shadowText({ Size = UDim2.fromScale(1, 1), Font = BODY, TextSize = 10, TextColor3 = C(200, 190, 170), Text = "empty", ZIndex = 5, TextWrapped = true }, slot)
+		lock.BackgroundTransparency = 0.35
 		lock.BackgroundColor3 = C(20, 14, 10)
 		new("UICorner", { CornerRadius = UDim.new(0, 5) }, lock)
-		HUD.slots[i] = { button = slot, cd = cd, lock = lock, stroke = stroke }
+		HUD.slots[i] = { button = slot, cd = cd, lock = lock, stroke = stroke, gem = gem, grad = grad, letter = letter, short = short }
 	end
+	HUD.studying = shadowText({ AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 92), Size = UDim2.fromOffset(360, 18), Font = BODY, TextSize = 13, TextColor3 = C(235, 196, 110), Text = "" }, play)
 	HUD.spellName = shadowText({ AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 70), Size = UDim2.fromOffset(300, 20), Font = TITLE, TextSize = 18, TextColor3 = PARCH, Text = "" }, play)
 
 	-- top right: the quest tracker sits under the minimap
@@ -135,9 +139,27 @@ function HUD.setSelected(i)
 		s.stroke.Thickness = on and 3 or 2
 		s.button.Size = on and UDim2.fromOffset(60, 60) or UDim2.fromOffset(48, 48)
 	end
-	local s = Config.Spells[i]
+	local idx = HUD.equip and HUD.equip[i] or 0
+	local s = idx > 0 and Book.Spells[idx]
 	HUD.spellName.Text = s and s.name or ""
 	HUD.spellName.TextColor3 = s and s.color:Lerp(C(255, 255, 255), 0.5) or PARCH
+end
+
+-- fill the five slots from what is equipped
+function HUD.setEquip(equip)
+	HUD.equip = equip
+	for k, slot in ipairs(HUD.slots) do
+		local idx = equip[k] or 0
+		local s = idx > 0 and Book.Spells[idx]
+		slot.lock.Visible = not s
+		if s then
+			local S = Book.Schools[s.school]
+			slot.gem.BackgroundColor3 = S.color
+			slot.grad.Color = ColorSequence.new(S.color2, S.color)
+			slot.letter.Text = string.sub(s.name, 1, 1)
+			slot.short.Text = s.name
+		end
+	end
 end
 
 function HUD.message(text, color)

@@ -15,9 +15,11 @@ local Fairy = require(Modules:WaitForChild("Fairy"))
 local Minimap = require(Modules:WaitForChild("Minimap"))
 local Prompts = require(Modules:WaitForChild("Prompts"))
 local Title = require(Modules:WaitForChild("Title"))
+local Grimoire = require(Modules:WaitForChild("Grimoire"))
+local Book = require(ReplicatedStorage.Shared:WaitForChild("Spellbook"))
 local RemoteFolder = ReplicatedStorage:WaitForChild("Remotes")
 local Remotes = {}
-for _, n in ipairs({ "Cast", "Notify", "Bubble", "Fade", "Story", "Begin" }) do
+for _, n in ipairs({ "Cast", "Notify", "Bubble", "Fade", "Story", "Begin", "BookState", "Move", "BookAction" }) do
 	Remotes[n] = RemoteFolder:WaitForChild(n)
 end
 
@@ -43,9 +45,6 @@ local function refreshStats()
 	HUD.xp.Size = UDim2.fromScale(math.clamp(xp / need, 0, 1), 1)
 	local ls = player:FindFirstChild("leaderstats")
 	HUD.gold.Text = "• " .. (ls and ls:FindFirstChild("Gold") and ls.Gold.Value or 0)
-	for i, s in ipairs(Config.Spells) do
-		HUD.slots[i].lock.Visible = lv < s.level
-	end
 	HUD.setObjective(player:GetAttribute("Chapter") or 1)
 end
 for _, a in ipairs({ "Level", "XP", "Chapter", "Wards" }) do
@@ -67,19 +66,50 @@ if player.Character then
 	task.spawn(watchHealth, player.Character)
 end
 
--- ── spells ──
+-- ── spells: five slots, filled from the Grimoire ──
 local selected = 1
 local lastCast = {}
+local book = nil -- the latest copy of your Grimoire from the server
+
+local function slotSpell(k)
+	local idx = book and book.equip[k] or 0
+	return idx > 0 and idx or nil
+end
 
 local function pickSpell(i)
-	local s = Config.Spells[i]
-	if s then
-		selected = i
-		HUD.setSelected(i)
-		Viewmodel.setColor(s.color)
+	selected = i
+	HUD.setSelected(i)
+	local idx = slotSpell(i)
+	if idx then
+		Viewmodel.setColor(Book.Spells[idx].color)
 	end
 end
-pickSpell(1)
+
+local function onBook(st)
+	book = st
+	if st.study then
+		-- remember when we heard, so the countdown can carry on between updates
+		st.study.t0 = st.study.t
+		st.study.at = os.clock()
+	end
+	HUD.setEquip(st.equip)
+	pickSpell(selected)
+	Grimoire.setState(st)
+end
+Remotes.BookState.OnClientEvent:Connect(onBook)
+task.spawn(function()
+	local st = Remotes.BookAction:InvokeServer("get")
+	if st then
+		onBook(st)
+	end
+end)
+
+Grimoire.start(HUD, function(action, i)
+	local ok, msg = Remotes.BookAction:InvokeServer(action, i)
+	if msg then
+		HUD.message(msg, ok and C(235, 220, 180) or C(240, 160, 130))
+	end
+end)
 
 local function aimFrom(screenPos, isTouch)
 	-- mouse positions include the top bar; touch positions do not
@@ -93,21 +123,22 @@ end
 
 local playing = false
 local function cast(screenPos, isTouch)
-	if not playing or Cutscene.playing then
+	if not playing or Cutscene.playing or Grimoire.open then
 		return
 	end
-	local s = Config.Spells[selected]
-	if level() < s.level then
-		HUD.message(s.name .. " unlocks at level " .. s.level, C(230, 200, 160))
+	local idx = slotSpell(selected)
+	if not idx then
+		HUD.message("Nothing in slot " .. selected .. ". Equip a spell from your Grimoire (K).", C(230, 200, 160))
 		return
 	end
 	local now = os.clock()
-	if lastCast[s.id] and now - lastCast[s.id] < s.cooldown then
+	local cd = Book.cooldown(idx, book.rank[idx])
+	if lastCast[idx] and now - lastCast[idx] < cd then
 		return
 	end
-	lastCast[s.id] = now
+	lastCast[idx] = now
 	Viewmodel.cast()
-	Remotes.Cast:FireServer(s.id, aimFrom(screenPos, isTouch), Viewmodel.tip())
+	Remotes.Cast:FireServer(selected, aimFrom(screenPos, isTouch), Viewmodel.tip())
 end
 
 for i, s in ipairs(HUD.slots) do
@@ -121,6 +152,13 @@ UserInputService.InputBegan:Connect(function(input, processed)
 	if processed then
 		return
 	end
+	if input.KeyCode == Enum.KeyCode.K and playing and not Cutscene.playing then
+		Grimoire.toggle()
+		return
+	end
+	if Grimoire.open then
+		return
+	end
 	for i, k in ipairs(KEYS) do
 		if input.KeyCode == k then
 			pickSpell(i)
@@ -132,14 +170,16 @@ UserInputService.InputBegan:Connect(function(input, processed)
 	elseif input.KeyCode == Enum.KeyCode.ButtonR2 then
 		cast(camera.ViewportSize / 2)
 	elseif input.KeyCode == Enum.KeyCode.DPadRight or input.KeyCode == Enum.KeyCode.Q then
-		pickSpell(selected % #Config.Spells + 1)
+		pickSpell(selected % 5 + 1)
 	elseif input.KeyCode == Enum.KeyCode.DPadLeft then
-		pickSpell((selected - 2) % #Config.Spells + 1)
+		pickSpell((selected - 2) % 5 + 1)
+	elseif input.KeyCode == Enum.KeyCode.ButtonY then
+		Grimoire.toggle()
 	end
 end)
 UserInputService.InputChanged:Connect(function(input, processed)
-	if not processed and input.UserInputType == Enum.UserInputType.MouseWheel then
-		pickSpell((selected - 1 - math.sign(input.Position.Z)) % #Config.Spells + 1)
+	if not processed and not Grimoire.open and input.UserInputType == Enum.UserInputType.MouseWheel then
+		pickSpell((selected - 1 - math.sign(input.Position.Z)) % 5 + 1)
 	end
 end)
 -- on a phone, tap where you want the spell to land
@@ -149,14 +189,56 @@ UserInputService.TouchTapInWorld:Connect(function(pos, processed)
 	end
 end)
 
+-- dash, leap and glide spells push you on your own machine, which moves your character
+Remotes.Move.OnClientEvent:Connect(function(kind, dir)
+	local char = player.Character
+	local root = char and char:FindFirstChild("HumanoidRootPart")
+	if not root then
+		return
+	end
+	local flat = Vector3.new(dir.X, 0, dir.Z)
+	flat = flat.Magnitude > 0.01 and flat.Unit or Vector3.zAxis
+	if kind == "dash" then
+		root.AssemblyLinearVelocity = flat * 120 + Vector3.new(0, 8, 0)
+	elseif kind == "leap" then
+		root.AssemblyLinearVelocity = flat * 50 + Vector3.new(0, 75, 0)
+	elseif kind == "glide" then
+		root.AssemblyLinearVelocity = flat * 30 + Vector3.new(0, 60, 0)
+		local att = Instance.new("Attachment")
+		att.Parent = root
+		local lift = Instance.new("VectorForce")
+		lift.Attachment0 = att
+		lift.RelativeTo = Enum.ActuatorRelativeTo.World
+		lift.Force = Vector3.new(0, root.AssemblyMass * workspace.Gravity * 0.82, 0)
+		lift.Parent = root
+		task.delay(7, function()
+			lift:Destroy()
+			att:Destroy()
+		end)
+	end
+end)
+
 RunService.RenderStepped:Connect(function()
 	local now = os.clock()
-	for i, s in ipairs(Config.Spells) do
-		local t = lastCast[s.id] and (now - lastCast[s.id]) / s.cooldown or 1
-		HUD.slots[i].cd.Size = UDim2.fromScale(1, math.clamp(1 - t, 0, 1))
+	for k, slot in ipairs(HUD.slots) do
+		local idx = slotSpell(k)
+		local t = 1
+		if idx and lastCast[idx] then
+			t = (now - lastCast[idx]) / Book.cooldown(idx, book.rank[idx])
+		end
+		slot.cd.Size = UDim2.fromScale(1, math.clamp(1 - t, 0, 1))
 	end
-	Viewmodel.visible = playing and not Cutscene.playing
+	Viewmodel.visible = playing and not Cutscene.playing and not Grimoire.open
 	Fairy.visible = playing and not Cutscene.playing
+	-- what you are studying, counting down
+	local st = book and book.study
+	if st then
+		st.t = st.t0 + (now - st.at)
+		local left = math.max(0, math.floor(st.dur - st.t))
+		HUD.studying.Text = "Studying " .. Book.Spells[st.i].name .. " · " .. (left >= 60 and (math.floor(left / 60) .. "m " .. left % 60 .. "s") or (left .. "s"))
+	else
+		HUD.studying.Text = ""
+	end
 end)
 
 -- ── messages from the server ──

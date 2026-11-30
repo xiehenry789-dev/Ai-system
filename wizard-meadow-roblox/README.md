@@ -20,7 +20,9 @@ To keep progress between visits in a published game, turn on **Game Settings > S
 | **Brookhollow** | Seven houses around a well, and a windmill whose sails you can push. |
 | **Houses** | A hinged door that swings open with E, windows, a plank floor, a bed (sleep until morning, or nap), a hearth with a real fire you can put out, a table with two stools you can sit on, drawers to search once a day, a barrel and a rug. |
 | **People** | Five villagers who wander the square and gossip. About two in three houses have a resident who sits at the table, warms up by the fire, looks out the window, goes to bed at night, greets you when you walk in and talks when you press E. |
-| **Spells** | Fireball (level 1), Frost Nova (2), Lightning, which chains to two more foes (3), Mend (4) and Meteor (6). Press 1 to 5 to choose, then click to cast. On a phone, tap where to cast; on a gamepad, use R2 and the D-pad. Damage is worked out on the server. |
+| **Grimoire (K)** | The same book as the browser game: a leather-bound Grimoire of 124 pages that turn, with an endpaper, a title page, contents, "On Learning Spells", and for each of the ten schools a chapter page with its lore, ten spell pages and a page of field notes. Each spell page shows its tier, rank, description, school effect, recharge and power, and what it costs, with Study, Rank up and Equip buttons. |
+| **Spells** | All 100 spells from the browser game (exported from it by `tools/gen_spellbook.py`), in 26 forms: bolts, volleys, seekers, thrown spells, beams, chains, breath, novas, auras, summoned spirits and golems, wards, healing, blessings, dashes, leaps, glides, and rune spells (bursts, storms, fields, walls, vortexes, comets, spikes). Each school does its own thing to what it hits: fire burns, frost freezes (frozen foes take 50% more), storms stun, nature roots, poison eats away, earth launches, wind blows back, arcane hits harder, shadow drains life to you, light heals you. Up to five go on your bar; 1 to 5, Q or the wheel switch. |
+| **Learning** | You start with Fireball. Glowing reagents grow around the meadow, lake, woods, ward stones and Crown Hollow (walk over them to pick them); monsters drop parts and arcane dust; cleared camps leave runes. Study takes real time while you play. Each level gives a skill point to rank a spell up, to rank 5. |
 | **Monsters** | Imps that throw fire, slimes that lunge, wolves in packs, and the Hollow King, who slams the ground, summons imps and throws a spread of fire. Camps refill after they are cleared. |
 | **Progress** | Levels, XP, gold and the story chapter, saved with DataStore. |
 | **Story** | The Waking (reach level 3), Crown Hollow (defeat the King), The Wards (hold E at each of the three stones) and an ending. Each chapter has a cutscene with the camera flying over the world. |
@@ -32,9 +34,10 @@ To keep progress between visits in a published game, turn on **Game Settings > S
 
 ## Files
 
+- `src/shared/Spellbook.luau`: the 100 spells, ten schools, items and book pages, generated from the browser game by `tools/gen_spellbook.py` (data in `tools/data/spells.json`).
 - `src/shared/Config.luau`: spells, monsters, the story, dialogue and where things are.
 - `src/server/Main.server.luau`: starts everything.
-- `src/server/Modules/`: `World`, `Houses`, `NPC`, `Enemies`, `Spells`, `Progress`, `Story`, `Net` (remote events) and `Util`.
+- `src/server/Modules/`: `World`, `Houses`, `NPC`, `Enemies`, `Spells` (all 26 spell forms), `Magic` (your Grimoire, reagents and drops), `Progress`, `Story`, `Net` (remote events) and `Util`.
 - `src/first/Loading.client.luau`: the loading screen (ReplicatedFirst).
 - `src/client/Client.client.luau`: controls, spells, Pip, speech bubbles and the story on your screen.
-- `src/client/Modules/`: `HUD` (the screen) and `Cutscene`.
+- `src/client/Modules/`: `HUD` (the screen), `Grimoire` (the book), `Cutscene`, `Title`, `Viewmodel` (the staff), `Fairy` (Pip), `Minimap` and `Prompts`.

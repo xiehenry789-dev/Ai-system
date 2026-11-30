@@ -54,7 +54,7 @@ function Title.show(HUD, onStart)
 	else
 		fresh = button("New game", "Begin as a young wizard in Meadowvale", true)
 	end
-	local help = button("Controls", "WASD move · mouse look · click cast · 1-5 spells · E use", false)
+	local help = button("Controls", "WASD move · click cast · 1-5 spells · K Grimoire · E use", false)
 
 	-- the camera circles the tower slowly while you choose
 	camera.CameraType = Enum.CameraType.Scriptable
@@ -91,7 +91,7 @@ function Title.show(HUD, onStart)
 		go(true)
 	end)
 	help.Activated:Connect(function()
-		HUD.message("WASD to move, mouse to look, click to cast, 1-5 to change spell, E to use things, Space to jump.", C(255, 240, 210))
+		HUD.message("WASD to move, mouse to look, click to cast, 1-5 to change spell, K for your Grimoire, E to use things, Space to jump.", C(255, 240, 210))
 	end)
 end
 

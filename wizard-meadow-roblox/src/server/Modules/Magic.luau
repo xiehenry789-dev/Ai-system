@@ -1,0 +1,317 @@
+-- Each player's Grimoire: which spells they know and at what rank, the five they have equipped,
+-- what is in their bag, their skill points, and the spell they are studying.
+-- Also grows the glowing reagents you pick up, and decides what monsters drop.
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Util = require(script.Parent.Util)
+local Net = require(script.Parent.Net)
+local Book = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Spellbook"))
+local Places = require(ReplicatedStorage.Shared:WaitForChild("Config")).Places
+
+local Magic = { state = {} }
+local C = Color3.fromRGB
+
+local function fresh()
+	local rank = {}
+	for i = 1, #Book.Spells do
+		rank[i] = 0
+	end
+	rank[1] = 1 -- everyone starts knowing Fireball
+	return { rank = rank, equip = { 1, 0, 0, 0, 0 }, inv = { dust = 4 }, points = 0, study = nil }
+end
+
+function Magic.load(player, saved)
+	local st = fresh()
+	if type(saved) == "table" then
+		for i, r in pairs(saved.rank or {}) do
+			st.rank[tonumber(i)] = r
+		end
+		st.equip = saved.equip or st.equip
+		st.inv = saved.inv or st.inv
+		st.points = saved.points or 0
+		st.study = saved.study
+	end
+	Magic.state[player] = st
+	Magic.push(player)
+end
+
+function Magic.save(player)
+	return Magic.state[player]
+end
+
+function Magic.reset(player)
+	Magic.state[player] = fresh()
+	Magic.push(player)
+end
+
+-- send the whole book to that player's screen
+function Magic.push(player)
+	local st = Magic.state[player]
+	if st then
+		Net.get("BookState"):FireClient(player, st)
+	end
+end
+
+function Magic.give(player, id, n, quiet)
+	local st = Magic.state[player]
+	if not st or n <= 0 then
+		return
+	end
+	st.inv[id] = (st.inv[id] or 0) + n
+	if not quiet then
+		local item = Book.Items[id]
+		Net.notify(player, "+" .. n .. " " .. (item and item.name or id), item and item.color or C(232, 220, 192))
+	end
+	Magic.push(player)
+end
+
+function Magic.addPoint(player)
+	local st = Magic.state[player]
+	if st then
+		st.points = st.points + 1
+		Magic.push(player)
+	end
+end
+
+local function costOf(st, i)
+	local s = Book.Spells[i]
+	return st.rank[i] > 0 and s.rankCost or s.recipe
+end
+
+local function missing(st, cost)
+	local out = {}
+	for id, n in pairs(cost) do
+		if (st.inv[id] or 0) < n then
+			out[#out + 1] = (n - (st.inv[id] or 0)) .. " " .. (Book.Items[id] and Book.Items[id].name or id)
+		end
+	end
+	return out
+end
+
+-- Study a new spell, or rank one up (which also needs a skill point)
+local function study(player, i)
+	local st, s = Magic.state[player], Book.Spells[i]
+	if not st or not s then
+		return false, "No such spell."
+	end
+	if st.study then
+		return false, "Already studying " .. Book.Spells[st.study.i].name .. "."
+	end
+	local r = st.rank[i]
+	if r >= 5 then
+		return false, "Already mastered."
+	end
+	if r > 0 and st.points <= 0 then
+		return false, "Ranking up needs a skill point. You earn one each level."
+	end
+	local cost = costOf(st, i)
+	local m = missing(st, cost)
+	if #m > 0 then
+		return false, "Still need " .. table.concat(m, ", ") .. "."
+	end
+	for id, n in pairs(cost) do
+		st.inv[id] = st.inv[id] - n
+	end
+	if r > 0 then
+		st.points = st.points - 1
+	end
+	-- ranking up is quicker than learning from scratch
+	local dur = r > 0 and math.max(8, s.study * 0.35) or s.study
+	st.study = { i = i, t = 0, dur = dur }
+	Magic.push(player)
+	return true, (r > 0 and "Studying rank " .. (r + 1) .. " of " or "Studying ") .. s.name .. "."
+end
+
+local function equip(player, i, slot)
+	local st = Magic.state[player]
+	if not st or not Book.Spells[i] or st.rank[i] <= 0 then
+		return false, "Learn it first."
+	end
+	for k = 1, 5 do
+		if st.equip[k] == i then
+			st.equip[k] = 0
+			if not slot then
+				Magic.push(player)
+				return true, "Unequipped."
+			end
+		end
+	end
+	if not slot then
+		for k = 1, 5 do
+			if st.equip[k] == 0 then
+				slot = k
+				break
+			end
+		end
+	end
+	slot = slot or 5
+	st.equip[slot] = i
+	Magic.push(player)
+	return true, Book.Spells[i].name .. " is in slot " .. slot .. "."
+end
+
+-- ── reagents: little glowing plants you walk over to pick ──
+local nodes = {}
+local function plant(id, pos, folder)
+	local item = Book.Items[id]
+	local color = item and item.color or C(200, 255, 200)
+	local stem = Util.part({ Size = Vector3.new(0.3, 2.2, 0.3), Position = pos + Vector3.new(0, 1.1, 0), Material = Enum.Material.Grass, Color = C(70, 130, 60), CanCollide = false, Parent = folder })
+	local head = Util.ball(pos + Vector3.new(0, 2.5, 0), 0.6, { Material = Enum.Material.Neon, Color = color, CanCollide = false, Parent = stem })
+	for k = 1, 3 do
+		Util.part({ Size = Vector3.new(1.1, 0.1, 0.5), CFrame = CFrame.new(pos + Vector3.new(0, 0.6 + k * 0.35, 0)) * CFrame.Angles(0, k * 2.1, 0.4) * CFrame.new(0.5, 0, 0),
+			Material = Enum.Material.Grass, Color = C(80, 150, 66), CanCollide = false, Parent = stem })
+	end
+	local light = Instance.new("PointLight")
+	light.Color = color
+	light.Range = 8
+	light.Brightness = 1.2
+	light.Parent = head
+	nodes[#nodes + 1] = { id = id, pos = pos, stem = stem, head = head, light = light, up = true }
+end
+
+local function scatter(id, center, r0, r1, count, folder)
+	for _ = 1, count do
+		local a, d = math.random() * math.pi * 2, r0 + math.random() * (r1 - r0)
+		plant(id, Vector3.new(center.X + math.cos(a) * d, 0, center.Z + math.sin(a) * d), folder)
+	end
+end
+
+function Magic.plantReagents()
+	local f = Util.folder("Reagents", workspace)
+	local T, L, H = Places.tower, Places.lake, Places.hollow
+	scatter("sunleaf", T, 40, 220, 16, f)
+	scatter("feather", T, 150, 360, 10, f)
+	scatter("sunstone", T + Vector3.new(0, 0, 200), 0, 120, 7, f)
+	for _, w in ipairs(Places.wards) do
+		scatter("moonpetal", w, 10, 30, 3, f)
+		scatter("stormglass", w, 18, 34, 2, f)
+		scatter("prism", w, 8, 20, 1, f)
+	end
+	scatter("frostbloom", L, 64, 74, 6, f)
+	scatter("icecrystal", L, 62, 72, 6, f)
+	scatter("sandrose", L, 62, 70, 5, f)
+	scatter("fireopal", H, 30, 90, 5, f)
+	scatter("sulfur", H, 40, 110, 6, f)
+	scatter("gravedust", H, 20, 80, 6, f)
+	for _, id in ipairs({ "glowcap", "vineheart", "orchid" }) do
+		scatter(id, Vector3.zero, 320, 470, 8, f)
+	end
+	scatter("ironore", Vector3.zero, 470, 530, 7, f)
+	-- picking: walk close; they grow back after a while
+	task.spawn(function()
+		while true do
+			task.wait(0.25)
+			for _, player in ipairs(Players:GetPlayers()) do
+				local root = Util.alive(player)
+				if root then
+					for _, n in ipairs(nodes) do
+						if n.up and (Vector3.new(root.Position.X, 0, root.Position.Z) - n.pos).Magnitude < 5 then
+							n.up = false
+							n.stem.Transparency = 1
+							n.head.Transparency = 1
+							n.light.Enabled = false
+							for _, c in ipairs(n.stem:GetChildren()) do
+								if c:IsA("BasePart") then
+									c.Transparency = 1
+								end
+							end
+							Magic.give(player, n.id, math.random(1, 2))
+							task.delay(90, function()
+								n.up = true
+								n.stem.Transparency = 0
+								n.head.Transparency = 0
+								n.light.Enabled = true
+								for _, c in ipairs(n.stem:GetChildren()) do
+									if c:IsA("BasePart") then
+										c.Transparency = 0
+									end
+								end
+							end)
+						end
+					end
+				end
+			end
+		end
+	end)
+end
+
+-- ── what monsters leave behind ──
+local DROPS = {
+	imp = { ember = 0.5, core = 0.2, essence = 0.3, wraps = 0.2 },
+	slime = { bogmoss = 0.5, stinger = 0.35, livecrystal = 0.25, ecto = 0.3 },
+	wolf = { pelt = 0.5, fang = 0.35, horn = 0.25, fletch = 0.25, tusk = 0.2, silk = 0.25, vineroot = 0.3, bone = 0.15, heart = 0.03 },
+	king = { frostcore = 1, scale = 1, bone = 1, core = 1, heart = 1 },
+}
+function Magic.drop(player, kind)
+	for id, chance in pairs(DROPS[kind] or {}) do
+		if math.random() < chance then
+			Magic.give(player, id, kind == "king" and 3 or 1)
+		end
+	end
+	if math.random() < 0.6 then
+		Magic.give(player, "dust", math.random(1, 2))
+	end
+	if kind == "king" then
+		for _ = 1, 3 do
+			Magic.give(player, "r" .. Book.SchoolOrder[math.random(1, #Book.SchoolOrder)], 1)
+		end
+		Magic.give(player, "dust", 8)
+	end
+end
+
+-- clearing a camp shakes loose a rune
+function Magic.campCleared(player)
+	local school = Book.SchoolOrder[math.random(1, #Book.SchoolOrder)]
+	Magic.give(player, "r" .. school, 1)
+	Magic.give(player, "dust", 3)
+	Net.notify(player, "The camp is cleared. A rune of " .. Book.Schools[school].name .. " lies in the ashes.", Book.Schools[school].color, "banner2")
+end
+
+function Magic.start()
+	local fn = Net.get("BookAction")
+	fn.OnServerInvoke = function(player, action, i, slot)
+		if action == "study" then
+			return study(player, i)
+		elseif action == "equip" then
+			return equip(player, i, slot)
+		elseif action == "get" then
+			return Magic.state[player]
+		end
+		return false, "?"
+	end
+	-- studying goes on while you play
+	RunService.Heartbeat:Connect(function(dt)
+		for player, st in pairs(Magic.state) do
+			local s = st.study
+			if s then
+				s.t = s.t + dt
+				if s.t >= s.dur then
+					st.study = nil
+					st.rank[s.i] = st.rank[s.i] + 1
+					local sp = Book.Spells[s.i]
+					if st.rank[s.i] == 1 then
+						Net.notify(player, "Learned " .. sp.name, sp.color, "banner")
+						local placed = false
+						for k = 1, 5 do
+							if st.equip[k] == 0 and not placed then
+								st.equip[k] = s.i
+								placed = true
+							end
+						end
+					else
+						Net.notify(player, sp.name .. " is now rank " .. st.rank[s.i], sp.color, "banner")
+					end
+					Magic.push(player)
+				end
+			end
+		end
+	end)
+	Players.PlayerRemoving:Connect(function(player)
+		task.delay(5, function()
+			Magic.state[player] = nil
+		end)
+	end)
+end
+
+return Magic
