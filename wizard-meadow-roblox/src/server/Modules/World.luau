@@ -11,6 +11,10 @@ World.VILLAGE = Places.village
 World.HOLLOW = Places.hollow
 World.LAKE = Places.lake
 World.WARDS = Places.wards
+World.COTTAGE = Places.cottage
+World.RUINS = Places.ruins
+World.STONES = Places.stones
+World.IMP_CAMPS = Places.impCamps
 World.wardParts = {}
 World.lanterns = {}
 
@@ -74,9 +78,11 @@ local function tower()
 	Util.cylinder(base - Vector3.new(0, 1, 0), 3, 17, { Material = M.Cobblestone, Color = C(120, 116, 110), Parent = f })
 	Util.cylinder(base, 64, 13, { Material = M.Cobblestone, Color = C(150, 146, 138), Parent = f })
 	-- the roof: stacked rings that narrow to a point
-	for i = 0, 7 do
-		Util.cylinder(base + Vector3.new(0, 64 + i * 3, 0), 3, 15 - i * 1.9, { Material = M.Slate, Color = C(52, 62, 96), Parent = f })
+	for i = 0, 15 do
+		Util.cylinder(base + Vector3.new(0, 64 + i * 1.6, 0), 1.7, 15.5 - i * 0.95, { Material = M.Slate, Color = C(52, 62, 96), Parent = f })
 	end
+	Util.ball(base + Vector3.new(0, 91, 0), 0.9, { Material = M.Metal, Color = C(217, 164, 65), Parent = f })
+	Util.cylinder(base + Vector3.new(0, 63, 0), 1.2, 14.2, { Material = M.Cobblestone, Color = C(110, 106, 100), Parent = f })
 	Util.part({ Size = Vector3.new(5, 9, 1), Position = base + Vector3.new(0, 4.5, 13), Color = C(80, 52, 30), Material = M.WoodPlanks, Parent = f })
 	for i = 1, 4 do
 		local a = i / 4 * math.pi * 2 + 0.4
@@ -139,7 +145,7 @@ end
 
 local function woods()
 	local f = Util.folder("Trees", workspace)
-	local avoid = { World.TOWER, World.VILLAGE, World.HOLLOW, World.LAKE, World.WARDS[1], World.WARDS[2], World.WARDS[3] }
+	local avoid = { World.TOWER, World.VILLAGE, World.HOLLOW, World.LAKE, World.WARDS[1], World.WARDS[2], World.WARDS[3], World.COTTAGE, World.RUINS, World.STONES, World.COTTAGE + Vector3.new(-40, 0, 10) }
 	local placed = 0
 	while placed < 170 do
 		local a, r = math.random() * math.pi * 2, 60 + math.random() * 470
@@ -159,7 +165,7 @@ end
 
 local function well(pos, f)
 	Util.cylinder(pos, 3, 4, { Material = M.Cobblestone, Color = C(130, 126, 120), Parent = f })
-	Util.cylinder(pos + Vector3.new(0, 2.2, 0), 1, 3.2, { Material = M.Water, Color = C(40, 90, 130), Transparency = 0.2, Parent = f })
+	Util.cylinder(pos + Vector3.new(0, 2.2, 0), 1, 3.2, { Material = M.Glass, Color = C(40, 90, 130), Transparency = 0.3, Parent = f })
 	for _, sx in ipairs({ -1, 1 }) do
 		Util.part({ Size = Vector3.new(0.6, 7, 0.6), Position = pos + Vector3.new(sx * 3.4, 5.5, 0), Material = M.Wood, Color = C(90, 60, 38), Parent = f })
 	end
@@ -261,6 +267,14 @@ end
 
 function World.build()
 	atmosphere()
+	pcall(function()
+		workspace.Terrain.Decoration = true
+	end)
+	local clouds = workspace.Terrain:FindFirstChildOfClass("Clouds") or Instance.new("Clouds")
+	clouds.Cover = 0.55
+	clouds.Density = 0.55
+	clouds.Color = C(255, 255, 255)
+	clouds.Parent = workspace.Terrain
 	terrain()
 	tower()
 	wards()

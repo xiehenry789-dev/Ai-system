@@ -6,6 +6,8 @@ A Roblox version of Wizard Meadow, written in Luau. The server builds the whole 
 
 **Quickest:** download `WizardMeadow.rbxlx`, double-click it (or open it from Roblox Studio with File > Open from File), then press **Play**.
 
+If something goes wrong, open **View > Output**. Each part of the game starts on its own, so a failure shows as `[Wizard Meadow] <part> failed: <reason>` while the rest still loads. A working start ends with `[Wizard Meadow] ready`.
+
 **With Rojo:** `rojo serve` in this folder, then connect from the Rojo plugin in Studio. After you change the scripts, `python3 build_place.py` rebuilds the place file.
 
 To keep progress between visits in a published game, turn on **Game Settings > Security > Enable Studio Access to API Services**. Saving to DataStore is wrapped so it fails quietly when that is off.
@@ -22,6 +24,8 @@ To keep progress between visits in a published game, turn on **Game Settings > S
 | **Monsters** | Imps that throw fire, slimes that lunge, wolves in packs, and the Hollow King, who slams the ground, summons imps and throws a spread of fire. Camps refill after they are cleared. |
 | **Progress** | Levels, XP, gold and the story chapter, saved with DataStore. |
 | **Story** | The Waking (reach level 3), Crown Hollow (defeat the King), The Wards (hold E at each of the three stones) and an ending. Each chapter has a cutscene with the camera flying over the world. |
+| **Feel** | A title screen with New game and Continue, forced first person, a staff in your hand whose orb takes the colour of the chosen spell (it bobs as you walk and kicks when you cast), a crosshair, a turning round minimap, Pip floating in view, red "[E] ..." prompts, and an opening cutscene where a ward's light dies, imps crawl out, and your eyes open. |
+| **Detail** | Ruins and a ring of standing stones by the tower, your cottage and a fenced farm, flower patches, rocks, bushes, signposts, a market stall, crates and barrels, clouds and animated grass. |
 | **Screen** | Health, XP and gold, the spell bar with cooldowns, the current objective, banners and a message feed, cutscene letterboxing, and Pip, a fairy at your shoulder who teaches the controls. |
 
 ## Files

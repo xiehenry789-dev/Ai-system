@@ -10,7 +10,15 @@ Config.Places = {
 	hollow = Vector3.new(-30, 0, -420),
 	lake = Vector3.new(-200, 0, 150),
 	wards = { Vector3.new(90, 0, -110), Vector3.new(-160, 0, -40), Vector3.new(120, 0, 230) },
+	cottage = Vector3.new(-46, 0, 40),
+	ruins = Vector3.new(-60, 0, -10),
+	stones = Vector3.new(30, 0, 70),
+	impCamps = {},
 }
+for i = 1, 4 do
+	local a = i / 4 * math.pi * 2 + 0.6
+	Config.Places.impCamps[i] = Vector3.new(math.cos(a) * 110, 0, math.sin(a) * 110)
+end
 
 -- Spells unlock as you level up. Number keys pick them; click (or tap) casts at the point you aim at.
 Config.Spells = {
@@ -47,7 +55,7 @@ end
 -- The story, one chapter at a time.
 Config.Story = {
 	{ id = "waking", title = "The Waking", objective = "Reach level 3",
-		intro = { "Long ago, the wards of Meadowvale kept the dark out.", "Then, one by one, they went quiet.", "Beneath the Old Tower, a young wizard slept through all of it." } },
+		intro = { "Long ago, the wards of Meadowvale kept the dark out.", "Then, one by one, they went quiet.", "And things came up out of the ground.", "Beneath the Old Tower, a young wizard slept through all of it.", "Until a fairy named Pip decided that was enough sleeping." } },
 	{ id = "hollow", title = "Crown Hollow", objective = "Defeat the Hollow King in the south",
 		intro = { "To the south lies a hollow where nothing grows.", "Something waits there, wearing a crown." } },
 	{ id = "wards", title = "The Wards", objective = "Relight the three ward stones",
@@ -86,9 +94,9 @@ Config.DrawerFinds = { "A folded letter, never sent. You put it back.", "Socks. 
 
 Config.PipTips = {
 	"Right. Staff, wizard, meadow full of monsters. Let's start with the basics.",
-	"Move with WASD. Hold right mouse to look around.",
-	"Click to throw a Fireball where you aim. On a phone, tap the spot.",
-	"More spells unlock as you level up. Press 1 to 5 to switch between them.",
+	"Move with WASD and look around with the mouse. Space jumps.",
+	"Click to throw a Fireball at the little circle in the middle. On a phone, tap the spot.",
+	"More spells unlock as you level up. Press 1 to 5, Q, or scroll the wheel to switch.",
 	"When a prompt appears, press E: doors, beds, people, wells, all sorts.",
 	"Our first job: reach level 3. The imps around the tower will help with that. Unwillingly.",
 }

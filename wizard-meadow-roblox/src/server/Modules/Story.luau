@@ -19,26 +19,16 @@ end
 
 function Story.start()
 	-- when you first arrive, the opening plays once
-	local function intro(player)
-		player:WaitForChild("leaderstats")
+	-- leaving the title screen: a fresh start wipes progress; the opening plays the first time
+	Net.get("Begin").OnServerEvent:Connect(function(player, fresh)
+		if fresh then
+			Progress.reset(player)
+		end
 		if not player:GetAttribute("SeenIntro") then
 			player:SetAttribute("SeenIntro", true)
-			task.wait(2)
 			Net.get("Story"):FireClient(player, 1, "waking")
 		end
-	end
-	local function joined(player)
-		player.CharacterAdded:Connect(function()
-			intro(player)
-		end)
-		if player.Character then
-			task.spawn(intro, player)
-		end
-	end
-	Players.PlayerAdded:Connect(joined)
-	for _, p in ipairs(Players:GetPlayers()) do
-		joined(p)
-	end
+	end)
 	-- chapter 1 ends at level 3
 	Progress.onLevel = function(player, level)
 		if level >= 3 then

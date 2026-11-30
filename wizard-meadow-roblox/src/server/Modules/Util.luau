@@ -48,6 +48,8 @@ function Util.prompt(parent, action, object, hold, distance)
 	pp.HoldDuration = hold or 0
 	pp.MaxActivationDistance = distance or 9
 	pp.RequiresLineOfSight = false
+	-- drawn by the client, in the same style as the original game
+	pp.Style = Enum.ProximityPromptStyle.Custom
 	pp.Parent = parent
 	return pp
 end

@@ -26,9 +26,14 @@ function Progress.load(player)
 		end
 	end
 	data = data or {}
+	-- attributes first, so the title screen can trust them as soon as leaderstats appears
+	player:SetAttribute("Level", data.level or 1)
+	player:SetAttribute("XP", data.xp or 0)
+	player:SetAttribute("Chapter", data.chapter or 1)
+	player:SetAttribute("Wards", data.wards or 0)
+	player:SetAttribute("SeenIntro", data.seenIntro or false)
 	local ls = Instance.new("Folder")
 	ls.Name = "leaderstats"
-	ls.Parent = player
 	local lv = Instance.new("IntValue")
 	lv.Name = "Level"
 	lv.Value = data.level or 1
@@ -37,11 +42,26 @@ function Progress.load(player)
 	gold.Name = "Gold"
 	gold.Value = data.gold or 0
 	gold.Parent = ls
-	player:SetAttribute("Level", lv.Value)
-	player:SetAttribute("XP", data.xp or 0)
-	player:SetAttribute("Chapter", data.chapter or 1)
-	player:SetAttribute("Wards", data.wards or 0)
-	player:SetAttribute("SeenIntro", data.seenIntro or false)
+	ls.Parent = player
+end
+
+function Progress.reset(player)
+	local ls = player:FindFirstChild("leaderstats")
+	if not ls then
+		return
+	end
+	ls.Level.Value = 1
+	ls.Gold.Value = 0
+	player:SetAttribute("Level", 1)
+	player:SetAttribute("XP", 0)
+	player:SetAttribute("Chapter", 1)
+	player:SetAttribute("Wards", 0)
+	player:SetAttribute("SeenIntro", false)
+	local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	if hum then
+		hum.MaxHealth = 100
+		hum.Health = 100
+	end
 end
 
 function Progress.save(player)

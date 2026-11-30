@@ -10,7 +10,8 @@ folder.Parent = ReplicatedStorage
 -- Bubble: server -> client (part, text) speech over someone's head
 -- Fade: server -> client (seconds) fade to black and back
 -- Story: server -> client (chapter index, event) story beats and cutscenes
-for _, name in ipairs({ "Cast", "Notify", "Bubble", "Fade", "Story" }) do
+-- Begin: client -> server (fresh) when the player leaves the title screen
+for _, name in ipairs({ "Cast", "Notify", "Bubble", "Fade", "Story", "Begin" }) do
 	if not folder:FindFirstChild(name) then
 		local r = Instance.new("RemoteEvent")
 		r.Name = name

@@ -50,8 +50,8 @@ end
 
 local cast = {}
 
-function cast.fireball(player, s, root, aim)
-	local from = root.Position + Vector3.new(0, 1.5, 0) + root.CFrame.LookVector * 2
+function cast.fireball(player, s, root, aim, origin)
+	local from = origin or (root.Position + Vector3.new(0, 1.5, 0) + root.CFrame.LookVector * 2)
 	local dir = (aim - from)
 	dir = dir.Magnitude > 0.1 and dir.Unit or root.CFrame.LookVector
 	local ball = Util.ball(from, 0.9, { Material = M.Neon, Color = s.color, CanCollide = false, CanQuery = false })
@@ -173,7 +173,7 @@ function cast.meteor(player, s, root, aim)
 end
 
 function Spells.start()
-	Net.get("Cast").OnServerEvent:Connect(function(player, id, aim)
+	Net.get("Cast").OnServerEvent:Connect(function(player, id, aim, origin)
 		local s = Config.SpellById[id]
 		local root = Util.alive(player)
 		if not s or not root or typeof(aim) ~= "Vector3" then
@@ -188,7 +188,11 @@ function Spells.start()
 			return
 		end
 		lastCast[key] = now
-		cast[id](player, s, root, aim)
+		-- the spell leaves from the tip of your staff, if that is really where your staff is
+		if typeof(origin) ~= "Vector3" or (origin - root.Position).Magnitude > 9 then
+			origin = nil
+		end
+		cast[id](player, s, root, aim, origin)
 	end)
 end
 

@@ -1,4 +1,4 @@
-<roblox xmlns:xmime="http://www.w3.org/2005/05/xmlmime" version="4"><Item class="ReplicatedStorage" referent="RBX6"><Properties><string name="Name">ReplicatedStorage</string></Properties><Item class="Folder" referent="RBX2"><Properties><string name="Name">Shared</string></Properties><Item class="ModuleScript" referent="RBX1"><Properties><string name="Name">Config</string><ProtectedString name="Source"><![CDATA[-- Wizard Meadow: everything the server and the players' clients both need to know.
+<roblox xmlns:xmime="http://www.w3.org/2005/05/xmlmime" version="4"><Item class="ReplicatedStorage" referent="RBX11"><Properties><string name="Name">ReplicatedStorage</string></Properties><Item class="Folder" referent="RBX2"><Properties><string name="Name">Shared</string></Properties><Item class="ModuleScript" referent="RBX1"><Properties><string name="Name">Config</string><ProtectedString name="Source"><![CDATA[-- Wizard Meadow: everything the server and the players' clients both need to know.
 -- Distances are in studs (a Roblox character is about 5 studs tall).
 
 local Config = {}
@@ -10,7 +10,15 @@ Config.Places = {
 	hollow = Vector3.new(-30, 0, -420),
 	lake = Vector3.new(-200, 0, 150),
 	wards = { Vector3.new(90, 0, -110), Vector3.new(-160, 0, -40), Vector3.new(120, 0, 230) },
+	cottage = Vector3.new(-46, 0, 40),
+	ruins = Vector3.new(-60, 0, -10),
+	stones = Vector3.new(30, 0, 70),
+	impCamps = {},
 }
+for i = 1, 4 do
+	local a = i / 4 * math.pi * 2 + 0.6
+	Config.Places.impCamps[i] = Vector3.new(math.cos(a) * 110, 0, math.sin(a) * 110)
+end
 
 -- Spells unlock as you level up. Number keys pick them; click (or tap) casts at the point you aim at.
 Config.Spells = {
@@ -47,7 +55,7 @@ end
 -- The story, one chapter at a time.
 Config.Story = {
 	{ id = "waking", title = "The Waking", objective = "Reach level 3",
-		intro = { "Long ago, the wards of Meadowvale kept the dark out.", "Then, one by one, they went quiet.", "Beneath the Old Tower, a young wizard slept through all of it." } },
+		intro = { "Long ago, the wards of Meadowvale kept the dark out.", "Then, one by one, they went quiet.", "And things came up out of the ground.", "Beneath the Old Tower, a young wizard slept through all of it.", "Until a fairy named Pip decided that was enough sleeping." } },
 	{ id = "hollow", title = "Crown Hollow", objective = "Defeat the Hollow King in the south",
 		intro = { "To the south lies a hollow where nothing grows.", "Something waits there, wearing a crown." } },
 	{ id = "wards", title = "The Wards", objective = "Relight the three ward stones",
@@ -86,61 +94,140 @@ Config.DrawerFinds = { "A folded letter, never sent. You put it back.", "Socks. 
 
 Config.PipTips = {
 	"Right. Staff, wizard, meadow full of monsters. Let's start with the basics.",
-	"Move with WASD. Hold right mouse to look around.",
-	"Click to throw a Fireball where you aim. On a phone, tap the spot.",
-	"More spells unlock as you level up. Press 1 to 5 to switch between them.",
+	"Move with WASD and look around with the mouse. Space jumps.",
+	"Click to throw a Fireball at the little circle in the middle. On a phone, tap the spot.",
+	"More spells unlock as you level up. Press 1 to 5, Q, or scroll the wheel to switch.",
 	"When a prompt appears, press E: doors, beds, people, wells, all sorts.",
 	"Our first job: reach level 3. The imps around the tower will help with that. Unwillingly.",
 }
 
 return Config
-]]></ProtectedString></Properties></Item></Item><Item class="Folder" referent="RBX5"><Properties><string name="Name">ClientModules</string></Properties><Item class="ModuleScript" referent="RBX3"><Properties><string name="Name">Cutscene</string><ProtectedString name="Source"><![CDATA[-- Cutscenes: the camera flies between shots while the story is told underneath.
+]]></ProtectedString></Properties></Item></Item><Item class="Folder" referent="RBX10"><Properties><string name="Name">ClientModules</string></Properties><Item class="ModuleScript" referent="RBX3"><Properties><string name="Name">Cutscene</string><ProtectedString name="Source"><![CDATA[-- Cutscenes: the camera flies between shots while the story is told underneath.
+-- The opening shows a ward's light dying, imps crawling out, the tower, and your eyes opening.
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
+local Lighting = game:GetService("Lighting")
+local Players = game:GetService("Players")
 local Config = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Config"))
 local HUD = require(script.Parent.HUD)
 
 local Cutscene = { playing = false }
 local P = Config.Places
 local camera = workspace.CurrentCamera
+local player = Players.LocalPlayer
+local C = Color3.fromRGB
 
 local function view(from, at)
 	return CFrame.lookAt(from, at)
 end
 
--- each shot: start and end camera, how long, and an optional line of story
+-- a column of light on a ward stone, only on your screen, that can be made to die
+local function lightColumn(pos)
+	local p = Instance.new("Part")
+	p.Anchored = true
+	p.CanCollide = false
+	p.CanQuery = false
+	p.Material = Enum.Material.Neon
+	p.Color = C(255, 220, 150)
+	p.Size = Vector3.new(3, 160, 3)
+	p.Position = pos + Vector3.new(0, 80, 0)
+	p.Transparency = 0.2
+	p.Parent = workspace
+	local l = Instance.new("PointLight")
+	l.Color = p.Color
+	l.Range = 60
+	l.Brightness = 4
+	l.Parent = p
+	return p, l
+end
+
+-- each shot: { from, to, seconds, line, start(), during(u) }
 local SCENES = {}
 function SCENES.waking()
-	local w, t = P.wards[1], P.tower
-	local lines = Config.Story[1].intro
+	local w, t, camp = P.stones, P.tower, P.impCamps[1]
+	local L = Config.Story[1].intro
+	local col, light
+	local cc = Instance.new("ColorCorrectionEffect")
+	cc.Parent = Lighting
 	return {
-		{ view(w + Vector3.new(-60, 30, 50), w + Vector3.new(0, 8, 0)), view(w + Vector3.new(-30, 16, 30), w + Vector3.new(0, 8, 0)), 6, lines[1] },
-		{ view(w + Vector3.new(30, 10, 30), w + Vector3.new(0, 6, 0)), view(w + Vector3.new(20, 6, 18), w + Vector3.new(0, 6, 0)), 5, lines[2] },
-		{ view(t + Vector3.new(90, 20, 90), t + Vector3.new(0, 40, 0)), view(t + Vector3.new(50, 8, 50), t + Vector3.new(0, 55, 0)), 6, lines[3] },
+		{ view(w + Vector3.new(-70, 34, 60), w + Vector3.new(0, 20, 0)), view(w + Vector3.new(-40, 18, 36), w + Vector3.new(0, 14, 0)), 6, L[1],
+			function()
+				col, light = lightColumn(w)
+			end },
+		{ view(w + Vector3.new(34, 8, 26), w + Vector3.new(0, 14, 0)), view(w + Vector3.new(26, 5, 18), w + Vector3.new(0, 16, 0)), 6, L[2], nil,
+			function(u)
+				-- the light stutters, then goes out, and the world darkens
+				if col then
+					local on = u < 0.35 or (u < 0.7 and math.random() < 0.5)
+					col.Transparency = on and 0.2 or 1
+					light.Brightness = on and 4 * (1 - u) or 0
+				end
+				cc.Brightness = -0.15 * math.clamp((u - 0.6) / 0.3, 0, 1)
+				cc.Saturation = -0.3 * math.clamp((u - 0.6) / 0.3, 0, 1)
+			end },
+		{ view(camp + Vector3.new(14, 4, 18), camp + Vector3.new(0, 3, 0)), view(camp + Vector3.new(9, 3, 12), camp + Vector3.new(0, 4, 0)), 5, L[3] },
+		{ view(t + Vector3.new(70, 12, 80), t + Vector3.new(0, 50, 0)), view(t + Vector3.new(44, 6, 50), t + Vector3.new(0, 70, 0)), 6, L[4],
+			function()
+				if col then
+					col:Destroy()
+				end
+				TweenService:Create(cc, TweenInfo.new(3), { Brightness = 0, Saturation = 0 }):Play()
+			end },
+		{ "eyes", nil, 5, L[5] },
+		cleanup = function()
+			if col then
+				col:Destroy()
+			end
+			cc:Destroy()
+		end,
 	}
 end
 function SCENES.hollow()
 	local h = P.hollow
-	local lines = Config.Story[2].intro
+	local L = Config.Story[2].intro
 	return {
-		{ view(h + Vector3.new(-160, 90, 160), h), view(h + Vector3.new(-70, 40, 70), h), 6, lines[1] },
-		{ view(h + Vector3.new(0, 14, 30), h + Vector3.new(0, 16, -30)), view(h + Vector3.new(0, 18, -6), h + Vector3.new(0, 20, -30)), 6, lines[2] },
+		{ view(h + Vector3.new(-170, 90, 170), h), view(h + Vector3.new(-80, 44, 80), h), 6, L[1] },
+		{ view(h + Vector3.new(0, 14, 20), h + Vector3.new(0, 18, -30)), view(h + Vector3.new(0, 20, -4), h + Vector3.new(0, 24, -30)), 6, L[2] },
 	}
 end
 function SCENES.kingDone()
 	local h = P.hollow
-	local lines = Config.Story[3].intro
+	local L = Config.Story[3].intro
 	return {
-		{ view(h + Vector3.new(40, 10, 40), h), view(h + Vector3.new(60, 90, 60), h), 6, lines[1] },
-		{ view(P.wards[2] + Vector3.new(40, 40, 40), P.wards[2]), view(P.wards[2] + Vector3.new(20, 14, 20), P.wards[2] + Vector3.new(0, 6, 0)), 6, lines[2] },
+		{ view(h + Vector3.new(40, 10, 40), h), view(h + Vector3.new(60, 100, 60), h), 6, L[1] },
+		{ view(P.wards[2] + Vector3.new(40, 40, 40), P.wards[2]), view(P.wards[2] + Vector3.new(20, 14, 20), P.wards[2] + Vector3.new(0, 6, 0)), 6, L[2] },
 	}
 end
 function SCENES.ending()
-	local lines = Config.Story[4].intro
+	local L = Config.Story[4].intro
 	return {
-		{ view(P.wards[3] + Vector3.new(50, 30, 50), P.wards[3] + Vector3.new(0, 60, 0)), view(P.wards[3] + Vector3.new(30, 60, 30), P.wards[3] + Vector3.new(0, 140, 0)), 6, lines[1] },
-		{ view(P.tower + Vector3.new(150, 80, 220), P.village), view(P.tower + Vector3.new(220, 120, 260), P.tower), 8, lines[2] },
+		{ view(P.wards[3] + Vector3.new(50, 30, 50), P.wards[3] + Vector3.new(0, 60, 0)), view(P.wards[3] + Vector3.new(30, 60, 30), P.wards[3] + Vector3.new(0, 140, 0)), 6, L[1] },
+		{ view(P.tower + Vector3.new(150, 80, 220), P.village), view(P.tower + Vector3.new(220, 120, 260), P.tower), 8, L[2] },
+		title = "Meadowvale",
 	}
+end
+
+-- lying on your back, looking up; then the eyelids open
+local function eyes(seconds, skipped)
+	local char = player.Character
+	local head = char and char:FindFirstChild("Head")
+	local at = head and head.Position or P.tower
+	camera.CFrame = CFrame.lookAt(at + Vector3.new(0, 0.5, 0), at + Vector3.new(0.2, 10, -3))
+	local blink = { { 0.2, 0.9 }, { 0.35, 0 }, { 0.45, 0.7 }, { 0.6, 0 } }
+	local t0 = os.clock()
+	while os.clock() - t0 < seconds and not skipped() do
+		local u = (os.clock() - t0) / seconds
+		local tr = 0
+		for _, b in ipairs(blink) do
+			if u < b[1] then
+				tr = b[2]
+				break
+			end
+		end
+		HUD.black.BackgroundTransparency = tr
+		camera.CFrame = CFrame.lookAt(at + Vector3.new(0, 0.5, 0), at + Vector3.new(0.2, 10 - u * 9.5, -3 - u * 6))
+		task.wait()
+	end
 end
 
 function Cutscene.play(name, done)
@@ -166,25 +253,43 @@ function Cutscene.play(name, done)
 			if skipped then
 				break
 			end
-			camera.CFrame = s[1]
-			HUD.fade(false, 0.7)
 			if s[4] then
 				HUD.say(s[4])
 			end
-			local tw = TweenService:Create(camera, TweenInfo.new(s[3], Enum.EasingStyle.Sine, Enum.EasingDirection.InOut), { CFrame = s[2] })
-			tw:Play()
-			local t0 = os.clock()
-			while os.clock() - t0 < s[3] - 0.6 and not skipped do
-				task.wait()
+			if s[1] == "eyes" then
+				eyes(s[3], function()
+					return skipped
+				end)
+			else
+				camera.CFrame = s[1]
+				if s[5] then
+					s[5]()
+				end
+				HUD.fade(false, 0.8)
+				local tw = TweenService:Create(camera, TweenInfo.new(s[3], Enum.EasingStyle.Sine, Enum.EasingDirection.InOut), { CFrame = s[2] })
+				tw:Play()
+				local t0 = os.clock()
+				while os.clock() - t0 < s[3] - 0.6 and not skipped do
+					if s[6] then
+						s[6]((os.clock() - t0) / s[3])
+					end
+					task.wait()
+				end
+				HUD.fade(true, 0.6).Completed:Wait()
+				tw:Cancel()
 			end
-			HUD.fade(true, 0.6).Completed:Wait()
-			tw:Cancel()
 		end
 		conn:Disconnect()
+		if shots.cleanup then
+			shots.cleanup()
+		end
 		HUD.subtitle.TextTransparency = 1
 		HUD.letterbox(false)
 		camera.CameraType = Enum.CameraType.Custom
 		HUD.fade(false, 0.8)
+		if shots.title then
+			HUD.bigTitle(shots.title)
+		end
 		Cutscene.playing = false
 		if done then
 			done()
@@ -193,8 +298,89 @@ function Cutscene.play(name, done)
 end
 
 return Cutscene
-]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX4"><Properties><string name="Name">HUD</string><ProtectedString name="Source"><![CDATA[-- The screen: health, level and experience, gold, the spell bar, the current objective,
--- messages, a fade to black, cutscene letterboxing, and Pip's tips.
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX4"><Properties><string name="Name">Fairy</string><ProtectedString name="Source"><![CDATA[-- Pip, a small fairy with pink hair, a leaf-green dress and four glassy wings, who floats
+-- just ahead of you on the left so you can always see her.
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+
+local Fairy = {}
+local player = Players.LocalPlayer
+local camera = workspace.CurrentCamera
+local C = Color3.fromRGB
+local M = Enum.Material
+
+local model = Instance.new("Model")
+model.Name = "Pip"
+local parts = {}
+local function piece(shape, size, offset, color, props)
+	local p = Instance.new("Part")
+	p.Shape = shape
+	p.Size = size
+	p.Anchored = true
+	p.CanCollide = false
+	p.CanQuery = false
+	p.CanTouch = false
+	p.CastShadow = false
+	p.Material = M.SmoothPlastic
+	p.Color = color
+	for k, v in pairs(props or {}) do
+		p[k] = v
+	end
+	p.Parent = model
+	parts[#parts + 1] = { part = p, offset = offset }
+	return p
+end
+local BALL, BLOCK = Enum.PartType.Ball, Enum.PartType.Block
+local skin, dress, hair = C(255, 220, 192), C(122, 208, 122), C(255, 122, 184)
+piece(BALL, Vector3.one * 0.42, CFrame.new(0, 0.34, 0), skin) -- head
+piece(BALL, Vector3.one * 0.46, CFrame.new(0, 0.38, 0.03), hair, { Transparency = 0.02 }) -- hair, a little behind
+piece(BALL, Vector3.one * 0.2, CFrame.new(0, 0.6, 0.12), hair) -- bun
+piece(BALL, Vector3.new(0.34, 0.5, 0.3), CFrame.new(0, 0, 0), dress) -- dress
+piece(BALL, Vector3.one * 0.07, CFrame.new(-0.08, 0.36, -0.19), C(30, 20, 30))
+piece(BALL, Vector3.one * 0.07, CFrame.new(0.08, 0.36, -0.19), C(30, 20, 30))
+local wings = {}
+for _, w in ipairs({ { -1, 0.12, 0.9 }, { 1, 0.12, 0.9 }, { -1, -0.12, 0.6 }, { 1, -0.12, 0.6 } }) do
+	local p = piece(BLOCK, Vector3.new(w[3], w[3] * 0.55, 0.03), CFrame.new(), C(220, 240, 255), { Material = M.Glass, Transparency = 0.45 })
+	wings[#wings + 1] = { part = p, side = w[1], y = w[2], len = w[3] }
+end
+local glow = piece(BALL, Vector3.one * 1.1, CFrame.new(0, 0.1, 0), C(255, 200, 230), { Material = M.Neon, Transparency = 0.85 })
+local light = Instance.new("PointLight")
+light.Color = C(255, 200, 230)
+light.Range = 8
+light.Brightness = 1
+light.Parent = glow
+
+local pos = nil
+Fairy.visible = true
+
+function Fairy.start()
+	RunService:BindToRenderStep("Pip", Enum.RenderPriority.Camera.Value + 2, function(dt)
+		local char = player.Character
+		local head = char and char:FindFirstChild("Head")
+		model.Parent = (Fairy.visible and head) and workspace or nil
+		if not head or not Fairy.visible then
+			return
+		end
+		local t = os.clock()
+		local cf = camera.CFrame
+		local want = (cf * CFrame.new(-2.6, 0.5 + math.sin(t * 1.8) * 0.25, -6.5)).Position
+		pos = pos and pos:Lerp(want, math.min(1, dt * 3)) or want
+		-- she faces you
+		local body = CFrame.lookAt(pos, cf.Position)
+		for _, p in ipairs(parts) do
+			p.part.CFrame = body * p.offset
+		end
+		local flap = math.sin(t * 28) * 0.7
+		for _, w in ipairs(wings) do
+			w.part.CFrame = body * CFrame.new(w.side * 0.12, w.y + 0.1, 0.2) * CFrame.Angles(0, w.side * (0.5 + flap), w.side * 0.35) * CFrame.new(w.side * w.len / 2, 0, 0)
+		end
+	end)
+end
+
+return Fairy
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX5"><Properties><string name="Name">HUD</string><ProtectedString name="Source"><![CDATA[-- The screen, laid out like the original game: Pip's tips top left, the spell row top centre,
+-- the minimap and quest tracker top right, level and health bottom left, a crosshair, the red
+-- "[E] ..." prompt, banners, a message feed, fades and cutscene letterboxing.
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 local Config = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Config"))
@@ -202,7 +388,7 @@ local Config = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared
 local HUD = {}
 local player = Players.LocalPlayer
 local C = Color3.fromRGB
-local PARCH, INK, EDGE, RED = C(242, 230, 202), C(42, 26, 12), C(122, 90, 54), C(150, 44, 30)
+local PARCH, INK, EDGE, RED, GOLD = C(242, 230, 202), C(42, 26, 12), C(122, 90, 54), C(150, 44, 30), C(235, 196, 110)
 local BODY, TITLE = Enum.Font.Merriweather, Enum.Font.Fantasy
 
 local function new(class, props, parent)
@@ -213,92 +399,130 @@ local function new(class, props, parent)
 	o.Parent = parent
 	return o
 end
+HUD.new = new
 
 local function parchment(frame)
 	frame.BackgroundColor3 = PARCH
 	frame.BorderSizePixel = 0
-	new("UICorner", { CornerRadius = UDim.new(0, 6) }, frame)
-	new("UIStroke", { Color = EDGE, Thickness = 1.5 }, frame)
+	new("UICorner", { CornerRadius = UDim.new(0, 5) }, frame)
+	new("UIStroke", { Color = EDGE, Thickness = 1.5, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, frame)
+	new("UIGradient", { Color = ColorSequence.new(C(250, 240, 216), C(228, 212, 178)), Rotation = 90 }, frame)
 	return frame
 end
+HUD.parchment = parchment
 
-local function bar(parent, pos, size, color)
-	local bg = new("Frame", { Position = pos, Size = size, BackgroundColor3 = C(40, 28, 20), BorderSizePixel = 0 }, parent)
-	new("UICorner", { CornerRadius = UDim.new(0, 4) }, bg)
-	local fill = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = color, BorderSizePixel = 0 }, bg)
-	new("UICorner", { CornerRadius = UDim.new(0, 4) }, fill)
-	local label = new("TextLabel", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Font = BODY, TextSize = 13, TextColor3 = C(255, 246, 230), TextStrokeTransparency = 0.5, ZIndex = 3 }, bg)
-	return fill, label
+local function shadowText(props, parent)
+	props.BackgroundTransparency = 1
+	props.TextStrokeTransparency = props.TextStrokeTransparency or 0.55
+	props.TextStrokeColor3 = props.TextStrokeColor3 or C(20, 12, 6)
+	return new("TextLabel", props, parent)
 end
 
 function HUD.build()
 	local gui = new("ScreenGui", { Name = "WizardHUD", ResetOnSpawn = false, IgnoreGuiInset = true, ZIndexBehavior = Enum.ZIndexBehavior.Sibling }, player:WaitForChild("PlayerGui"))
 	HUD.gui = gui
+	local play = new("Frame", { Name = "Play", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1 }, gui)
+	HUD.play = play
 
-	-- bottom left: who you are
-	local stats = parchment(new("Frame", { Position = UDim2.new(0, 16, 1, -96), Size = UDim2.fromOffset(260, 80) }, gui))
-	HUD.level = new("TextLabel", { Position = UDim2.fromOffset(12, 6), Size = UDim2.fromOffset(150, 20), BackgroundTransparency = 1, Font = TITLE, TextSize = 18, TextColor3 = INK, TextXAlignment = Enum.TextXAlignment.Left, Text = "Level 1" }, stats)
-	HUD.gold = new("TextLabel", { Position = UDim2.fromOffset(140, 6), Size = UDim2.fromOffset(108, 20), BackgroundTransparency = 1, Font = BODY, TextSize = 14, TextColor3 = C(140, 96, 20), TextXAlignment = Enum.TextXAlignment.Right, Text = "0 gold" }, stats)
-	HUD.hp, HUD.hpText = bar(stats, UDim2.fromOffset(12, 32), UDim2.fromOffset(236, 18), C(186, 46, 36))
-	HUD.xp, HUD.xpText = bar(stats, UDim2.fromOffset(12, 56), UDim2.fromOffset(236, 12), C(220, 170, 70))
-	HUD.xpText.TextSize = 10
+	-- bottom left: level, experience, health
+	local stats = new("Frame", { Position = UDim2.new(0, 18, 1, -78), Size = UDim2.fromOffset(300, 60), BackgroundTransparency = 1 }, play)
+	HUD.level = shadowText({ Position = UDim2.fromOffset(0, 0), Size = UDim2.fromOffset(60, 18), Font = BODY, TextSize = 14, TextColor3 = PARCH, TextXAlignment = Enum.TextXAlignment.Left, Text = "Lv 1" }, stats)
+	local xpBg = new("Frame", { Position = UDim2.fromOffset(40, 6), Size = UDim2.fromOffset(200, 6), BackgroundColor3 = C(30, 22, 16), BackgroundTransparency = 0.2, BorderSizePixel = 0 }, stats)
+	new("UICorner", { CornerRadius = UDim.new(1, 0) }, xpBg)
+	HUD.xp = new("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = GOLD, BorderSizePixel = 0 }, xpBg)
+	new("UICorner", { CornerRadius = UDim.new(1, 0) }, HUD.xp)
+	HUD.gold = shadowText({ Position = UDim2.fromOffset(246, 0), Size = UDim2.fromOffset(60, 18), Font = BODY, TextSize = 13, TextColor3 = GOLD, TextXAlignment = Enum.TextXAlignment.Left, Text = "• 0" }, stats)
+	local hpBg = new("Frame", { Position = UDim2.fromOffset(0, 24), Size = UDim2.fromOffset(300, 22), BackgroundColor3 = C(40, 16, 12), BorderSizePixel = 0 }, stats)
+	new("UICorner", { CornerRadius = UDim.new(0, 4) }, hpBg)
+	new("UIStroke", { Color = C(20, 8, 4), Thickness = 1.5 }, hpBg)
+	HUD.hp = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = C(190, 44, 34), BorderSizePixel = 0 }, hpBg)
+	new("UICorner", { CornerRadius = UDim.new(0, 4) }, HUD.hp)
+	new("UIGradient", { Color = ColorSequence.new(C(230, 80, 60), C(160, 30, 24)), Rotation = 90 }, HUD.hp)
+	HUD.hpText = shadowText({ Size = UDim2.fromScale(1, 1), Font = BODY, TextSize = 13, TextColor3 = C(255, 246, 230), ZIndex = 3, Text = "100" }, hpBg)
 
-	-- bottom centre: spells
-	local spellbar = new("Frame", { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -16), Size = UDim2.fromOffset(5 * 76, 72), BackgroundTransparency = 1 }, gui)
-	new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 6), HorizontalAlignment = Enum.HorizontalAlignment.Center }, spellbar)
+	-- top centre: the spells, the chosen one larger
+	local row = new("Frame", { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 12), Size = UDim2.fromOffset(5 * 64, 70), BackgroundTransparency = 1 }, play)
+	new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 6), HorizontalAlignment = Enum.HorizontalAlignment.Center, VerticalAlignment = Enum.VerticalAlignment.Top }, row)
 	HUD.slots = {}
 	for i, s in ipairs(Config.Spells) do
-		local slot = parchment(new("TextButton", { Size = UDim2.fromOffset(70, 70), Text = "", AutoButtonColor = false }, spellbar))
-		local dot = new("Frame", { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 8), Size = UDim2.fromOffset(26, 26), BackgroundColor3 = s.color, BorderSizePixel = 0 }, slot)
-		new("UICorner", { CornerRadius = UDim.new(1, 0) }, dot)
-		new("TextLabel", { Position = UDim2.new(0, 0, 1, -26), Size = UDim2.new(1, 0, 0, 20), BackgroundTransparency = 1, Font = BODY, TextSize = 11, TextColor3 = INK, Text = s.name }, slot)
-		new("TextLabel", { Position = UDim2.fromOffset(4, 2), Size = UDim2.fromOffset(14, 14), BackgroundTransparency = 1, Font = BODY, TextSize = 11, TextColor3 = EDGE, Text = tostring(i) }, slot)
-		local cd = new("Frame", { Size = UDim2.fromScale(1, 0), Position = UDim2.fromScale(0, 1), AnchorPoint = Vector2.new(0, 1), BackgroundColor3 = C(20, 14, 10), BackgroundTransparency = 0.45, BorderSizePixel = 0, ZIndex = 4 }, slot)
-		local lock = new("TextLabel", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = C(30, 24, 20), BackgroundTransparency = 0.25, Font = BODY, TextSize = 12, TextColor3 = C(230, 220, 200), Text = "Level " .. s.level, ZIndex = 5 }, slot)
-		new("UICorner", { CornerRadius = UDim.new(0, 6) }, lock)
-		HUD.slots[i] = { button = slot, cd = cd, lock = lock, stroke = slot:FindFirstChildOfClass("UIStroke") }
+		local slot = new("TextButton", { Size = UDim2.fromOffset(52, 52), Text = "", AutoButtonColor = false, BackgroundColor3 = C(52, 34, 22), BorderSizePixel = 0 }, row)
+		new("UICorner", { CornerRadius = UDim.new(0, 5) }, slot)
+		local stroke = new("UIStroke", { Color = C(150, 110, 60), Thickness = 2, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, slot)
+		local gem = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(24, 24), BackgroundColor3 = s.color, BorderSizePixel = 0, Rotation = 45 }, slot)
+		new("UICorner", { CornerRadius = UDim.new(0, 4) }, gem)
+		new("UIGradient", { Color = ColorSequence.new(C(255, 255, 255), s.color), Rotation = 135 }, gem)
+		shadowText({ Position = UDim2.fromOffset(4, 1), Size = UDim2.fromOffset(12, 14), Font = BODY, TextSize = 11, TextColor3 = PARCH, Text = tostring(i) }, slot)
+		local cd = new("Frame", { Size = UDim2.fromScale(1, 0), Position = UDim2.fromScale(0, 1), AnchorPoint = Vector2.new(0, 1), BackgroundColor3 = C(10, 6, 4), BackgroundTransparency = 0.35, BorderSizePixel = 0, ZIndex = 4 }, slot)
+		local lock = shadowText({ Size = UDim2.fromScale(1, 1), BackgroundTransparency = 0.2, Font = BODY, TextSize = 10, TextColor3 = C(220, 210, 190), Text = "Lv " .. s.level, ZIndex = 5, TextWrapped = true }, slot)
+		lock.BackgroundTransparency = 0.25
+		lock.BackgroundColor3 = C(20, 14, 10)
+		new("UICorner", { CornerRadius = UDim.new(0, 5) }, lock)
+		HUD.slots[i] = { button = slot, cd = cd, lock = lock, stroke = stroke }
 	end
+	HUD.spellName = shadowText({ AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 70), Size = UDim2.fromOffset(300, 20), Font = TITLE, TextSize = 18, TextColor3 = PARCH, Text = "" }, play)
 
-	-- top right: what to do next
-	local obj = parchment(new("Frame", { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -16, 0, 56), Size = UDim2.fromOffset(280, 62) }, gui))
-	HUD.chapter = new("TextLabel", { Position = UDim2.fromOffset(12, 6), Size = UDim2.new(1, -24, 0, 22), BackgroundTransparency = 1, Font = TITLE, TextSize = 18, TextColor3 = RED, TextXAlignment = Enum.TextXAlignment.Left }, obj)
-	HUD.objective = new("TextLabel", { Position = UDim2.fromOffset(12, 30), Size = UDim2.new(1, -24, 0, 26), BackgroundTransparency = 1, Font = BODY, TextSize = 13, TextColor3 = INK, TextXAlignment = Enum.TextXAlignment.Left, TextWrapped = true }, obj)
+	-- top right: the quest tracker sits under the minimap
+	local tracker = new("Frame", { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -18, 0, 196), Size = UDim2.fromOffset(300, 60), BackgroundTransparency = 1 }, play)
+	new("UIGradient", { Transparency = NumberSequence.new(1, 0.45) }, new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = C(10, 8, 6), BorderSizePixel = 0 }, tracker))
+	HUD.chapter = shadowText({ Position = UDim2.fromOffset(0, 4), Size = UDim2.new(1, -10, 0, 22), Font = TITLE, TextSize = 20, TextColor3 = GOLD, TextXAlignment = Enum.TextXAlignment.Right }, tracker)
+	HUD.objective = shadowText({ Position = UDim2.fromOffset(0, 28), Size = UDim2.new(1, -10, 0, 26), Font = BODY, TextSize = 14, TextColor3 = PARCH, TextXAlignment = Enum.TextXAlignment.Right, TextWrapped = true }, tracker)
 
-	-- middle: big banners; left: a running feed of small things
-	HUD.banner = new("TextLabel", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.26), Size = UDim2.fromOffset(600, 50), BackgroundTransparency = 1, Font = TITLE, TextSize = 40, TextColor3 = C(255, 233, 168), TextStrokeTransparency = 0.3, TextTransparency = 1, TextStrokeColor3 = C(40, 24, 10) }, gui)
-	HUD.banner2 = new("TextLabel", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.32), Size = UDim2.fromOffset(600, 30), BackgroundTransparency = 1, Font = BODY, TextSize = 20, TextColor3 = C(255, 240, 210), TextStrokeTransparency = 0.4, TextTransparency = 1 }, gui)
-	HUD.feed = new("Frame", { Position = UDim2.new(0, 16, 1, -260), Size = UDim2.fromOffset(380, 150), BackgroundTransparency = 1 }, gui)
+	-- the crosshair, and the prompt under it
+	local cross = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(8, 8), BackgroundTransparency = 1 }, play)
+	new("UICorner", { CornerRadius = UDim.new(1, 0) }, cross)
+	new("UIStroke", { Color = C(255, 250, 240), Thickness = 1.5, Transparency = 0.15 }, cross)
+	HUD.prompt = new("TextButton", { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0.5, 40), Size = UDim2.fromOffset(240, 36), AutoButtonColor = false, BackgroundColor3 = C(150, 40, 28), Font = TITLE, TextSize = 18, TextColor3 = PARCH, Text = "", Visible = false }, play)
+	new("UICorner", { CornerRadius = UDim.new(0, 4) }, HUD.prompt)
+	new("UIStroke", { Color = C(70, 16, 10), Thickness = 2, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, HUD.prompt)
+	HUD.promptFill = new("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = C(255, 220, 160), BackgroundTransparency = 0.6, BorderSizePixel = 0 }, HUD.prompt)
+
+	-- banners in the middle, a feed of small things bottom left
+	HUD.banner = shadowText({ AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.27), Size = UDim2.fromOffset(700, 56), Font = TITLE, TextSize = 46, TextColor3 = GOLD, TextStrokeTransparency = 0.3, TextTransparency = 1 }, gui)
+	HUD.banner2 = shadowText({ AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.335), Size = UDim2.fromOffset(700, 30), Font = BODY, TextSize = 19, TextColor3 = PARCH, TextTransparency = 1 }, gui)
+	HUD.feed = new("Frame", { Position = UDim2.new(0, 18, 1, -250), Size = UDim2.fromOffset(420, 160), BackgroundTransparency = 1 }, play)
 	new("UIListLayout", { VerticalAlignment = Enum.VerticalAlignment.Bottom, Padding = UDim.new(0, 2) }, HUD.feed)
 
 	-- fades and cutscenes
 	HUD.black = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = C(4, 5, 8), BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 20 }, gui)
-	HUD.barTop = new("Frame", { Size = UDim2.new(1, 0, 0.12, 0), Position = UDim2.fromScale(0, -0.12), BackgroundColor3 = C(0, 0, 0), BorderSizePixel = 0, ZIndex = 18 }, gui)
-	HUD.barBottom = new("Frame", { Size = UDim2.new(1, 0, 0.12, 0), Position = UDim2.fromScale(0, 1), BackgroundColor3 = C(0, 0, 0), BorderSizePixel = 0, ZIndex = 18 }, gui)
-	HUD.subtitle = new("TextLabel", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.94), Size = UDim2.new(0.8, 0, 0, 40), BackgroundTransparency = 1, Font = BODY, TextSize = 22, TextColor3 = C(242, 230, 202), TextTransparency = 1, TextWrapped = true, ZIndex = 21 }, gui)
-	HUD.skip = new("TextLabel", { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -20, 0, 14), Size = UDim2.fromOffset(200, 20), BackgroundTransparency = 1, Font = BODY, TextSize = 13, TextColor3 = C(200, 190, 170), Text = "Click or press Space to skip", Visible = false, ZIndex = 21 }, gui)
+	HUD.barTop = new("Frame", { Size = UDim2.new(1, 0, 0.11, 0), Position = UDim2.fromScale(0, -0.11), BackgroundColor3 = C(0, 0, 0), BorderSizePixel = 0, ZIndex = 18 }, gui)
+	HUD.barBottom = new("Frame", { Size = UDim2.new(1, 0, 0.11, 0), Position = UDim2.fromScale(0, 1), BackgroundColor3 = C(0, 0, 0), BorderSizePixel = 0, ZIndex = 18 }, gui)
+	HUD.title = shadowText({ AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(700, 60), Font = TITLE, TextSize = 52, TextColor3 = GOLD, TextTransparency = 1, TextStrokeTransparency = 1, ZIndex = 22 }, gui)
+	HUD.subtitle = shadowText({ AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.945), Size = UDim2.new(0.8, 0, 0, 40), Font = Enum.Font.Merriweather, TextSize = 22, TextColor3 = PARCH, TextTransparency = 1, TextWrapped = true, ZIndex = 21 }, gui)
+	HUD.skip = shadowText({ AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -20, 0, 18), Size = UDim2.fromOffset(240, 20), Font = BODY, TextSize = 13, TextColor3 = C(200, 190, 170), Text = "Click or press Space to skip", Visible = false, ZIndex = 21 }, gui)
 
-	-- Pip's tips
-	local pip = parchment(new("Frame", { AnchorPoint = Vector2.new(0, 0), Position = UDim2.fromOffset(16, 56), Size = UDim2.fromOffset(320, 104), Visible = false }, gui))
-	new("TextLabel", { Position = UDim2.fromOffset(12, 6), Size = UDim2.fromOffset(100, 18), BackgroundTransparency = 1, Font = TITLE, TextSize = 16, TextColor3 = RED, Text = "Pip", TextXAlignment = Enum.TextXAlignment.Left }, pip)
-	HUD.pipText = new("TextLabel", { Position = UDim2.fromOffset(12, 26), Size = UDim2.new(1, -24, 0, 44), BackgroundTransparency = 1, Font = BODY, TextSize = 14, TextColor3 = INK, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top }, pip)
-	HUD.pipNext = new("TextButton", { AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -10, 1, -8), Size = UDim2.fromOffset(70, 24), BackgroundColor3 = C(58, 38, 24), Font = BODY, TextSize = 13, TextColor3 = PARCH, Text = "Next" }, pip)
-	new("UICorner", { CornerRadius = UDim.new(0, 4) }, HUD.pipNext)
-	HUD.pipSkip = new("TextButton", { AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -86, 1, -8), Size = UDim2.fromOffset(80, 24), BackgroundColor3 = C(58, 38, 24), Font = BODY, TextSize = 13, TextColor3 = PARCH, Text = "Skip tips" }, pip)
-	new("UICorner", { CornerRadius = UDim.new(0, 4) }, HUD.pipSkip)
+	-- Pip's tips, top left
+	local pip = parchment(new("Frame", { Position = UDim2.fromOffset(18, 18), Size = UDim2.fromOffset(330, 118), Visible = false }, play))
+	new("Frame", { Position = UDim2.fromOffset(12, 13), Size = UDim2.fromOffset(9, 9), BackgroundColor3 = C(255, 220, 150), BorderSizePixel = 0 }, pip):SetAttribute("dot", true)
+	new("UICorner", { CornerRadius = UDim.new(1, 0) }, pip:FindFirstChildOfClass("Frame"))
+	new("TextLabel", { Position = UDim2.fromOffset(26, 6), Size = UDim2.fromOffset(100, 22), BackgroundTransparency = 1, Font = TITLE, TextSize = 18, TextColor3 = RED, Text = "Pip", TextXAlignment = Enum.TextXAlignment.Left }, pip)
+	HUD.pipCount = new("TextLabel", { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -10, 0, 8), Size = UDim2.fromOffset(60, 18), BackgroundTransparency = 1, Font = BODY, TextSize = 12, TextColor3 = EDGE, TextXAlignment = Enum.TextXAlignment.Right }, pip)
+	HUD.pipText = new("TextLabel", { Position = UDim2.fromOffset(12, 30), Size = UDim2.new(1, -24, 0, 46), BackgroundTransparency = 1, Font = BODY, TextSize = 15, TextColor3 = INK, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top }, pip)
+	local function btn(text, x)
+		local b = new("TextButton", { AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, x, 1, -10), Size = UDim2.fromOffset(text == "Next" and 64 or 90, 26), BackgroundColor3 = C(52, 34, 22), Font = TITLE, TextSize = 15, TextColor3 = PARCH, Text = text, Modal = false }, pip)
+		new("UICorner", { CornerRadius = UDim.new(0, 4) }, b)
+		return b
+	end
+	HUD.pipSkip = btn("Skip tips", -10)
+	HUD.pipNext = btn("Next", -108)
 	HUD.pip = pip
 	return gui
 end
 
 function HUD.setSelected(i)
 	for k, s in ipairs(HUD.slots) do
-		s.stroke.Color = k == i and C(220, 160, 40) or EDGE
-		s.stroke.Thickness = k == i and 3 or 1.5
+		local on = k == i
+		s.stroke.Color = on and GOLD or C(150, 110, 60)
+		s.stroke.Thickness = on and 3 or 2
+		s.button.Size = on and UDim2.fromOffset(60, 60) or UDim2.fromOffset(48, 48)
 	end
+	local s = Config.Spells[i]
+	HUD.spellName.Text = s and s.name or ""
+	HUD.spellName.TextColor3 = s and s.color:Lerp(C(255, 255, 255), 0.5) or PARCH
 end
 
 function HUD.message(text, color)
-	local l = new("TextLabel", { Size = UDim2.new(1, 0, 0, 20), BackgroundTransparency = 1, Font = BODY, TextSize = 15, TextColor3 = color or C(255, 240, 220), TextStrokeTransparency = 0.4, TextXAlignment = Enum.TextXAlignment.Left, Text = text }, HUD.feed)
-	task.delay(4, function()
+	local l = shadowText({ Size = UDim2.new(1, 0, 0, 20), Font = BODY, TextSize = 15, TextColor3 = color or PARCH, TextXAlignment = Enum.TextXAlignment.Left, Text = text }, HUD.feed)
+	task.delay(4.5, function()
 		TweenService:Create(l, TweenInfo.new(1), { TextTransparency = 1, TextStrokeTransparency = 1 }):Play()
 		task.wait(1)
 		l:Destroy()
@@ -307,12 +531,14 @@ end
 
 function HUD.showBanner(label, text, color)
 	label.Text = text
-	label.TextColor3 = color or label.TextColor3
-	label.TextTransparency = 0
-	label.TextStrokeTransparency = 0.3
-	task.delay(2.6, function()
+	if color then
+		label.TextColor3 = color
+	end
+	label.TextTransparency = 1
+	TweenService:Create(label, TweenInfo.new(0.5), { TextTransparency = 0, TextStrokeTransparency = 0.3 }):Play()
+	task.delay(3, function()
 		if label.Text == text then
-			TweenService:Create(label, TweenInfo.new(1), { TextTransparency = 1, TextStrokeTransparency = 1 }):Play()
+			TweenService:Create(label, TweenInfo.new(1.2), { TextTransparency = 1, TextStrokeTransparency = 1 }):Play()
 		end
 	end)
 end
@@ -324,22 +550,33 @@ function HUD.fade(to, t)
 end
 
 function HUD.letterbox(on)
-	TweenService:Create(HUD.barTop, TweenInfo.new(0.6), { Position = UDim2.fromScale(0, on and 0 or -0.12) }):Play()
-	TweenService:Create(HUD.barBottom, TweenInfo.new(0.6), { Position = UDim2.fromScale(0, on and 0.88 or 1) }):Play()
+	TweenService:Create(HUD.barTop, TweenInfo.new(0.7), { Position = UDim2.fromScale(0, on and 0 or -0.11) }):Play()
+	TweenService:Create(HUD.barBottom, TweenInfo.new(0.7), { Position = UDim2.fromScale(0, on and 0.89 or 1) }):Play()
 	HUD.skip.Visible = on
+	HUD.play.Visible = not on
 end
 
 function HUD.say(text)
-	HUD.subtitle.Text = text
+	HUD.subtitle.Text = text or ""
 	HUD.subtitle.TextTransparency = 1
-	TweenService:Create(HUD.subtitle, TweenInfo.new(0.6), { TextTransparency = 0 }):Play()
+	TweenService:Create(HUD.subtitle, TweenInfo.new(0.7), { TextTransparency = 0 }):Play()
+end
+
+function HUD.bigTitle(text)
+	HUD.title.Text = text
+	TweenService:Create(HUD.title, TweenInfo.new(1.2), { TextTransparency = 0, TextStrokeTransparency = 0.4 }):Play()
+	task.delay(3, function()
+		TweenService:Create(HUD.title, TweenInfo.new(1.2), { TextTransparency = 1, TextStrokeTransparency = 1 }):Play()
+	end)
 end
 
 function HUD.setObjective(chapter)
 	local c = Config.Story[chapter] or Config.Story[#Config.Story]
 	HUD.chapter.Text = c.title
 	local text = c.objective
-	if c.id == "wards" then
+	if c.id == "waking" then
+		text = text .. " · Level " .. (player:GetAttribute("Level") or 1) .. " / 3"
+	elseif c.id == "wards" then
 		local mask, n = player:GetAttribute("Wards") or 0, 0
 		for k = 0, 2 do
 			if math.floor(mask / 2 ^ k) % 2 == 1 then
@@ -352,87 +589,479 @@ function HUD.setObjective(chapter)
 end
 
 return HUD
-]]></ProtectedString></Properties></Item></Item></Item><Item class="ServerScriptService" referent="RBX18"><Properties><string name="Name">ServerScriptService</string></Properties><Item class="Script" referent="RBX7"><Properties><string name="Name">Main</string><ProtectedString name="Source"><![CDATA[-- Wizard Meadow: builds the world when the server starts and runs everything in it.
-local Modules = script.Parent:WaitForChild("Modules")
-local Net = require(Modules.Net) -- creates the remotes first, so clients can find them
-local Util = require(Modules.Util)
-local World = require(Modules.World)
-local Houses = require(Modules.Houses)
-local NPC = require(Modules.NPC)
-local Enemies = require(Modules.Enemies)
-local Progress = require(Modules.Progress)
-local Spells = require(Modules.Spells)
-local Story = require(Modules.Story)
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX6"><Properties><string name="Name">Minimap</string><ProtectedString name="Source"><![CDATA[-- A round minimap in the top right that turns with you: the tower, villages, ward stones
+-- (lit ones glow), the hollow and the lake, with you as the arrow in the middle.
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local Config = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Config"))
 
+local Minimap = {}
+local player = Players.LocalPlayer
+local camera = workspace.CurrentCamera
+local C = Color3.fromRGB
+local SIZE, RANGE = 160, 380
+
+function Minimap.build(parent, new)
+	local holder = new("Frame", { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -18, 0, 18), Size = UDim2.fromOffset(SIZE, SIZE), BackgroundTransparency = 1 }, parent)
+	local map = new("CanvasGroup", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = C(92, 150, 70), BorderSizePixel = 0 }, holder)
+	new("UICorner", { CornerRadius = UDim.new(1, 0) }, map)
+	new("UIStroke", { Color = C(60, 40, 24), Thickness = 3 }, holder)
+	new("UICorner", { CornerRadius = UDim.new(1, 0) }, holder)
+	new("UIGradient", { Color = ColorSequence.new(C(120, 176, 88), C(80, 132, 62)), Rotation = 45 }, map)
+	local P = Config.Places
+	local marks = {}
+	local function mark(pos, color, size, round)
+		local m = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(size, size), BackgroundColor3 = color, BorderSizePixel = 0 }, map)
+		new("UICorner", { CornerRadius = round and UDim.new(1, 0) or UDim.new(0, 2) }, m)
+		new("UIStroke", { Color = C(30, 20, 12), Thickness = 1 }, m)
+		marks[#marks + 1] = { frame = m, pos = pos }
+		return m
+	end
+	mark(P.lake, C(60, 120, 170), 34, true)
+	mark(P.hollow, C(70, 50, 90), 30, true)
+	mark(P.village, C(200, 120, 80), 12, false)
+	mark(P.tower, C(70, 84, 130), 10, true)
+	mark(P.cottage, C(170, 70, 50), 7, false)
+	local wardMarks = {}
+	for i, w in ipairs(P.wards) do
+		wardMarks[i] = mark(w, C(120, 120, 130), 8, true)
+	end
+	for _, c in ipairs(P.impCamps) do
+		mark(c, C(200, 60, 40), 6, true)
+	end
+	local north = new("TextLabel", { AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(18, 18), BackgroundTransparency = 1, Font = Enum.Font.Fantasy, TextSize = 16, TextColor3 = C(255, 246, 220), TextStrokeTransparency = 0.3, Text = "N" }, map)
+	local arrow = new("TextLabel", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(20, 20), BackgroundTransparency = 1, Font = Enum.Font.SourceSansBold, TextSize = 22, TextColor3 = C(255, 255, 255), TextStrokeTransparency = 0.2, Text = "▲" }, map)
+	arrow.ZIndex = 5
+
+	local acc = 0
+	RunService.RenderStepped:Connect(function(dt)
+		acc = acc + dt
+		if acc < 0.05 then
+			return
+		end
+		acc = 0
+		local char = player.Character
+		local root = char and char:FindFirstChild("HumanoidRootPart")
+		if not root then
+			return
+		end
+		local look = camera.CFrame.LookVector
+		local yaw = math.atan2(look.X, look.Z)
+		local cy, sy = math.cos(yaw), math.sin(yaw)
+		local k = (SIZE / 2) / RANGE
+		local function place(frame, world)
+			local dx, dz = world.X - root.Position.X, world.Z - root.Position.Z
+			-- turn the world so the way you face is up
+			local rx = dx * cy - dz * sy
+			local rz = dx * sy + dz * cy
+			frame.Position = UDim2.fromOffset(SIZE / 2 - rx * k, SIZE / 2 - rz * k)
+		end
+		for _, m in ipairs(marks) do
+			place(m.frame, m.pos)
+		end
+		place(north, root.Position + Vector3.new(0, 0, -RANGE * 0.85))
+		local mask = player:GetAttribute("Wards") or 0
+		for i, f in ipairs(wardMarks) do
+			f.BackgroundColor3 = math.floor(mask / 2 ^ (i - 1)) % 2 == 1 and C(255, 214, 140) or C(120, 120, 130)
+		end
+	end)
+	return holder
+end
+
+return Minimap
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX7"><Properties><string name="Name">Prompts</string><ProtectedString name="Source"><![CDATA[-- Interaction prompts drawn like the original game: a red "[E] Talk to Mara" under the crosshair.
+-- Hold prompts fill up while you hold; on a phone you tap (or hold) the button itself.
+local ProximityPromptService = game:GetService("ProximityPromptService")
+local UserInputService = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+
+local Prompts = {}
+
+function Prompts.start(HUD)
+	local current, holdStart = nil, nil
+	local button = HUD.prompt
+	local function label(p)
+		local key = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled and "" or "[" .. (p.KeyboardKeyCode.Name) .. "]  "
+		local text = p.ActionText .. (p.ObjectText ~= "" and (" · " .. p.ObjectText) or "")
+		return key .. text
+	end
+	ProximityPromptService.PromptShown:Connect(function(p)
+		current = p
+		button.Text = label(p)
+		button.Size = UDim2.fromOffset(math.max(200, #button.Text * 10 + 40), 36)
+		button.Visible = true
+		HUD.promptFill.Size = UDim2.fromScale(0, 1)
+	end)
+	ProximityPromptService.PromptHidden:Connect(function(p)
+		if p == current then
+			current = nil
+			button.Visible = false
+		end
+	end)
+	ProximityPromptService.PromptButtonHoldBegan:Connect(function(p)
+		if p == current then
+			holdStart = os.clock()
+		end
+	end)
+	ProximityPromptService.PromptButtonHoldEnded:Connect(function(p)
+		holdStart = nil
+		HUD.promptFill.Size = UDim2.fromScale(0, 1)
+	end)
+	ProximityPromptService.PromptTriggered:Connect(function(p)
+		holdStart = nil
+		HUD.promptFill.Size = UDim2.fromScale(0, 1)
+		if p == current then
+			button.Text = label(p)
+		end
+	end)
+	-- text can change while it is showing (Open / Close)
+	RunService.RenderStepped:Connect(function()
+		if current then
+			local t = label(current)
+			if button.Text ~= t then
+				button.Text = t
+			end
+			if holdStart and current.HoldDuration > 0 then
+				HUD.promptFill.Size = UDim2.fromScale(math.clamp((os.clock() - holdStart) / current.HoldDuration, 0, 1), 1)
+			end
+		end
+	end)
+	button.MouseButton1Down:Connect(function()
+		if current then
+			current:InputHoldBegin()
+		end
+	end)
+	button.MouseButton1Up:Connect(function()
+		if current then
+			current:InputHoldEnd()
+		end
+	end)
+end
+
+return Prompts
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX8"><Properties><string name="Name">Title</string><ProtectedString name="Source"><![CDATA[-- The title screen, like the original: "Wizard Meadow" over a slow flight around the tower,
+-- with New game and Continue on parchment.
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local Config = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Config"))
+
+local Title = {}
+local player = Players.LocalPlayer
+local camera = workspace.CurrentCamera
 local C = Color3.fromRGB
 
-Progress.start()
-World.build()
+function Title.show(HUD, onStart)
+	local new, parchment = HUD.new, HUD.parchment
+	local gui = HUD.gui
+	HUD.play.Visible = false
+	local root = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = 30 }, gui)
+	new("UIGradient", { Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.15), NumberSequenceKeypoint.new(0.45, 0.6), NumberSequenceKeypoint.new(1, 1) }) },
+		new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = C(6, 8, 14), BorderSizePixel = 0, ZIndex = 30 }, root))
+	local t1 = new("TextLabel", { Position = UDim2.fromOffset(46, 50), Size = UDim2.fromOffset(500, 70), BackgroundTransparency = 1, Font = Enum.Font.Fantasy, TextSize = 68, TextColor3 = C(246, 236, 214), TextXAlignment = Enum.TextXAlignment.Left, Text = "Wizard", ZIndex = 31 }, root)
+	local t2 = new("TextLabel", { Position = UDim2.fromOffset(46, 116), Size = UDim2.fromOffset(500, 70), BackgroundTransparency = 1, Font = Enum.Font.Fantasy, TextSize = 68, TextColor3 = C(232, 190, 100), TextXAlignment = Enum.TextXAlignment.Left, Text = "Meadow", ZIndex = 31 }, root)
+	new("UIStroke", { Color = C(30, 18, 8), Thickness = 2 }, t1)
+	new("UIStroke", { Color = C(30, 18, 8), Thickness = 2 }, t2)
 
--- Brookhollow: houses around the square, their doors facing the well
-local village = Util.folder("Brookhollow", workspace)
-local V = World.VILLAGE
-for i = 1, 7 do
-	local a = i / 7 * math.pi * 2 + 0.3
-	local p = V + Vector3.new(math.cos(a) * 52, 0, math.sin(a) * 52)
-	local cf = CFrame.lookAt(p, Vector3.new(V.X, 0, V.Z)) * CFrame.Angles(0, math.pi, 0)
-	Houses.build(cf, village)
-end
-Houses.watch()
-for _ = 1, 5 do
-	NPC.villager(V, 30)
+	local list = new("Frame", { Position = UDim2.fromOffset(46, 210), Size = UDim2.fromOffset(400, 300), BackgroundTransparency = 1, ZIndex = 31 }, root)
+	new("UIListLayout", { Padding = UDim.new(0, 12) }, list)
+	local hasSave = (player:GetAttribute("Level") or 1) > 1 or (player:GetAttribute("Chapter") or 1) > 1 or player:GetAttribute("SeenIntro")
+	local function button(title, sub, primary)
+		local b = new("TextButton", { Size = UDim2.fromOffset(400, 70), Text = "", AutoButtonColor = false, Modal = true, ZIndex = 31 }, list)
+		if primary then
+			b.BackgroundColor3 = C(150, 52, 36)
+			new("UICorner", { CornerRadius = UDim.new(0, 5) }, b)
+			new("UIStroke", { Color = C(80, 24, 14), Thickness = 2, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, b)
+		else
+			parchment(b)
+		end
+		local ink = primary and C(250, 236, 214) or C(42, 26, 12)
+		new("TextLabel", { Position = UDim2.fromOffset(18, 10), Size = UDim2.fromOffset(360, 26), BackgroundTransparency = 1, Font = Enum.Font.Fantasy, TextSize = 24, TextColor3 = ink, TextXAlignment = Enum.TextXAlignment.Left, Text = title, ZIndex = 32 }, b)
+		new("TextLabel", { Position = UDim2.fromOffset(18, 38), Size = UDim2.fromOffset(360, 20), BackgroundTransparency = 1, Font = Enum.Font.Merriweather, TextSize = 14, TextColor3 = ink, TextTransparency = 0.15, TextXAlignment = Enum.TextXAlignment.Left, Text = sub, ZIndex = 32 }, b)
+		b.MouseEnter:Connect(function()
+			b.Position = UDim2.fromOffset(6, 0)
+		end)
+		b.MouseLeave:Connect(function()
+			b.Position = UDim2.fromOffset(0, 0)
+		end)
+		return b
+	end
+	local level = player:GetAttribute("Level") or 1
+	local gold = player:FindFirstChild("leaderstats") and player.leaderstats.Gold.Value or 0
+	local cont, fresh
+	if hasSave then
+		cont = button("Continue", "Level " .. level .. " · " .. gold .. " gold · " .. (Config.Story[player:GetAttribute("Chapter") or 1] or Config.Story[1]).title, true)
+		fresh = button("New game", "Start again from level 1", false)
+	else
+		fresh = button("New game", "Begin as a young wizard in Meadowvale", true)
+	end
+	local help = button("Controls", "WASD move · mouse look · click cast · 1-5 spells · E use", false)
+
+	-- the camera circles the tower slowly while you choose
+	camera.CameraType = Enum.CameraType.Scriptable
+	local P = Config.Places
+	local t0 = os.clock()
+	local conn = RunService.RenderStepped:Connect(function()
+		local a = (os.clock() - t0) * 0.05 + 0.8
+		local from = P.tower + Vector3.new(math.cos(a) * 95, 34, math.sin(a) * 95)
+		camera.CFrame = CFrame.lookAt(from, P.tower + Vector3.new(0, 30, 0))
+		UserInputService.MouseBehavior = Enum.MouseBehavior.Default
+		UserInputService.MouseIconEnabled = true
+	end)
+
+	local done = false
+	local function go(isFresh)
+		if done then
+			return
+		end
+		done = true
+		HUD.fade(true, 0.6).Completed:Wait()
+		conn:Disconnect()
+		root:Destroy()
+		camera.CameraType = Enum.CameraType.Custom
+		HUD.play.Visible = true
+		HUD.fade(false, 0.8)
+		onStart(isFresh)
+	end
+	if cont then
+		cont.Activated:Connect(function()
+			go(false)
+		end)
+	end
+	fresh.Activated:Connect(function()
+		go(true)
+	end)
+	help.Activated:Connect(function()
+		HUD.message("WASD to move, mouse to look, click to cast, 1-5 to change spell, E to use things, Space to jump.", C(255, 240, 210))
+	end)
 end
 
--- the well heals; the windmill turns faster if you push it
-local wellPrompt = Util.prompt(World.wellPart, "Drink", "Well", 0, 12)
-local wellCd = {}
-wellPrompt.Triggered:Connect(function(player)
-	if wellCd[player] and os.clock() < wellCd[player] then
-		Net.notify(player, "The bucket is still coming up.", C(191, 227, 255))
-		return
+return Title
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX9"><Properties><string name="Name">Viewmodel</string><ProtectedString name="Source"><![CDATA[-- The staff in your right hand, like the original: dark wood, brass bands, a crown of prongs
+-- holding a burning orb in the colour of the chosen spell. It bobs as you walk, sways as you
+-- look around, and kicks when you cast.
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+
+local Viewmodel = { visible = true }
+local player = Players.LocalPlayer
+local camera = workspace.CurrentCamera
+local C = Color3.fromRGB
+local M = Enum.Material
+
+local model = Instance.new("Model")
+model.Name = "Staff"
+local parts = {}
+local function piece(size, offset, props)
+	local p = Instance.new("Part")
+	p.Size = size
+	p.Anchored = true
+	p.CanCollide = false
+	p.CanQuery = false
+	p.CanTouch = false
+	p.CastShadow = false
+	for k, v in pairs(props) do
+		p[k] = v
 	end
-	wellCd[player] = os.clock() + 15
-	local _, hum = Util.alive(player)
-	if hum then
-		hum.Health = math.min(hum.MaxHealth, hum.Health + hum.MaxHealth * 0.3)
+	p.Parent = model
+	parts[#parts + 1] = { part = p, offset = offset }
+	return p
+end
+
+-- the staff points up and a little forward; offsets are from the orb
+piece(Vector3.new(3.4, 0.22, 0.22), CFrame.new(0, -2.0, 0) * CFrame.Angles(0, 0, math.rad(90)), { Shape = Enum.PartType.Cylinder, Material = M.Wood, Color = C(74, 44, 26) })
+for _, y in ipairs({ -0.75, -1.1, -2.9 }) do
+	piece(Vector3.new(0.12, 0.3, 0.3), CFrame.new(0, y, 0) * CFrame.Angles(0, 0, math.rad(90)), { Shape = Enum.PartType.Cylinder, Material = M.Metal, Color = C(196, 150, 70) })
+end
+for k = 0, 3 do
+	local a = k / 4 * math.pi * 2
+	piece(Vector3.new(0.12, 0.9, 0.12), CFrame.new(math.cos(a) * 0.22, -0.25, math.sin(a) * 0.22) * CFrame.Angles(math.sin(a) * -0.45, 0, math.cos(a) * 0.45), { Material = M.Wood, Color = C(60, 36, 20) })
+end
+local orb = piece(Vector3.new(0.5, 0.5, 0.5), CFrame.new(), { Shape = Enum.PartType.Ball, Material = M.Neon, Color = C(255, 140, 50) })
+local halo = piece(Vector3.new(0.85, 0.85, 0.85), CFrame.new(), { Shape = Enum.PartType.Ball, Material = M.Neon, Color = C(255, 140, 50), Transparency = 0.75 })
+local light = Instance.new("PointLight")
+light.Range = 9
+light.Brightness = 1.4
+light.Parent = orb
+local fire = Instance.new("Fire")
+fire.Size = 1.2
+fire.Heat = 3
+fire.Parent = orb
+
+local kick, bobT, lastLook = 0, 0, nil
+local sway = Vector2.zero
+
+function Viewmodel.setColor(color)
+	orb.Color = color
+	halo.Color = color
+	light.Color = color
+	fire.Color = color
+	fire.SecondaryColor = color:Lerp(C(255, 255, 255), 0.5)
+end
+
+function Viewmodel.cast()
+	kick = 1
+end
+
+-- where spells leave from
+function Viewmodel.tip()
+	return orb.Position
+end
+
+function Viewmodel.start()
+	model.Parent = camera
+	-- runs right after the camera moves, so the staff never lags behind your view
+	RunService:BindToRenderStep("Staff", Enum.RenderPriority.Camera.Value + 1, function(dt)
+		local char = player.Character
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		local show = Viewmodel.visible and hum and hum.Health > 0 and camera.CameraType == Enum.CameraType.Custom
+		model.Parent = show and camera or nil
+		if not show then
+			return
+		end
+		local speed = hum.MoveDirection.Magnitude * hum.WalkSpeed
+		bobT = bobT + dt * (speed > 0.5 and 9 or 1.5)
+		local amp = speed > 0.5 and 1 or 0.25
+		-- sway follows how fast you turn
+		local look = camera.CFrame.LookVector
+		if lastLook then
+			local d = camera.CFrame:VectorToObjectSpace(lastLook)
+			sway = sway:Lerp(Vector2.new(math.clamp(d.X * 6, -0.3, 0.3), math.clamp(d.Y * 6, -0.3, 0.3)), math.min(1, dt * 10))
+		end
+		lastLook = look
+		kick = math.max(0, kick - dt * 5)
+		local k = kick * kick
+		local base = camera.CFrame
+			* CFrame.new(1.25 + sway.X + math.cos(bobT) * 0.04 * amp, -1.05 + sway.Y + math.abs(math.sin(bobT)) * 0.06 * amp - k * 0.1, -2.4 - k * 0.35)
+			* CFrame.Angles(math.rad(18 + k * 14), math.rad(-6), math.rad(-12))
+		for _, p in ipairs(parts) do
+			p.part.CFrame = base * p.offset
+		end
+		halo.Size = Vector3.one * (0.8 + math.sin(os.clock() * 6) * 0.06 + k * 0.5)
+	end)
+end
+
+return Viewmodel
+]]></ProtectedString></Properties></Item></Item></Item><Item class="ServerScriptService" referent="RBX24"><Properties><string name="Name">ServerScriptService</string></Properties><Item class="Script" referent="RBX12"><Properties><string name="Name">Main</string><ProtectedString name="Source"><![CDATA[-- Wizard Meadow: builds the world when the server starts and runs everything in it.
+-- Each part starts on its own: if one fails, the rest still load and Output names the part that broke.
+local Players = game:GetService("Players")
+local StarterPlayer = game:GetService("StarterPlayer")
+local Modules = script.Parent:WaitForChild("Modules")
+local C = Color3.fromRGB
+
+local function step(name, fn)
+	local ok, err = pcall(fn)
+	if not ok then
+		warn("[Wizard Meadow] " .. name .. " failed: " .. tostring(err))
 	end
-	Net.notify(player, "Cold, and it tastes of stone. You feel better.", C(191, 227, 255))
+	return ok
+end
+
+local Net, Util, World, Houses, NPC, Enemies, Progress, Spells, Story, Scenery
+step("Loading modules", function()
+	Net = require(Modules.Net)
+	Util = require(Modules.Util)
+	World = require(Modules.World)
+	Progress = require(Modules.Progress)
+	Enemies = require(Modules.Enemies)
+	NPC = require(Modules.NPC)
+	Houses = require(Modules.Houses)
+	Spells = require(Modules.Spells)
+	Story = require(Modules.Story)
+	Scenery = require(Modules.Scenery)
 end)
-local millPrompt = Util.prompt(World.millHub, "Push the sails", "Windmill", 0, 40)
-millPrompt.Triggered:Connect(function(player)
-	World.mill.boost = math.min(6, World.mill.boost + 2.4)
-	Net.notify(player, "The sails groan and pick up speed.", C(232, 220, 192))
+
+-- you play in first person, like the original
+StarterPlayer.CameraMode = Enum.CameraMode.LockFirstPerson
+local function firstPerson(p)
+	p.CameraMode = Enum.CameraMode.LockFirstPerson
+end
+Players.PlayerAdded:Connect(firstPerson)
+for _, p in ipairs(Players:GetPlayers()) do
+	firstPerson(p)
+end
+
+step("Progress", function()
+	Progress.start()
+end)
+step("World", function()
+	World.build()
+end)
+step("Scenery", function()
+	Scenery.build()
 end)
 
--- monsters: imps round the tower, slimes by the lake, wolves in the far woods, and the King in his hollow
-local T = World.TOWER
-for i = 1, 4 do
-	local a = i / 4 * math.pi * 2 + 0.6
-	Enemies.camp("imp", T + Vector3.new(math.cos(a) * 110, 0, math.sin(a) * 110), 3, 6)
-end
-Enemies.camp("slime", World.LAKE + Vector3.new(80, 0, -20), 3, 8)
-Enemies.camp("slime", World.LAKE + Vector3.new(-10, 0, -85), 3, 8)
-Enemies.camp("wolf", Vector3.new(-320, 0, -200), 4, 10)
-Enemies.camp("wolf", Vector3.new(330, 0, -260), 4, 10)
-Enemies.camp("king", World.HOLLOW + Vector3.new(0, 0, -20), 1, 0)
-for _, w in ipairs(World.WARDS) do
-	Enemies.camp("imp", w + Vector3.new(24, 0, 0), 2, 5)
-end
-
-Enemies.onKilled = function(e, player)
-	if player and player.Parent then
-		Progress.addXP(player, e.cfg.xp)
-		Progress.addGold(player, math.random(e.cfg.gold[1], e.cfg.gold[2]))
+step("Houses", function()
+	-- your own cottage by the tower, then Brookhollow's houses round the square, doors facing the well
+	Houses.build(CFrame.lookAt(World.COTTAGE, World.TOWER) * CFrame.Angles(0, math.pi, 0), Util.folder("Cottage", workspace), { noResident = true })
+	local village = Util.folder("Brookhollow", workspace)
+	local V = World.VILLAGE
+	for i = 1, 7 do
+		local a = i / 7 * math.pi * 2 + 0.3
+		local p = V + Vector3.new(math.cos(a) * 52, 0, math.sin(a) * 52)
+		Houses.build(CFrame.lookAt(p, Vector3.new(V.X, 0, V.Z)) * CFrame.Angles(0, math.pi, 0), village)
 	end
-	if e.kind == "king" then
-		Story.kingFallen(e.root.Position)
-	end
-end
+	Houses.watch()
+end)
 
-Enemies.start()
-Spells.start()
-Story.start()
-]]></ProtectedString></Properties></Item><Item class="Folder" referent="RBX17"><Properties><string name="Name">Modules</string></Properties><Item class="ModuleScript" referent="RBX8"><Properties><string name="Name">Enemies</string><ProtectedString name="Source"><![CDATA[-- Monsters: imps that lob fire, slimes that lunge, wolves that hunt in packs, and the Hollow King.
+step("Villagers", function()
+	for _ = 1, 5 do
+		NPC.villager(World.VILLAGE, 30)
+	end
+end)
+
+step("Well and windmill", function()
+	local wellCd = {}
+	Util.prompt(World.wellPart, "Drink", "Well", 0, 12).Triggered:Connect(function(player)
+		if wellCd[player] and os.clock() < wellCd[player] then
+			Net.notify(player, "The bucket is still coming up.", C(191, 227, 255))
+			return
+		end
+		wellCd[player] = os.clock() + 15
+		local _, hum = Util.alive(player)
+		if hum then
+			hum.Health = math.min(hum.MaxHealth, hum.Health + hum.MaxHealth * 0.3)
+		end
+		Net.notify(player, "Cold, and it tastes of stone. You feel better.", C(191, 227, 255))
+	end)
+	Util.prompt(World.millHub, "Push the sails", "Windmill", 0, 40).Triggered:Connect(function(player)
+		World.mill.boost = math.min(6, World.mill.boost + 2.4)
+		Net.notify(player, "The sails groan and pick up speed.", C(232, 220, 192))
+	end)
+end)
+
+step("Monsters", function()
+	for _, p in ipairs(World.IMP_CAMPS) do
+		Enemies.camp("imp", p, 3, 6)
+	end
+	Enemies.camp("slime", World.LAKE + Vector3.new(80, 0, -20), 3, 8)
+	Enemies.camp("slime", World.LAKE + Vector3.new(-10, 0, -85), 3, 8)
+	Enemies.camp("wolf", Vector3.new(-320, 0, -200), 4, 10)
+	Enemies.camp("wolf", Vector3.new(330, 0, -260), 4, 10)
+	Enemies.camp("king", World.HOLLOW + Vector3.new(0, 0, -20), 1, 0)
+	for _, w in ipairs(World.WARDS) do
+		Enemies.camp("imp", w + Vector3.new(24, 0, 0), 2, 5)
+	end
+	Enemies.onKilled = function(e, player)
+		if player and player.Parent then
+			Progress.addXP(player, e.cfg.xp)
+			Progress.addGold(player, math.random(e.cfg.gold[1], e.cfg.gold[2]))
+		end
+		if e.kind == "king" then
+			Story.kingFallen(e.root.Position)
+		end
+	end
+	Enemies.start()
+end)
+
+step("Spells", function()
+	Spells.start()
+end)
+step("Story", function()
+	Story.start()
+end)
+print("[Wizard Meadow] ready")
+]]></ProtectedString></Properties></Item><Item class="Folder" referent="RBX23"><Properties><string name="Name">Modules</string></Properties><Item class="ModuleScript" referent="RBX13"><Properties><string name="Name">Enemies</string><ProtectedString name="Source"><![CDATA[-- Monsters: imps that lob fire, slimes that lunge, wolves that hunt in packs, and the Hollow King.
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local Debris = game:GetService("Debris")
@@ -810,7 +1439,7 @@ function Enemies.start()
 end
 
 return Enemies
-]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX9"><Properties><string name="Name">Houses</string><ProtectedString name="Source"><![CDATA[-- Houses you can walk into: a hinged door, a plank floor, a bed, a hearth with a real fire,
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX14"><Properties><string name="Name">Houses</string><ProtectedString name="Source"><![CDATA[-- Houses you can walk into: a hinged door, a plank floor, a bed, a hearth with a real fire,
 -- a table with stools you can sit on, drawers to search, and often someone who lives there.
 local TweenService = game:GetService("TweenService")
 local Players = game:GetService("Players")
@@ -830,7 +1459,8 @@ local ROOFS = { C(160, 64, 48), C(70, 84, 120), C(120, 80, 50) }
 local BLANKETS = { C(150, 58, 46), C(58, 90, 138), C(90, 122, 58), C(138, 106, 42) }
 
 -- `cf` is the house centre on the ground; the door faces the house's local +Z.
-function Houses.build(cf, folder)
+function Houses.build(cf, folder, opts)
+	opts = opts or {}
 	local f = Instance.new("Model")
 	f.Name = "House"
 	f.Parent = folder
@@ -989,7 +1619,7 @@ function Houses.build(cf, folder)
 		end)
 	end)
 	-- a little under two thirds of homes have someone in
-	if math.random() < 0.65 then
+	if not opts.noResident and math.random() < 0.65 then
 		house.resident = NPC.resident(house)
 	end
 	Houses.list[#Houses.list + 1] = house
@@ -1026,7 +1656,7 @@ function Houses.watch()
 end
 
 return Houses
-]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX10"><Properties><string name="Name">NPC</string><ProtectedString name="Source"><![CDATA[-- The people of Meadowvale: villagers who wander the square, and residents who live their day indoors.
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX15"><Properties><string name="Name">NPC</string><ProtectedString name="Source"><![CDATA[-- The people of Meadowvale: villagers who wander the square, and residents who live their day indoors.
 local Players = game:GetService("Players")
 local Lighting = game:GetService("Lighting")
 local Util = require(script.Parent.Util)
@@ -1234,7 +1864,7 @@ function NPC.greet(p, player)
 end
 
 return NPC
-]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX11"><Properties><string name="Name">Net</string><ProtectedString name="Source"><![CDATA[-- The remote events the server and clients talk through.
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX16"><Properties><string name="Name">Net</string><ProtectedString name="Source"><![CDATA[-- The remote events the server and clients talk through.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Net = {}
 local folder = ReplicatedStorage:FindFirstChild("Remotes") or Instance.new("Folder")
@@ -1246,7 +1876,8 @@ folder.Parent = ReplicatedStorage
 -- Bubble: server -> client (part, text) speech over someone's head
 -- Fade: server -> client (seconds) fade to black and back
 -- Story: server -> client (chapter index, event) story beats and cutscenes
-for _, name in ipairs({ "Cast", "Notify", "Bubble", "Fade", "Story" }) do
+-- Begin: client -> server (fresh) when the player leaves the title screen
+for _, name in ipairs({ "Cast", "Notify", "Bubble", "Fade", "Story", "Begin" }) do
 	if not folder:FindFirstChild(name) then
 		local r = Instance.new("RemoteEvent")
 		r.Name = name
@@ -1267,7 +1898,7 @@ function Net.bubble(player, part, text)
 end
 
 return Net
-]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX12"><Properties><string name="Name">Progress</string><ProtectedString name="Source"><![CDATA[-- Levels, experience and gold, saved between visits.
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX17"><Properties><string name="Name">Progress</string><ProtectedString name="Source"><![CDATA[-- Levels, experience and gold, saved between visits.
 local Players = game:GetService("Players")
 local DataStoreService = game:GetService("DataStoreService")
 local Net = require(script.Parent.Net)
@@ -1295,9 +1926,14 @@ function Progress.load(player)
 		end
 	end
 	data = data or {}
+	-- attributes first, so the title screen can trust them as soon as leaderstats appears
+	player:SetAttribute("Level", data.level or 1)
+	player:SetAttribute("XP", data.xp or 0)
+	player:SetAttribute("Chapter", data.chapter or 1)
+	player:SetAttribute("Wards", data.wards or 0)
+	player:SetAttribute("SeenIntro", data.seenIntro or false)
 	local ls = Instance.new("Folder")
 	ls.Name = "leaderstats"
-	ls.Parent = player
 	local lv = Instance.new("IntValue")
 	lv.Name = "Level"
 	lv.Value = data.level or 1
@@ -1306,11 +1942,26 @@ function Progress.load(player)
 	gold.Name = "Gold"
 	gold.Value = data.gold or 0
 	gold.Parent = ls
-	player:SetAttribute("Level", lv.Value)
-	player:SetAttribute("XP", data.xp or 0)
-	player:SetAttribute("Chapter", data.chapter or 1)
-	player:SetAttribute("Wards", data.wards or 0)
-	player:SetAttribute("SeenIntro", data.seenIntro or false)
+	ls.Parent = player
+end
+
+function Progress.reset(player)
+	local ls = player:FindFirstChild("leaderstats")
+	if not ls then
+		return
+	end
+	ls.Level.Value = 1
+	ls.Gold.Value = 0
+	player:SetAttribute("Level", 1)
+	player:SetAttribute("XP", 0)
+	player:SetAttribute("Chapter", 1)
+	player:SetAttribute("Wards", 0)
+	player:SetAttribute("SeenIntro", false)
+	local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	if hum then
+		hum.MaxHealth = 100
+		hum.Health = 100
+	end
 end
 
 function Progress.save(player)
@@ -1402,7 +2053,195 @@ function Progress.start()
 end
 
 return Progress
-]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX13"><Properties><string name="Name">Spells</string><ProtectedString name="Source"><![CDATA[-- Spells, cast on the server so nobody can cheat their damage up.
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX18"><Properties><string name="Name">Scenery</string><ProtectedString name="Source"><![CDATA[-- The small things that make the meadow feel lived in: ruins and standing stones by the tower,
+-- a farm with fences and crops, flowers, rocks, bushes, signposts, haystacks, crates and a market stall.
+local Util = require(script.Parent.Util)
+local Places = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Config")).Places
+
+local Scenery = {}
+local C = Color3.fromRGB
+local M = Enum.Material
+local rand = Random.new(7)
+
+local function r(a, b)
+	return a + rand:NextNumber() * (b - a)
+end
+
+-- crumbling stone walls with gaps, near the tower
+local function ruins(f)
+	local o = Places.ruins
+	local walls = { { Vector3.new(0, 0, 0), 0, 26 }, { Vector3.new(13, 0, 12), math.pi / 2, 22 }, { Vector3.new(-13, 0, 10), math.pi / 2, 16 } }
+	for _, w in ipairs(walls) do
+		local base = CFrame.new(o + w[1]) * CFrame.Angles(0, w[2], 0)
+		for x = -w[3] / 2, w[3] / 2 - 2, 2.2 do
+			local h = math.floor(r(1, 6))
+			for y = 0, h - 1 do
+				if rand:NextNumber() > 0.12 then
+					Util.part({ Size = Vector3.new(2.1, 1.6, 2), CFrame = base * CFrame.new(x + (y % 2) * 1.1, y * 1.6 + 0.8, 0) * CFrame.Angles(0, r(-0.05, 0.05), 0),
+						Material = M.Cobblestone, Color = C(118 + y * 4, 116 + y * 4, 110 + y * 4), Parent = f })
+				end
+			end
+		end
+	end
+	for _ = 1, 12 do
+		Util.part({ Size = Vector3.new(r(1, 2), r(0.8, 1.4), r(1, 2)), CFrame = CFrame.new(o + Vector3.new(r(-16, 16), 0.5, r(-6, 18))) * CFrame.Angles(r(0, 1), r(0, 6), r(0, 1)),
+			Material = M.Cobblestone, Color = C(112, 110, 104), Parent = f })
+	end
+end
+
+-- a ring of standing stones, the first thing you see when you wake
+local function stones(f)
+	local o = Places.stones
+	for k = 1, 9 do
+		local a = k / 9 * math.pi * 2
+		local h = r(8, 13)
+		Util.part({ Size = Vector3.new(3, h, 2), CFrame = CFrame.new(o + Vector3.new(math.cos(a) * 16, h / 2 - 0.5, math.sin(a) * 16)) * CFrame.Angles(r(-0.08, 0.08), -a, r(-0.08, 0.08)),
+			Material = M.Slate, Color = C(126, 124, 132), Parent = f })
+		if k % 3 == 0 then
+			local b = (k + 1) / 9 * math.pi * 2
+			local m = (Vector3.new(math.cos(a), 0, math.sin(a)) + Vector3.new(math.cos(b), 0, math.sin(b))) * 8
+			Util.part({ Size = Vector3.new(12, 2, 2.4), CFrame = CFrame.new(o + m + Vector3.new(0, h + 0.5, 0)) * CFrame.Angles(0, -(a + b) / 2 + math.pi / 2, 0),
+				Material = M.Slate, Color = C(116, 114, 122), Parent = f })
+		end
+	end
+end
+
+local function fence(a, b, f)
+	local d = b - a
+	local n = math.max(1, math.floor(d.Magnitude / 6))
+	for k = 0, n do
+		Util.part({ Size = Vector3.new(0.6, 4, 0.6), Position = a + d * (k / n) + Vector3.new(0, 2, 0), Material = M.Wood, Color = C(110, 78, 48), Parent = f })
+	end
+	for _, y in ipairs({ 1.6, 3.2 }) do
+		Util.part({ Size = Vector3.new(0.3, 0.5, d.Magnitude), CFrame = CFrame.lookAt(a + d / 2 + Vector3.new(0, y, 0), b + Vector3.new(0, y, 0)), Material = M.WoodPlanks, Color = C(130, 92, 58), Parent = f })
+	end
+end
+
+-- a farm behind the cottage: a fenced field of crop rows and a haystack
+local function farm(f)
+	local o = Places.cottage + Vector3.new(-40, 0, 10)
+	local w, d = 34, 26
+	local c = { o + Vector3.new(-w / 2, 0, -d / 2), o + Vector3.new(w / 2, 0, -d / 2), o + Vector3.new(w / 2, 0, d / 2), o + Vector3.new(-w / 2, 0, d / 2) }
+	for i = 1, 4 do
+		if i ~= 3 then
+			fence(c[i], c[i % 4 + 1], f)
+		end
+	end
+	for row = -d / 2 + 3, d / 2 - 3, 3 do
+		Util.part({ Size = Vector3.new(w - 4, 0.6, 1.4), Position = o + Vector3.new(0, 0.3, row), Material = M.Ground, Color = C(96, 70, 46), Parent = f })
+		for x = -w / 2 + 3, w / 2 - 3, 2 do
+			Util.part({ Size = Vector3.new(0.9, r(1, 1.8), 0.9), Position = o + Vector3.new(x, 1.2, row), Material = M.Grass, Color = C(110, 170, 70), CanCollide = false, Parent = f })
+		end
+	end
+	for k = 1, 2 do
+		Util.cylinder(o + Vector3.new(w / 2 + 6, 0, -6 + k * 7), 3.6, 2.4, { Material = M.Grass, Color = C(214, 184, 96), Parent = f })
+	end
+end
+
+local FLOWER = { C(250, 120, 170), C(120, 160, 255), C(255, 255, 240), C(255, 210, 90), C(190, 120, 240) }
+local function flowers(f)
+	local avoid = { Places.tower, Places.village, Places.hollow, Places.lake }
+	for _ = 1, 70 do
+		local a, d = rand:NextNumber() * math.pi * 2, r(30, 420)
+		local center = Vector3.new(math.cos(a) * d, 0, math.sin(a) * d)
+		local ok = true
+		for _, q in ipairs(avoid) do
+			if (center - Vector3.new(q.X, 0, q.Z)).Magnitude < 40 then
+				ok = false
+			end
+		end
+		if ok then
+			local col = FLOWER[rand:NextInteger(1, #FLOWER)]
+			for _ = 1, rand:NextInteger(6, 12) do
+				local p = center + Vector3.new(r(-5, 5), 0, r(-5, 5))
+				Util.part({ Size = Vector3.new(0.15, 1, 0.15), Position = p + Vector3.new(0, 0.5, 0), Material = M.Grass, Color = C(80, 140, 60), CanCollide = false, CastShadow = false, Parent = f })
+				Util.ball(p + Vector3.new(0, 1.1, 0), 0.32, { Material = M.SmoothPlastic, Color = col, CanCollide = false, CastShadow = false, Parent = f })
+			end
+		end
+	end
+end
+
+local function rocksAndBushes(f)
+	for _ = 1, 60 do
+		local a, d = rand:NextNumber() * math.pi * 2, r(40, 520)
+		local p = Vector3.new(math.cos(a) * d, 0, math.sin(a) * d)
+		if rand:NextNumber() < 0.5 then
+			local s = r(1.5, 4)
+			Util.part({ Size = Vector3.new(s * r(1, 1.6), s, s * r(1, 1.4)), CFrame = CFrame.new(p + Vector3.new(0, s * 0.3, 0)) * CFrame.Angles(r(0, 0.4), r(0, 6), r(0, 0.4)),
+				Material = M.Slate, Color = C(120, 118, 114), Parent = f })
+		else
+			for k = 1, 3 do
+				Util.ball(p + Vector3.new(r(-1.5, 1.5), 1.2 + k * 0.2, r(-1.5, 1.5)), r(1.4, 2.2), { Material = M.Grass, Color = C(70 + k * 10, 130 + k * 10, 56), CanCollide = false, Parent = f })
+			end
+		end
+	end
+end
+
+-- signposts where the paths leave the tower
+local function signpost(pos, names, f)
+	Util.part({ Size = Vector3.new(0.7, 10, 0.7), Position = pos + Vector3.new(0, 5, 0), Material = M.Wood, Color = C(70, 46, 28), Parent = f })
+	for i, n in ipairs(names) do
+		local dir = (Vector3.new(n[2].X, 0, n[2].Z) - pos).Unit
+		local arm = Util.part({ Size = Vector3.new(6, 1.4, 0.3), CFrame = CFrame.lookAt(pos, pos + dir) * CFrame.Angles(0, math.pi / 2, 0) * CFrame.new(3, 9.2 - i * 1.7, 0),
+			Material = M.WoodPlanks, Color = C(150, 112, 72), Parent = f })
+		for _, face in ipairs({ Enum.NormalId.Front, Enum.NormalId.Back }) do
+			local g = Instance.new("SurfaceGui")
+			g.Face = face
+			g.CanvasSize = Vector2.new(300, 70)
+			g.Parent = arm
+			local t = Instance.new("TextLabel")
+			t.Size = UDim2.fromScale(1, 1)
+			t.BackgroundTransparency = 1
+			t.Text = n[1]
+			t.Font = Enum.Font.Fantasy
+			t.TextScaled = true
+			t.TextColor3 = C(40, 24, 12)
+			t.Parent = g
+		end
+	end
+end
+
+-- market stall, crates and barrels in the village
+local function village(f)
+	local V = Places.village
+	local s = CFrame.new(V + Vector3.new(-18, 0, 14)) * CFrame.Angles(0, 0.4, 0)
+	for _, x in ipairs({ -4, 4 }) do
+		for _, z in ipairs({ -2.5, 2.5 }) do
+			Util.part({ Size = Vector3.new(0.5, 7, 0.5), CFrame = s * CFrame.new(x, 3.5, z), Material = M.Wood, Color = C(100, 70, 44), Parent = f })
+		end
+	end
+	Util.part({ Size = Vector3.new(9, 0.6, 5.6), CFrame = s * CFrame.new(0, 3, 0), Material = M.WoodPlanks, Color = C(150, 110, 70), Parent = f })
+	for k = 0, 4 do
+		Util.part({ Size = Vector3.new(1.8, 0.3, 6.4), CFrame = s * CFrame.new(-3.6 + k * 1.8, 7.2, 0) * CFrame.Angles(0.12, 0, 0), Material = M.Fabric, Color = k % 2 == 0 and C(190, 60, 50) or C(240, 230, 210), Parent = f })
+	end
+	for k = 1, 6 do
+		Util.ball((s * CFrame.new(-3 + k, 3.6, r(-1, 1))).Position, 0.45, { Material = M.SmoothPlastic, Color = k % 2 == 0 and C(220, 60, 40) or C(240, 170, 40), Parent = f })
+	end
+	for k = 1, 8 do
+		local a = rand:NextNumber() * math.pi * 2
+		local p = V + Vector3.new(math.cos(a) * r(30, 40), 0, math.sin(a) * r(30, 40))
+		if rand:NextNumber() < 0.5 then
+			Util.part({ Size = Vector3.new(2.4, 2.4, 2.4), CFrame = CFrame.new(p + Vector3.new(0, 1.2, 0)) * CFrame.Angles(0, r(0, 6), 0), Material = M.WoodPlanks, Color = C(150, 110, 66), Parent = f })
+		else
+			Util.cylinder(p, 3, 1.2, { Material = M.WoodPlanks, Color = C(120, 80, 46), Parent = f })
+		end
+	end
+end
+
+function Scenery.build()
+	local f = Util.folder("Scenery", workspace)
+	ruins(f)
+	stones(f)
+	farm(f)
+	flowers(f)
+	rocksAndBushes(f)
+	village(f)
+	signpost(Places.tower + Vector3.new(16, 0, 30), { { "Brookhollow", Places.village }, { "Crown Hollow", Places.hollow }, { "The Lake", Places.lake } }, f)
+	signpost(Places.village + Vector3.new(-40, 0, -14), { { "Old Tower", Places.tower }, { "Crown Hollow", Places.hollow } }, f)
+end
+
+return Scenery
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX19"><Properties><string name="Name">Spells</string><ProtectedString name="Source"><![CDATA[-- Spells, cast on the server so nobody can cheat their damage up.
 local RunService = game:GetService("RunService")
 local Debris = game:GetService("Debris")
 local TweenService = game:GetService("TweenService")
@@ -1454,8 +2293,8 @@ end
 
 local cast = {}
 
-function cast.fireball(player, s, root, aim)
-	local from = root.Position + Vector3.new(0, 1.5, 0) + root.CFrame.LookVector * 2
+function cast.fireball(player, s, root, aim, origin)
+	local from = origin or (root.Position + Vector3.new(0, 1.5, 0) + root.CFrame.LookVector * 2)
 	local dir = (aim - from)
 	dir = dir.Magnitude > 0.1 and dir.Unit or root.CFrame.LookVector
 	local ball = Util.ball(from, 0.9, { Material = M.Neon, Color = s.color, CanCollide = false, CanQuery = false })
@@ -1577,7 +2416,7 @@ function cast.meteor(player, s, root, aim)
 end
 
 function Spells.start()
-	Net.get("Cast").OnServerEvent:Connect(function(player, id, aim)
+	Net.get("Cast").OnServerEvent:Connect(function(player, id, aim, origin)
 		local s = Config.SpellById[id]
 		local root = Util.alive(player)
 		if not s or not root or typeof(aim) ~= "Vector3" then
@@ -1592,12 +2431,16 @@ function Spells.start()
 			return
 		end
 		lastCast[key] = now
-		cast[id](player, s, root, aim)
+		-- the spell leaves from the tip of your staff, if that is really where your staff is
+		if typeof(origin) ~= "Vector3" or (origin - root.Position).Magnitude > 9 then
+			origin = nil
+		end
+		cast[id](player, s, root, aim, origin)
 	end)
 end
 
 return Spells
-]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX14"><Properties><string name="Name">Story</string><ProtectedString name="Source"><![CDATA[-- The story, one chapter at a time, for each player.
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX20"><Properties><string name="Name">Story</string><ProtectedString name="Source"><![CDATA[-- The story, one chapter at a time, for each player.
 local Players = game:GetService("Players")
 local Net = require(script.Parent.Net)
 local Util = require(script.Parent.Util)
@@ -1618,26 +2461,16 @@ end
 
 function Story.start()
 	-- when you first arrive, the opening plays once
-	local function intro(player)
-		player:WaitForChild("leaderstats")
+	-- leaving the title screen: a fresh start wipes progress; the opening plays the first time
+	Net.get("Begin").OnServerEvent:Connect(function(player, fresh)
+		if fresh then
+			Progress.reset(player)
+		end
 		if not player:GetAttribute("SeenIntro") then
 			player:SetAttribute("SeenIntro", true)
-			task.wait(2)
 			Net.get("Story"):FireClient(player, 1, "waking")
 		end
-	end
-	local function joined(player)
-		player.CharacterAdded:Connect(function()
-			intro(player)
-		end)
-		if player.Character then
-			task.spawn(intro, player)
-		end
-	end
-	Players.PlayerAdded:Connect(joined)
-	for _, p in ipairs(Players:GetPlayers()) do
-		joined(p)
-	end
+	end)
 	-- chapter 1 ends at level 3
 	Progress.onLevel = function(player, level)
 		if level >= 3 then
@@ -1686,7 +2519,7 @@ function Story.kingFallen(position)
 end
 
 return Story
-]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX15"><Properties><string name="Name">Util</string><ProtectedString name="Source"><![CDATA[-- Small helpers for building the world out of parts.
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX21"><Properties><string name="Name">Util</string><ProtectedString name="Source"><![CDATA[-- Small helpers for building the world out of parts.
 local Util = {}
 
 -- A part with the given properties; anchored and smooth unless told otherwise.
@@ -1736,6 +2569,8 @@ function Util.prompt(parent, action, object, hold, distance)
 	pp.HoldDuration = hold or 0
 	pp.MaxActivationDistance = distance or 9
 	pp.RequiresLineOfSight = false
+	-- drawn by the client, in the same style as the original game
+	pp.Style = Enum.ProximityPromptStyle.Custom
 	pp.Parent = parent
 	return pp
 end
@@ -1775,7 +2610,7 @@ function Util.alive(player)
 end
 
 return Util
-]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX16"><Properties><string name="Name">World</string><ProtectedString name="Source"><![CDATA[-- Builds Meadowvale: the meadow, the lake, the Old Tower, the ward stones, the woods,
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX22"><Properties><string name="Name">World</string><ProtectedString name="Source"><![CDATA[-- Builds Meadowvale: the meadow, the lake, the Old Tower, the ward stones, the woods,
 -- Brookhollow village, the windmill and well, and Crown Hollow to the south.
 local Lighting = game:GetService("Lighting")
 local RunService = game:GetService("RunService")
@@ -1788,6 +2623,10 @@ World.VILLAGE = Places.village
 World.HOLLOW = Places.hollow
 World.LAKE = Places.lake
 World.WARDS = Places.wards
+World.COTTAGE = Places.cottage
+World.RUINS = Places.ruins
+World.STONES = Places.stones
+World.IMP_CAMPS = Places.impCamps
 World.wardParts = {}
 World.lanterns = {}
 
@@ -1851,9 +2690,11 @@ local function tower()
 	Util.cylinder(base - Vector3.new(0, 1, 0), 3, 17, { Material = M.Cobblestone, Color = C(120, 116, 110), Parent = f })
 	Util.cylinder(base, 64, 13, { Material = M.Cobblestone, Color = C(150, 146, 138), Parent = f })
 	-- the roof: stacked rings that narrow to a point
-	for i = 0, 7 do
-		Util.cylinder(base + Vector3.new(0, 64 + i * 3, 0), 3, 15 - i * 1.9, { Material = M.Slate, Color = C(52, 62, 96), Parent = f })
+	for i = 0, 15 do
+		Util.cylinder(base + Vector3.new(0, 64 + i * 1.6, 0), 1.7, 15.5 - i * 0.95, { Material = M.Slate, Color = C(52, 62, 96), Parent = f })
 	end
+	Util.ball(base + Vector3.new(0, 91, 0), 0.9, { Material = M.Metal, Color = C(217, 164, 65), Parent = f })
+	Util.cylinder(base + Vector3.new(0, 63, 0), 1.2, 14.2, { Material = M.Cobblestone, Color = C(110, 106, 100), Parent = f })
 	Util.part({ Size = Vector3.new(5, 9, 1), Position = base + Vector3.new(0, 4.5, 13), Color = C(80, 52, 30), Material = M.WoodPlanks, Parent = f })
 	for i = 1, 4 do
 		local a = i / 4 * math.pi * 2 + 0.4
@@ -1916,7 +2757,7 @@ end
 
 local function woods()
 	local f = Util.folder("Trees", workspace)
-	local avoid = { World.TOWER, World.VILLAGE, World.HOLLOW, World.LAKE, World.WARDS[1], World.WARDS[2], World.WARDS[3] }
+	local avoid = { World.TOWER, World.VILLAGE, World.HOLLOW, World.LAKE, World.WARDS[1], World.WARDS[2], World.WARDS[3], World.COTTAGE, World.RUINS, World.STONES, World.COTTAGE + Vector3.new(-40, 0, 10) }
 	local placed = 0
 	while placed < 170 do
 		local a, r = math.random() * math.pi * 2, 60 + math.random() * 470
@@ -1936,7 +2777,7 @@ end
 
 local function well(pos, f)
 	Util.cylinder(pos, 3, 4, { Material = M.Cobblestone, Color = C(130, 126, 120), Parent = f })
-	Util.cylinder(pos + Vector3.new(0, 2.2, 0), 1, 3.2, { Material = M.Water, Color = C(40, 90, 130), Transparency = 0.2, Parent = f })
+	Util.cylinder(pos + Vector3.new(0, 2.2, 0), 1, 3.2, { Material = M.Glass, Color = C(40, 90, 130), Transparency = 0.3, Parent = f })
 	for _, sx in ipairs({ -1, 1 }) do
 		Util.part({ Size = Vector3.new(0.6, 7, 0.6), Position = pos + Vector3.new(sx * 3.4, 5.5, 0), Material = M.Wood, Color = C(90, 60, 38), Parent = f })
 	end
@@ -2038,6 +2879,14 @@ end
 
 function World.build()
 	atmosphere()
+	pcall(function()
+		workspace.Terrain.Decoration = true
+	end)
+	local clouds = workspace.Terrain:FindFirstChildOfClass("Clouds") or Instance.new("Clouds")
+	clouds.Cover = 0.55
+	clouds.Density = 0.55
+	clouds.Color = C(255, 255, 255)
+	clouds.Parent = workspace.Terrain
 	terrain()
 	tower()
 	wards()
@@ -2079,7 +2928,8 @@ function World.build()
 end
 
 return World
-]]></ProtectedString></Properties></Item></Item></Item><Item class="StarterPlayer" referent="RBX21"><Properties><string name="Name">StarterPlayer</string></Properties><Item class="StarterPlayerScripts" referent="RBX20"><Properties><string name="Name">StarterPlayerScripts</string></Properties><Item class="LocalScript" referent="RBX19"><Properties><string name="Name">Client</string><ProtectedString name="Source"><![CDATA[-- Wizard Meadow, on your side: controls, spells, the screen, Pip, cutscenes and speech bubbles.
+]]></ProtectedString></Properties></Item></Item></Item><Item class="StarterPlayer" referent="RBX27"><Properties><string name="Name">StarterPlayer</string></Properties><Item class="StarterPlayerScripts" referent="RBX26"><Properties><string name="Name">StarterPlayerScripts</string></Properties><Item class="LocalScript" referent="RBX25"><Properties><string name="Name">Client</string><ProtectedString name="Source"><![CDATA[-- Wizard Meadow, on your side: the title screen, first-person controls, the staff in your hand,
+-- spells, the screen, Pip, the minimap, prompts, cutscenes and speech bubbles.
 local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
 local RunService = game:GetService("RunService")
@@ -2090,9 +2940,14 @@ local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Co
 local Modules = ReplicatedStorage:WaitForChild("ClientModules")
 local HUD = require(Modules:WaitForChild("HUD"))
 local Cutscene = require(Modules:WaitForChild("Cutscene"))
+local Viewmodel = require(Modules:WaitForChild("Viewmodel"))
+local Fairy = require(Modules:WaitForChild("Fairy"))
+local Minimap = require(Modules:WaitForChild("Minimap"))
+local Prompts = require(Modules:WaitForChild("Prompts"))
+local Title = require(Modules:WaitForChild("Title"))
 local RemoteFolder = ReplicatedStorage:WaitForChild("Remotes")
 local Remotes = {}
-for _, n in ipairs({ "Cast", "Notify", "Bubble", "Fade", "Story" }) do
+for _, n in ipairs({ "Cast", "Notify", "Bubble", "Fade", "Story", "Begin" }) do
 	Remotes[n] = RemoteFolder:WaitForChild(n)
 end
 
@@ -2101,6 +2956,11 @@ local camera = workspace.CurrentCamera
 local C = Color3.fromRGB
 
 HUD.build()
+Minimap.build(HUD.play, HUD.new)
+Prompts.start(HUD)
+Viewmodel.start()
+Fairy.start()
+Fairy.visible = false
 
 -- ── stats on screen ──
 local function level()
@@ -2108,12 +2968,11 @@ local function level()
 end
 local function refreshStats()
 	local lv = level()
-	HUD.level.Text = "Level " .. lv
+	HUD.level.Text = "Lv " .. lv
 	local xp, need = player:GetAttribute("XP") or 0, Config.xpToNext(lv)
 	HUD.xp.Size = UDim2.fromScale(math.clamp(xp / need, 0, 1), 1)
-	HUD.xpText.Text = xp .. " / " .. need .. " XP"
 	local ls = player:FindFirstChild("leaderstats")
-	HUD.gold.Text = (ls and ls:FindFirstChild("Gold") and ls.Gold.Value or 0) .. " gold"
+	HUD.gold.Text = "• " .. (ls and ls:FindFirstChild("Gold") and ls.Gold.Value or 0)
 	for i, s in ipairs(Config.Spells) do
 		HUD.slots[i].lock.Visible = lv < s.level
 	end
@@ -2122,17 +2981,12 @@ end
 for _, a in ipairs({ "Level", "XP", "Chapter", "Wards" }) do
 	player:GetAttributeChangedSignal(a):Connect(refreshStats)
 end
-task.spawn(function()
-	local ls = player:WaitForChild("leaderstats")
-	ls:WaitForChild("Gold").Changed:Connect(refreshStats)
-	refreshStats()
-end)
 
 local function watchHealth(char)
 	local hum = char:WaitForChild("Humanoid")
 	local function upd()
 		HUD.hp.Size = UDim2.fromScale(math.clamp(hum.Health / hum.MaxHealth, 0, 1), 1)
-		HUD.hpText.Text = math.floor(hum.Health + 0.5) .. " / " .. math.floor(hum.MaxHealth)
+		HUD.hpText.Text = tostring(math.floor(hum.Health + 0.5))
 	end
 	hum.HealthChanged:Connect(upd)
 	hum:GetPropertyChangedSignal("MaxHealth"):Connect(upd)
@@ -2146,20 +3000,30 @@ end
 -- ── spells ──
 local selected = 1
 local lastCast = {}
-HUD.setSelected(selected)
+
+local function pickSpell(i)
+	local s = Config.Spells[i]
+	if s then
+		selected = i
+		HUD.setSelected(i)
+		Viewmodel.setColor(s.color)
+	end
+end
+pickSpell(1)
 
 local function aimFrom(screenPos, isTouch)
 	-- mouse positions include the top bar; touch positions do not
 	local ray = isTouch and camera:ScreenPointToRay(screenPos.X, screenPos.Y) or camera:ViewportPointToRay(screenPos.X, screenPos.Y)
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
-	params.FilterDescendantsInstances = { player.Character }
+	params.FilterDescendantsInstances = { player.Character, camera }
 	local hit = workspace:Raycast(ray.Origin, ray.Direction * 600, params)
 	return hit and hit.Position or (ray.Origin + ray.Direction * 200)
 end
 
+local playing = false
 local function cast(screenPos, isTouch)
-	if Cutscene.playing then
+	if not playing or Cutscene.playing then
 		return
 	end
 	local s = Config.Spells[selected]
@@ -2172,14 +3036,8 @@ local function cast(screenPos, isTouch)
 		return
 	end
 	lastCast[s.id] = now
-	Remotes.Cast:FireServer(s.id, aimFrom(screenPos, isTouch))
-end
-
-local function pickSpell(i)
-	if Config.Spells[i] then
-		selected = i
-		HUD.setSelected(i)
-	end
+	Viewmodel.cast()
+	Remotes.Cast:FireServer(s.id, aimFrom(screenPos, isTouch), Viewmodel.tip())
 end
 
 for i, s in ipairs(HUD.slots) do
@@ -2199,29 +3057,36 @@ UserInputService.InputBegan:Connect(function(input, processed)
 		end
 	end
 	if input.UserInputType == Enum.UserInputType.MouseButton1 then
-		cast(UserInputService:GetMouseLocation())
+		-- in first person the mouse is locked to the centre: you cast at the crosshair
+		cast(camera.ViewportSize / 2)
 	elseif input.KeyCode == Enum.KeyCode.ButtonR2 then
 		cast(camera.ViewportSize / 2)
-	elseif input.KeyCode == Enum.KeyCode.DPadRight then
+	elseif input.KeyCode == Enum.KeyCode.DPadRight or input.KeyCode == Enum.KeyCode.Q then
 		pickSpell(selected % #Config.Spells + 1)
 	elseif input.KeyCode == Enum.KeyCode.DPadLeft then
 		pickSpell((selected - 2) % #Config.Spells + 1)
 	end
 end)
--- on a phone, tap the ground to cast there
+UserInputService.InputChanged:Connect(function(input, processed)
+	if not processed and input.UserInputType == Enum.UserInputType.MouseWheel then
+		pickSpell((selected - 1 - math.sign(input.Position.Z)) % #Config.Spells + 1)
+	end
+end)
+-- on a phone, tap where you want the spell to land
 UserInputService.TouchTapInWorld:Connect(function(pos, processed)
 	if not processed then
 		cast(pos, true)
 	end
 end)
 
--- cooldown shading on the spell bar
 RunService.RenderStepped:Connect(function()
 	local now = os.clock()
 	for i, s in ipairs(Config.Spells) do
 		local t = lastCast[s.id] and (now - lastCast[s.id]) / s.cooldown or 1
 		HUD.slots[i].cd.Size = UDim2.fromScale(1, math.clamp(1 - t, 0, 1))
 	end
+	Viewmodel.visible = playing and not Cutscene.playing
+	Fairy.visible = playing and not Cutscene.playing
 end)
 
 -- ── messages from the server ──
@@ -2243,9 +3108,8 @@ Remotes.Bubble.OnClientEvent:Connect(function(part, text)
 		TextChatService:DisplayBubble(part, text)
 	end)
 	if not ok then
-		-- older chat: a simple floating label instead
 		local g = Instance.new("BillboardGui")
-		g.Size = UDim2.fromOffset(260, 60)
+		g.Size = UDim2.fromOffset(260, 64)
 		g.StudsOffset = Vector3.new(0, 3, 0)
 		g.Parent = part
 		local l = Instance.new("TextLabel")
@@ -2270,50 +3134,7 @@ Remotes.Fade.OnClientEvent:Connect(function(t)
 	end)
 end)
 
--- ── Pip: a little fairy who floats at your shoulder and teaches you the basics ──
-local pip = Instance.new("Part")
-pip.Shape = Enum.PartType.Ball
-pip.Size = Vector3.new(0.6, 0.6, 0.6)
-pip.Material = Enum.Material.Neon
-pip.Color = C(255, 170, 210)
-pip.Anchored = true
-pip.CanCollide = false
-pip.CanQuery = false
-pip.CastShadow = false
-pip.Parent = workspace
-local pipLight = Instance.new("PointLight")
-pipLight.Color = C(255, 190, 220)
-pipLight.Range = 10
-pipLight.Brightness = 1.2
-pipLight.Parent = pip
-for _, sx in ipairs({ -1, 1 }) do
-	local wing = Instance.new("Part")
-	wing.Size = Vector3.new(0.9, 0.6, 0.05)
-	wing.Material = Enum.Material.Glass
-	wing.Transparency = 0.4
-	wing.Color = C(220, 240, 255)
-	wing.CanCollide = false
-	wing.CanQuery = false
-	wing.Anchored = true
-	wing.Name = sx < 0 and "WingL" or "WingR"
-	wing.Parent = pip
-end
-local pipPos = Vector3.zero
-RunService.RenderStepped:Connect(function(dt)
-	local char = player.Character
-	local head = char and char:FindFirstChild("Head")
-	if not head then
-		return
-	end
-	local t = os.clock()
-	local want = head.Position + head.CFrame.RightVector * 2.4 + Vector3.new(0, 1.2 + math.sin(t * 2) * 0.3, 0)
-	pipPos = pipPos:Lerp(want, math.min(1, dt * 4))
-	pip.CFrame = CFrame.new(pipPos) * CFrame.Angles(0, head.Orientation.Y * math.pi / 180, 0)
-	local flap = math.sin(t * 30) * 0.6
-	pip.WingL.CFrame = pip.CFrame * CFrame.new(-0.45, 0.1, 0.1) * CFrame.Angles(0, flap, 0.4)
-	pip.WingR.CFrame = pip.CFrame * CFrame.new(0.45, 0.1, 0.1) * CFrame.Angles(0, -flap, -0.4)
-end)
-
+-- ── Pip's tips ──
 local tip = 0
 local function showTip()
 	tip = tip + 1
@@ -2323,25 +3144,47 @@ local function showTip()
 	end
 	HUD.pip.Visible = true
 	HUD.pipText.Text = Config.PipTips[tip]
+	HUD.pipCount.Text = tip .. " / " .. #Config.PipTips
 end
 HUD.pipNext.Activated:Connect(showTip)
 HUD.pipSkip.Activated:Connect(function()
 	tip = #Config.PipTips
 	HUD.pip.Visible = false
 end)
+UserInputService.InputBegan:Connect(function(input, processed)
+	if not processed and HUD.pip.Visible and (input.KeyCode == Enum.KeyCode.Return or input.KeyCode == Enum.KeyCode.KeypadEnter) then
+		showTip()
+	elseif not processed and HUD.pip.Visible and input.KeyCode == Enum.KeyCode.T then
+		tip = #Config.PipTips
+		HUD.pip.Visible = false
+	end
+end)
 
 -- ── the story ──
 Remotes.Story.OnClientEvent:Connect(function(chapter, event)
 	Cutscene.play(event, function()
 		local c = Config.Story[chapter]
-		if c then
-			HUD.showBanner(HUD.banner, c.title, C(255, 233, 168))
-			HUD.showBanner(HUD.banner2, c.objective, C(255, 240, 210))
+		if c and event ~= "ending" then
+			HUD.showBanner(HUD.banner, c.title, C(235, 196, 110))
+			HUD.showBanner(HUD.banner2, c.objective, C(242, 230, 202))
 		end
 		refreshStats()
 		if event == "waking" and tip == 0 then
 			showTip()
 		end
 	end)
+end)
+
+-- ── the title screen first ──
+player:WaitForChild("leaderstats"):WaitForChild("Gold").Changed:Connect(refreshStats)
+refreshStats()
+Title.show(HUD, function(fresh)
+	playing = true
+	Remotes.Begin:FireServer(fresh)
+	refreshStats()
+	if not fresh and tip == 0 then
+		-- returning players get their bearings back
+		HUD.showBanner(HUD.banner, (Config.Story[player:GetAttribute("Chapter") or 1] or Config.Story[1]).title, C(235, 196, 110))
+	end
 end)
 ]]></ProtectedString></Properties></Item></Item></Item></roblox>

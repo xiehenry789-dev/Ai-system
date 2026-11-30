@@ -18,7 +18,8 @@ local ROOFS = { C(160, 64, 48), C(70, 84, 120), C(120, 80, 50) }
 local BLANKETS = { C(150, 58, 46), C(58, 90, 138), C(90, 122, 58), C(138, 106, 42) }
 
 -- `cf` is the house centre on the ground; the door faces the house's local +Z.
-function Houses.build(cf, folder)
+function Houses.build(cf, folder, opts)
+	opts = opts or {}
 	local f = Instance.new("Model")
 	f.Name = "House"
 	f.Parent = folder
@@ -177,7 +178,7 @@ function Houses.build(cf, folder)
 		end)
 	end)
 	-- a little under two thirds of homes have someone in
-	if math.random() < 0.65 then
+	if not opts.noResident and math.random() < 0.65 then
 		house.resident = NPC.resident(house)
 	end
 	Houses.list[#Houses.list + 1] = house
