@@ -245,7 +245,10 @@ Remotes.Story.OnClientEvent:Connect(function(chapter, event)
 	end)
 end)
 
--- ── the title screen first ──
+-- ── the title screen first, once the loading screen has gone ──
+if not player:GetAttribute("LoadingDone") then
+	player:GetAttributeChangedSignal("LoadingDone"):Wait()
+end
 player:WaitForChild("leaderstats"):WaitForChild("Gold").Changed:Connect(refreshStats)
 refreshStats()
 Title.show(HUD, function(fresh)

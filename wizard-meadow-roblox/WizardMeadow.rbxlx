@@ -1,4 +1,147 @@
-<roblox xmlns:xmime="http://www.w3.org/2005/05/xmlmime" version="4"><Item class="ReplicatedStorage" referent="RBX11"><Properties><string name="Name">ReplicatedStorage</string></Properties><Item class="Folder" referent="RBX2"><Properties><string name="Name">Shared</string></Properties><Item class="ModuleScript" referent="RBX1"><Properties><string name="Name">Config</string><ProtectedString name="Source"><![CDATA[-- Wizard Meadow: everything the server and the players' clients both need to know.
+<roblox xmlns:xmime="http://www.w3.org/2005/05/xmlmime" version="4"><Item class="ReplicatedFirst" referent="RBX2"><Properties><string name="Name">ReplicatedFirst</string></Properties><Item class="LocalScript" referent="RBX1"><Properties><string name="Name">Loading</string><ProtectedString name="Source"><![CDATA[-- The loading screen. It replaces Roblox's own, stays up while the server raises the world,
+-- names what is being built, and fades away when Meadowvale is ready.
+local ReplicatedFirst = game:GetService("ReplicatedFirst")
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+ReplicatedFirst:RemoveDefaultLoadingScreen()
+local player = Players.LocalPlayer
+local C = Color3.fromRGB
+local PARCH, GOLD, INK = C(242, 230, 202), C(232, 190, 100), C(20, 14, 10)
+
+local function new(class, props, parent)
+	local o = Instance.new(class)
+	for k, v in pairs(props) do
+		o[k] = v
+	end
+	o.Parent = parent
+	return o
+end
+
+local gui = new("ScreenGui", { Name = "Loading", IgnoreGuiInset = true, ResetOnSpawn = false, DisplayOrder = 100 }, player:WaitForChild("PlayerGui"))
+local bg = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = C(12, 14, 22), BorderSizePixel = 0 }, gui)
+new("UIGradient", { Color = ColorSequence.new({ ColorSequenceKeypoint.new(0, C(28, 34, 58)), ColorSequenceKeypoint.new(0.55, C(14, 16, 28)), ColorSequenceKeypoint.new(1, C(6, 6, 10)) }), Rotation = 90 }, bg)
+
+-- a field of slow stars, and a low line of hills
+local stars = {}
+for i = 1, 70 do
+	local s = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(math.random(), math.random() * 0.62), Size = UDim2.fromOffset(2, 2), BackgroundColor3 = C(255, 246, 220), BorderSizePixel = 0 }, bg)
+	new("UICorner", { CornerRadius = UDim.new(1, 0) }, s)
+	stars[i] = { frame = s, phase = math.random() * 6, speed = 0.6 + math.random() * 1.4 }
+end
+for k = 1, 3 do
+	local hill = new("Frame", { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.2 + k * 0.25, 0.74 + k * 0.03), Size = UDim2.fromScale(0.9, 0.7), BackgroundColor3 = C(14 + k * 6, 22 + k * 8, 18 + k * 4), BorderSizePixel = 0 }, bg)
+	new("UICorner", { CornerRadius = UDim.new(1, 0) }, hill)
+end
+
+-- the tower on the horizon, with one lit window
+local tower = new("Frame", { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.fromScale(0.73, 0.8), Size = UDim2.fromOffset(46, 170), BackgroundColor3 = C(16, 18, 26), BorderSizePixel = 0 }, bg)
+local roof = new("Frame", { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 0, 4), Size = UDim2.fromOffset(44, 44), Rotation = 45, BackgroundColor3 = C(16, 18, 26), BorderSizePixel = 0 }, tower)
+roof.Position = UDim2.new(0.5, 0, 0, 22)
+local window = new("Frame", { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 46), Size = UDim2.fromOffset(8, 14), BackgroundColor3 = C(255, 200, 110), BorderSizePixel = 0 }, tower)
+
+-- title, a turning rune, the bar and what is happening
+local center = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.44), Size = UDim2.fromOffset(560, 300), BackgroundTransparency = 1 }, bg)
+local title = new("TextLabel", { Size = UDim2.new(1, 0, 0, 70), BackgroundTransparency = 1, Font = Enum.Font.Fantasy, TextSize = 64, TextColor3 = PARCH, Text = "Wizard Meadow" }, center)
+new("UIStroke", { Color = INK, Thickness = 2 }, title)
+new("UIGradient", { Color = ColorSequence.new(PARCH, GOLD), Rotation = 90 }, title)
+local rune = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(280, 124), Size = UDim2.fromOffset(54, 54), BackgroundTransparency = 1 }, center)
+new("UIStroke", { Color = GOLD, Thickness = 2, Transparency = 0.2 }, rune)
+local rune2 = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(34, 34), BackgroundTransparency = 1, Rotation = 45 }, rune)
+new("UIStroke", { Color = PARCH, Thickness = 1.5, Transparency = 0.3 }, rune2)
+local core = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(10, 10), BackgroundColor3 = C(255, 170, 80), BorderSizePixel = 0 }, rune)
+new("UICorner", { CornerRadius = UDim.new(1, 0) }, core)
+
+local barBg = new("Frame", { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromOffset(280, 182), Size = UDim2.fromOffset(380, 8), BackgroundColor3 = C(40, 30, 22), BorderSizePixel = 0 }, center)
+new("UICorner", { CornerRadius = UDim.new(1, 0) }, barBg)
+new("UIStroke", { Color = C(120, 90, 54), Thickness = 1 }, barBg)
+local bar = new("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = GOLD, BorderSizePixel = 0 }, barBg)
+new("UICorner", { CornerRadius = UDim.new(1, 0) }, bar)
+new("UIGradient", { Color = ColorSequence.new(C(255, 220, 150), C(220, 140, 60)) }, bar)
+local status = new("TextLabel", { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromOffset(280, 200), Size = UDim2.fromOffset(500, 22), BackgroundTransparency = 1, Font = Enum.Font.Merriweather, TextSize = 16, TextColor3 = PARCH, Text = "Opening the old maps..." }, center)
+local hint = new("TextLabel", { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -34), Size = UDim2.fromOffset(700, 40), BackgroundTransparency = 1, Font = Enum.Font.Merriweather, TextSize = 15, TextColor3 = C(200, 190, 170), TextWrapped = true, TextTransparency = 0.1, Text = "" }, bg)
+
+-- what the server is building, said the way the game would say it
+local STAGES = {
+	["Loading modules"] = "Opening the old maps...",
+	["Progress"] = "Remembering where you left off...",
+	["World"] = "Raising the Old Tower and filling the lake...",
+	["Scenery"] = "Scattering flowers and old stones...",
+	["Houses"] = "Building Brookhollow, door by door...",
+	["Villagers"] = "Waking the village...",
+	["Well and windmill"] = "Turning the windmill...",
+	["Monsters"] = "Something stirs in the dark...",
+	["Spells"] = "Polishing the staff...",
+	["Story"] = "Pip is on her way...",
+}
+local HINTS = {
+	"Fire spreads to things that burn. Frost makes them stop moving. Lightning finds the next one.",
+	"Doors open with E. So do drawers, beds, wells and most people.",
+	"Sleep in a bed at night to wake up at sunrise, fully healed.",
+	"The Hollow King slams the ground when you get close. Don't get close.",
+	"Imps throw fire from a distance. Close the gap, or freeze them first.",
+	"Residents greet you when you walk in. Some are friendlier than others.",
+}
+local h = math.random(1, #HINTS)
+hint.Text = HINTS[h]
+
+local shown, t0 = 0, os.clock()
+local conn = RunService.RenderStepped:Connect(function(dt)
+	local t = os.clock() - t0
+	rune.Rotation = t * 40
+	rune2.Rotation = 45 - t * 70
+	core.Size = UDim2.fromOffset(10 + math.sin(t * 3) * 3, 10 + math.sin(t * 3) * 3)
+	window.BackgroundTransparency = 0.1 + math.max(0, math.sin(t * 1.7)) * 0.3
+	for _, s in ipairs(stars) do
+		s.frame.BackgroundTransparency = 0.25 + (math.sin(t * s.speed + s.phase) + 1) * 0.35
+	end
+	-- the bar follows the server, but never jumps backwards
+	local p = ReplicatedStorage:GetAttribute("LoadProgress") or 0
+	if not game:IsLoaded() then
+		p = math.min(p, 0.1)
+	end
+	shown = shown + (p - shown) * math.min(1, dt * 4)
+	bar.Size = UDim2.fromScale(math.clamp(shown, 0.02, 1), 1)
+	local stage = ReplicatedStorage:GetAttribute("LoadStage")
+	if stage and STAGES[stage] and status.Text ~= STAGES[stage] then
+		status.Text = STAGES[stage]
+	end
+	if t > 6 and math.floor(t / 6) ~= h then
+		h = math.floor(t / 6)
+		hint.Text = HINTS[h % #HINTS + 1]
+	end
+end)
+
+if not game:IsLoaded() then
+	game.Loaded:Wait()
+end
+-- wait for the server to finish the world (a minute at most, then let them in anyway)
+local waited = 0
+while not ReplicatedStorage:GetAttribute("WorldReady") and waited < 60 do
+	waited = waited + task.wait(0.1)
+end
+ReplicatedStorage:SetAttribute("LoadProgress", 1)
+status.Text = "Ready."
+task.wait(0.8)
+
+-- fade everything out, then tell the game it can show the title screen
+for _, d in ipairs(gui:GetDescendants()) do
+	if d:IsA("GuiObject") then
+		TweenService:Create(d, TweenInfo.new(1.2), { BackgroundTransparency = 1 }):Play()
+		if d:IsA("TextLabel") then
+			TweenService:Create(d, TweenInfo.new(1.2), { TextTransparency = 1 }):Play()
+		end
+	elseif d:IsA("UIStroke") then
+		TweenService:Create(d, TweenInfo.new(1.2), { Transparency = 1 }):Play()
+	end
+end
+player:SetAttribute("LoadingDone", true)
+task.wait(1.3)
+conn:Disconnect()
+gui:Destroy()
+]]></ProtectedString></Properties></Item></Item><Item class="Lighting" referent="RBX3"><Properties><string name="Name">Lighting</string><token name="Technology">4</token></Properties></Item><Item class="ReplicatedStorage" referent="RBX14"><Properties><string name="Name">ReplicatedStorage</string></Properties><Item class="Folder" referent="RBX5"><Properties><string name="Name">Shared</string></Properties><Item class="ModuleScript" referent="RBX4"><Properties><string name="Name">Config</string><ProtectedString name="Source"><![CDATA[-- Wizard Meadow: everything the server and the players' clients both need to know.
 -- Distances are in studs (a Roblox character is about 5 studs tall).
 
 local Config = {}
@@ -102,7 +245,7 @@ Config.PipTips = {
 }
 
 return Config
-]]></ProtectedString></Properties></Item></Item><Item class="Folder" referent="RBX10"><Properties><string name="Name">ClientModules</string></Properties><Item class="ModuleScript" referent="RBX3"><Properties><string name="Name">Cutscene</string><ProtectedString name="Source"><![CDATA[-- Cutscenes: the camera flies between shots while the story is told underneath.
+]]></ProtectedString></Properties></Item></Item><Item class="Folder" referent="RBX13"><Properties><string name="Name">ClientModules</string></Properties><Item class="ModuleScript" referent="RBX6"><Properties><string name="Name">Cutscene</string><ProtectedString name="Source"><![CDATA[-- Cutscenes: the camera flies between shots while the story is told underneath.
 -- The opening shows a ward's light dying, imps crawling out, the tower, and your eyes opening.
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
@@ -298,7 +441,7 @@ function Cutscene.play(name, done)
 end
 
 return Cutscene
-]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX4"><Properties><string name="Name">Fairy</string><ProtectedString name="Source"><![CDATA[-- Pip, a small fairy with pink hair, a leaf-green dress and four glassy wings, who floats
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX7"><Properties><string name="Name">Fairy</string><ProtectedString name="Source"><![CDATA[-- Pip, a small fairy with pink hair, a leaf-green dress and four glassy wings, who floats
 -- just ahead of you on the left so you can always see her.
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -378,7 +521,7 @@ function Fairy.start()
 end
 
 return Fairy
-]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX5"><Properties><string name="Name">HUD</string><ProtectedString name="Source"><![CDATA[-- The screen, laid out like the original game: Pip's tips top left, the spell row top centre,
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX8"><Properties><string name="Name">HUD</string><ProtectedString name="Source"><![CDATA[-- The screen, laid out like the original game: Pip's tips top left, the spell row top centre,
 -- the minimap and quest tracker top right, level and health bottom left, a crosshair, the red
 -- "[E] ..." prompt, banners, a message feed, fades and cutscene letterboxing.
 local Players = game:GetService("Players")
@@ -589,7 +732,7 @@ function HUD.setObjective(chapter)
 end
 
 return HUD
-]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX6"><Properties><string name="Name">Minimap</string><ProtectedString name="Source"><![CDATA[-- A round minimap in the top right that turns with you: the tower, villages, ward stones
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX9"><Properties><string name="Name">Minimap</string><ProtectedString name="Source"><![CDATA[-- A round minimap in the top right that turns with you: the tower, villages, ward stones
 -- (lit ones glow), the hollow and the lake, with you as the arrow in the middle.
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -669,7 +812,7 @@ function Minimap.build(parent, new)
 end
 
 return Minimap
-]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX7"><Properties><string name="Name">Prompts</string><ProtectedString name="Source"><![CDATA[-- Interaction prompts drawn like the original game: a red "[E] Talk to Mara" under the crosshair.
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX10"><Properties><string name="Name">Prompts</string><ProtectedString name="Source"><![CDATA[-- Interaction prompts drawn like the original game: a red "[E] Talk to Mara" under the crosshair.
 -- Hold prompts fill up while you hold; on a phone you tap (or hold) the button itself.
 local ProximityPromptService = game:GetService("ProximityPromptService")
 local UserInputService = game:GetService("UserInputService")
@@ -739,7 +882,7 @@ function Prompts.start(HUD)
 end
 
 return Prompts
-]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX8"><Properties><string name="Name">Title</string><ProtectedString name="Source"><![CDATA[-- The title screen, like the original: "Wizard Meadow" over a slow flight around the tower,
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX11"><Properties><string name="Name">Title</string><ProtectedString name="Source"><![CDATA[-- The title screen, like the original: "Wizard Meadow" over a slow flight around the tower,
 -- with New game and Continue on parchment.
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -837,7 +980,7 @@ function Title.show(HUD, onStart)
 end
 
 return Title
-]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX9"><Properties><string name="Name">Viewmodel</string><ProtectedString name="Source"><![CDATA[-- The staff in your right hand, like the original: dark wood, brass bands, a crown of prongs
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX12"><Properties><string name="Name">Viewmodel</string><ProtectedString name="Source"><![CDATA[-- The staff in your right hand, like the original: dark wood, brass bands, a crown of prongs
 -- holding a burning orb in the colour of the chosen spell. It bobs as you walk, sways as you
 -- look around, and kicks when you cast.
 local Players = game:GetService("Players")
@@ -942,15 +1085,23 @@ function Viewmodel.start()
 end
 
 return Viewmodel
-]]></ProtectedString></Properties></Item></Item></Item><Item class="ServerScriptService" referent="RBX24"><Properties><string name="Name">ServerScriptService</string></Properties><Item class="Script" referent="RBX12"><Properties><string name="Name">Main</string><ProtectedString name="Source"><![CDATA[-- Wizard Meadow: builds the world when the server starts and runs everything in it.
+]]></ProtectedString></Properties></Item></Item></Item><Item class="ServerScriptService" referent="RBX27"><Properties><string name="Name">ServerScriptService</string></Properties><Item class="Script" referent="RBX15"><Properties><string name="Name">Main</string><ProtectedString name="Source"><![CDATA[-- Wizard Meadow: builds the world when the server starts and runs everything in it.
 -- Each part starts on its own: if one fails, the rest still load and Output names the part that broke.
 local Players = game:GetService("Players")
 local StarterPlayer = game:GetService("StarterPlayer")
 local Modules = script.Parent:WaitForChild("Modules")
 local C = Color3.fromRGB
 
+-- the loading screen reads these to show what is being built
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local STEPS, done = 10, 0
+ReplicatedStorage:SetAttribute("WorldReady", false)
 local function step(name, fn)
+	ReplicatedStorage:SetAttribute("LoadStage", name)
+	task.wait()
 	local ok, err = pcall(fn)
+	done = done + 1
+	ReplicatedStorage:SetAttribute("LoadProgress", done / STEPS)
 	if not ok then
 		warn("[Wizard Meadow] " .. name .. " failed: " .. tostring(err))
 	end
@@ -1060,8 +1211,9 @@ end)
 step("Story", function()
 	Story.start()
 end)
+ReplicatedStorage:SetAttribute("WorldReady", true)
 print("[Wizard Meadow] ready")
-]]></ProtectedString></Properties></Item><Item class="Folder" referent="RBX23"><Properties><string name="Name">Modules</string></Properties><Item class="ModuleScript" referent="RBX13"><Properties><string name="Name">Enemies</string><ProtectedString name="Source"><![CDATA[-- Monsters: imps that lob fire, slimes that lunge, wolves that hunt in packs, and the Hollow King.
+]]></ProtectedString></Properties></Item><Item class="Folder" referent="RBX26"><Properties><string name="Name">Modules</string></Properties><Item class="ModuleScript" referent="RBX16"><Properties><string name="Name">Enemies</string><ProtectedString name="Source"><![CDATA[-- Monsters: imps that lob fire, slimes that lunge, wolves that hunt in packs, and the Hollow King.
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local Debris = game:GetService("Debris")
@@ -1439,7 +1591,7 @@ function Enemies.start()
 end
 
 return Enemies
-]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX14"><Properties><string name="Name">Houses</string><ProtectedString name="Source"><![CDATA[-- Houses you can walk into: a hinged door, a plank floor, a bed, a hearth with a real fire,
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX17"><Properties><string name="Name">Houses</string><ProtectedString name="Source"><![CDATA[-- Houses you can walk into: a hinged door, a plank floor, a bed, a hearth with a real fire,
 -- a table with stools you can sit on, drawers to search, and often someone who lives there.
 local TweenService = game:GetService("TweenService")
 local Players = game:GetService("Players")
@@ -1656,7 +1808,7 @@ function Houses.watch()
 end
 
 return Houses
-]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX15"><Properties><string name="Name">NPC</string><ProtectedString name="Source"><![CDATA[-- The people of Meadowvale: villagers who wander the square, and residents who live their day indoors.
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX18"><Properties><string name="Name">NPC</string><ProtectedString name="Source"><![CDATA[-- The people of Meadowvale: villagers who wander the square, and residents who live their day indoors.
 local Players = game:GetService("Players")
 local Lighting = game:GetService("Lighting")
 local Util = require(script.Parent.Util)
@@ -1864,7 +2016,7 @@ function NPC.greet(p, player)
 end
 
 return NPC
-]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX16"><Properties><string name="Name">Net</string><ProtectedString name="Source"><![CDATA[-- The remote events the server and clients talk through.
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX19"><Properties><string name="Name">Net</string><ProtectedString name="Source"><![CDATA[-- The remote events the server and clients talk through.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Net = {}
 local folder = ReplicatedStorage:FindFirstChild("Remotes") or Instance.new("Folder")
@@ -1898,7 +2050,7 @@ function Net.bubble(player, part, text)
 end
 
 return Net
-]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX17"><Properties><string name="Name">Progress</string><ProtectedString name="Source"><![CDATA[-- Levels, experience and gold, saved between visits.
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX20"><Properties><string name="Name">Progress</string><ProtectedString name="Source"><![CDATA[-- Levels, experience and gold, saved between visits.
 local Players = game:GetService("Players")
 local DataStoreService = game:GetService("DataStoreService")
 local Net = require(script.Parent.Net)
@@ -2053,7 +2205,7 @@ function Progress.start()
 end
 
 return Progress
-]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX18"><Properties><string name="Name">Scenery</string><ProtectedString name="Source"><![CDATA[-- The small things that make the meadow feel lived in: ruins and standing stones by the tower,
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX21"><Properties><string name="Name">Scenery</string><ProtectedString name="Source"><![CDATA[-- The small things that make the meadow feel lived in: ruins and standing stones by the tower,
 -- a farm with fences and crops, flowers, rocks, bushes, signposts, haystacks, crates and a market stall.
 local Util = require(script.Parent.Util)
 local Places = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Config")).Places
@@ -2241,7 +2393,7 @@ function Scenery.build()
 end
 
 return Scenery
-]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX19"><Properties><string name="Name">Spells</string><ProtectedString name="Source"><![CDATA[-- Spells, cast on the server so nobody can cheat their damage up.
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX22"><Properties><string name="Name">Spells</string><ProtectedString name="Source"><![CDATA[-- Spells, cast on the server so nobody can cheat their damage up.
 local RunService = game:GetService("RunService")
 local Debris = game:GetService("Debris")
 local TweenService = game:GetService("TweenService")
@@ -2440,7 +2592,7 @@ function Spells.start()
 end
 
 return Spells
-]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX20"><Properties><string name="Name">Story</string><ProtectedString name="Source"><![CDATA[-- The story, one chapter at a time, for each player.
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX23"><Properties><string name="Name">Story</string><ProtectedString name="Source"><![CDATA[-- The story, one chapter at a time, for each player.
 local Players = game:GetService("Players")
 local Net = require(script.Parent.Net)
 local Util = require(script.Parent.Util)
@@ -2519,7 +2671,7 @@ function Story.kingFallen(position)
 end
 
 return Story
-]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX21"><Properties><string name="Name">Util</string><ProtectedString name="Source"><![CDATA[-- Small helpers for building the world out of parts.
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX24"><Properties><string name="Name">Util</string><ProtectedString name="Source"><![CDATA[-- Small helpers for building the world out of parts.
 local Util = {}
 
 -- A part with the given properties; anchored and smooth unless told otherwise.
@@ -2610,7 +2762,7 @@ function Util.alive(player)
 end
 
 return Util
-]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX22"><Properties><string name="Name">World</string><ProtectedString name="Source"><![CDATA[-- Builds Meadowvale: the meadow, the lake, the Old Tower, the ward stones, the woods,
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX25"><Properties><string name="Name">World</string><ProtectedString name="Source"><![CDATA[-- Builds Meadowvale: the meadow, the lake, the Old Tower, the ward stones, the woods,
 -- Brookhollow village, the windmill and well, and Crown Hollow to the south.
 local Lighting = game:GetService("Lighting")
 local RunService = game:GetService("RunService")
@@ -2744,13 +2896,27 @@ function World.lightWard(i)
 	beam.CastShadow = false
 end
 
+local OAK = { C(96, 160, 66), C(78, 142, 56), C(116, 176, 78), C(132, 186, 86) }
+local PINE = { C(46, 98, 62), C(56, 112, 70), C(40, 88, 58) }
 local function tree(pos, scale, folder)
 	local s = scale
-	local trunk = Util.cylinder(pos - Vector3.new(0, 1, 0), 9 * s, 1.1 * s, { Material = M.Wood, Color = C(100, 70, 45), Parent = folder })
-	local greens = { C(88, 150, 64), C(70, 132, 56), C(106, 164, 72) }
-	for k = 1, 3 do
-		local o = Vector3.new((math.random() - 0.5) * 4 * s, (9 + k * 1.8) * s, (math.random() - 0.5) * 4 * s)
-		Util.ball(pos + o, (4.6 - k * 0.6) * s, { Material = M.Grass, Color = greens[k], CanCollide = false, Parent = trunk })
+	if math.random() < 0.3 then
+		-- a pine: a straight trunk and tiers that narrow to a point
+		local trunk = Util.cylinder(pos - Vector3.new(0, 1, 0), 16 * s, 0.8 * s, { Material = M.Wood, Color = C(92, 62, 40), Parent = folder })
+		for k = 0, 4 do
+			Util.cylinder(pos + Vector3.new(0, (5 + k * 2.6) * s, 0), 2.4 * s, (5.2 - k * 0.95) * s, { Material = M.SmoothPlastic, Color = PINE[k % 3 + 1], CanCollide = false, Parent = trunk })
+		end
+		return trunk
+	end
+	local trunk = Util.cylinder(pos - Vector3.new(0, 1, 0), 9 * s, 1.1 * s, { Material = M.Wood, Color = C(104, 72, 46), Parent = folder })
+	-- a couple of branches, then a soft cluster of round crowns
+	for b = 1, 2 do
+		Util.part({ Size = Vector3.new(0.5 * s, 4 * s, 0.5 * s), CFrame = CFrame.new(pos + Vector3.new(0, 6.5 * s, 0)) * CFrame.Angles(0, b * 2.6, 0.7) * CFrame.new(0, 1.8 * s, 0),
+			Material = M.Wood, Color = C(96, 66, 42), Parent = trunk })
+	end
+	for k = 1, 5 do
+		local o = Vector3.new((math.random() - 0.5) * 6 * s, (8.5 + math.random() * 4) * s, (math.random() - 0.5) * 6 * s)
+		Util.ball(pos + o, (2.8 + math.random() * 1.8) * s, { Material = M.SmoothPlastic, Color = OAK[math.random(1, #OAK)], CanCollide = false, Parent = trunk })
 	end
 	return trunk
 end
@@ -2843,6 +3009,27 @@ local function hollow()
 end
 
 local function atmosphere()
+	local T = workspace.Terrain
+	T:SetMaterialColor(M.Grass, C(110, 172, 74))
+	T:SetMaterialColor(M.Ground, C(138, 108, 74))
+	T:SetMaterialColor(M.Sand, C(218, 200, 154))
+	T:SetMaterialColor(M.Slate, C(92, 88, 102))
+	T:SetMaterialColor(M.Mud, C(70, 56, 44))
+	T.WaterColor = C(46, 112, 140)
+	T.WaterTransparency = 0.55
+	T.WaterReflectance = 0.5
+	T.WaterWaveSize = 0.12
+	T.WaterWaveSpeed = 8
+	Lighting.ShadowSoftness = 0.3
+	Lighting.Ambient = C(62, 60, 74)
+	Lighting.ColorShift_Top = C(255, 236, 210)
+	Lighting.ExposureCompensation = 0.1
+	local dof = Instance.new("DepthOfFieldEffect")
+	dof.FarIntensity = 0.12
+	dof.FocusDistance = 60
+	dof.InFocusRadius = 90
+	dof.NearIntensity = 0
+	dof.Parent = Lighting
 	Lighting.ClockTime = 8
 	Lighting.Brightness = 2.2
 	Lighting.EnvironmentDiffuseScale = 0.6
@@ -2928,7 +3115,7 @@ function World.build()
 end
 
 return World
-]]></ProtectedString></Properties></Item></Item></Item><Item class="StarterPlayer" referent="RBX27"><Properties><string name="Name">StarterPlayer</string></Properties><Item class="StarterPlayerScripts" referent="RBX26"><Properties><string name="Name">StarterPlayerScripts</string></Properties><Item class="LocalScript" referent="RBX25"><Properties><string name="Name">Client</string><ProtectedString name="Source"><![CDATA[-- Wizard Meadow, on your side: the title screen, first-person controls, the staff in your hand,
+]]></ProtectedString></Properties></Item></Item></Item><Item class="StarterPlayer" referent="RBX30"><Properties><string name="Name">StarterPlayer</string></Properties><Item class="StarterPlayerScripts" referent="RBX29"><Properties><string name="Name">StarterPlayerScripts</string></Properties><Item class="LocalScript" referent="RBX28"><Properties><string name="Name">Client</string><ProtectedString name="Source"><![CDATA[-- Wizard Meadow, on your side: the title screen, first-person controls, the staff in your hand,
 -- spells, the screen, Pip, the minimap, prompts, cutscenes and speech bubbles.
 local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
@@ -3175,7 +3362,10 @@ Remotes.Story.OnClientEvent:Connect(function(chapter, event)
 	end)
 end)
 
--- ── the title screen first ──
+-- ── the title screen first, once the loading screen has gone ──
+if not player:GetAttribute("LoadingDone") then
+	player:GetAttributeChangedSignal("LoadingDone"):Wait()
+end
 player:WaitForChild("leaderstats"):WaitForChild("Gold").Changed:Connect(refreshStats)
 refreshStats()
 Title.show(HUD, function(fresh)

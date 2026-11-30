@@ -132,13 +132,27 @@ function World.lightWard(i)
 	beam.CastShadow = false
 end
 
+local OAK = { C(96, 160, 66), C(78, 142, 56), C(116, 176, 78), C(132, 186, 86) }
+local PINE = { C(46, 98, 62), C(56, 112, 70), C(40, 88, 58) }
 local function tree(pos, scale, folder)
 	local s = scale
-	local trunk = Util.cylinder(pos - Vector3.new(0, 1, 0), 9 * s, 1.1 * s, { Material = M.Wood, Color = C(100, 70, 45), Parent = folder })
-	local greens = { C(88, 150, 64), C(70, 132, 56), C(106, 164, 72) }
-	for k = 1, 3 do
-		local o = Vector3.new((math.random() - 0.5) * 4 * s, (9 + k * 1.8) * s, (math.random() - 0.5) * 4 * s)
-		Util.ball(pos + o, (4.6 - k * 0.6) * s, { Material = M.Grass, Color = greens[k], CanCollide = false, Parent = trunk })
+	if math.random() < 0.3 then
+		-- a pine: a straight trunk and tiers that narrow to a point
+		local trunk = Util.cylinder(pos - Vector3.new(0, 1, 0), 16 * s, 0.8 * s, { Material = M.Wood, Color = C(92, 62, 40), Parent = folder })
+		for k = 0, 4 do
+			Util.cylinder(pos + Vector3.new(0, (5 + k * 2.6) * s, 0), 2.4 * s, (5.2 - k * 0.95) * s, { Material = M.SmoothPlastic, Color = PINE[k % 3 + 1], CanCollide = false, Parent = trunk })
+		end
+		return trunk
+	end
+	local trunk = Util.cylinder(pos - Vector3.new(0, 1, 0), 9 * s, 1.1 * s, { Material = M.Wood, Color = C(104, 72, 46), Parent = folder })
+	-- a couple of branches, then a soft cluster of round crowns
+	for b = 1, 2 do
+		Util.part({ Size = Vector3.new(0.5 * s, 4 * s, 0.5 * s), CFrame = CFrame.new(pos + Vector3.new(0, 6.5 * s, 0)) * CFrame.Angles(0, b * 2.6, 0.7) * CFrame.new(0, 1.8 * s, 0),
+			Material = M.Wood, Color = C(96, 66, 42), Parent = trunk })
+	end
+	for k = 1, 5 do
+		local o = Vector3.new((math.random() - 0.5) * 6 * s, (8.5 + math.random() * 4) * s, (math.random() - 0.5) * 6 * s)
+		Util.ball(pos + o, (2.8 + math.random() * 1.8) * s, { Material = M.SmoothPlastic, Color = OAK[math.random(1, #OAK)], CanCollide = false, Parent = trunk })
 	end
 	return trunk
 end
@@ -231,6 +245,27 @@ local function hollow()
 end
 
 local function atmosphere()
+	local T = workspace.Terrain
+	T:SetMaterialColor(M.Grass, C(110, 172, 74))
+	T:SetMaterialColor(M.Ground, C(138, 108, 74))
+	T:SetMaterialColor(M.Sand, C(218, 200, 154))
+	T:SetMaterialColor(M.Slate, C(92, 88, 102))
+	T:SetMaterialColor(M.Mud, C(70, 56, 44))
+	T.WaterColor = C(46, 112, 140)
+	T.WaterTransparency = 0.55
+	T.WaterReflectance = 0.5
+	T.WaterWaveSize = 0.12
+	T.WaterWaveSpeed = 8
+	Lighting.ShadowSoftness = 0.3
+	Lighting.Ambient = C(62, 60, 74)
+	Lighting.ColorShift_Top = C(255, 236, 210)
+	Lighting.ExposureCompensation = 0.1
+	local dof = Instance.new("DepthOfFieldEffect")
+	dof.FarIntensity = 0.12
+	dof.FocusDistance = 60
+	dof.InFocusRadius = 90
+	dof.NearIntensity = 0
+	dof.Parent = Lighting
 	Lighting.ClockTime = 8
 	Lighting.Brightness = 2.2
 	Lighting.EnvironmentDiffuseScale = 0.6

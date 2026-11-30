@@ -28,11 +28,16 @@ def from_path(name, path):
             return item(cls, name or base[:-len(suffix)], source=src)
     raise ValueError(path)
 
+# enum properties Studio cannot set from a script, written into the place instead
+ENUMS = {'Technology': {'Legacy': 0, 'Voxel': 1, 'Compatibility': 2, 'ShadowMap': 3, 'Future': 4}}
+
 def node(name, spec):
     if '$path' in spec:
         return from_path(name, spec['$path'])
     kids = [node(k, v) for k, v in spec.items() if not k.startswith('$')]
-    return item(spec.get('$className', name), name, kids)
+    x = item(spec.get('$className', name), name, kids)
+    extra = ''.join(f'<token name="{k}">{ENUMS[k][v]}</token>' for k, v in spec.get('$properties', {}).items() if k in ENUMS)
+    return x.replace('</Properties>', extra + '</Properties>', 1)
 
 tree = json.load(open(os.path.join(HERE, 'default.project.json')))['tree']
 services = [node(k, v) for k, v in tree.items() if not k.startswith('$')]

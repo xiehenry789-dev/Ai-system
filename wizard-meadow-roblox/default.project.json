@@ -2,6 +2,12 @@
   "name": "WizardMeadow",
   "tree": {
     "$className": "DataModel",
+    "ReplicatedFirst": {
+      "Loading": { "$path": "src/first/Loading.client.luau" }
+    },
+    "Lighting": {
+      "$properties": { "Technology": "Future" }
+    },
     "ReplicatedStorage": {
       "Shared": { "$path": "src/shared" },
       "ClientModules": { "$path": "src/client/Modules" }

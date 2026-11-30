@@ -5,8 +5,16 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local Modules = script.Parent:WaitForChild("Modules")
 local C = Color3.fromRGB
 
+-- the loading screen reads these to show what is being built
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local STEPS, done = 10, 0
+ReplicatedStorage:SetAttribute("WorldReady", false)
 local function step(name, fn)
+	ReplicatedStorage:SetAttribute("LoadStage", name)
+	task.wait()
 	local ok, err = pcall(fn)
+	done = done + 1
+	ReplicatedStorage:SetAttribute("LoadProgress", done / STEPS)
 	if not ok then
 		warn("[Wizard Meadow] " .. name .. " failed: " .. tostring(err))
 	end
@@ -116,4 +124,5 @@ end)
 step("Story", function()
 	Story.start()
 end)
+ReplicatedStorage:SetAttribute("WorldReady", true)
 print("[Wizard Meadow] ready")

@@ -24,6 +24,8 @@ To keep progress between visits in a published game, turn on **Game Settings > S
 | **Monsters** | Imps that throw fire, slimes that lunge, wolves in packs, and the Hollow King, who slams the ground, summons imps and throws a spread of fire. Camps refill after they are cleared. |
 | **Progress** | Levels, XP, gold and the story chapter, saved with DataStore. |
 | **Story** | The Waking (reach level 3), Crown Hollow (defeat the King), The Wards (hold E at each of the three stones) and an ending. Each chapter has a cutscene with the camera flying over the world. |
+| **Loading** | A custom loading screen: a night sky with twinkling stars, the tower's lit window on the horizon, a turning gold rune, a progress bar that follows the server as it builds the world, lines like "Building Brookhollow, door by door..." and rotating tips. |
+| **Look** | Future lighting (set on the place), soft warm shadows, gentle depth of field, meadow-green terrain, clear reflective water, and a mix of round oaks and tall pines. |
 | **Feel** | A title screen with New game and Continue, forced first person, a staff in your hand whose orb takes the colour of the chosen spell (it bobs as you walk and kicks when you cast), a crosshair, a turning round minimap, Pip floating in view, red "[E] ..." prompts, and an opening cutscene where a ward's light dies, imps crawl out, and your eyes open. |
 | **Detail** | Ruins and a ring of standing stones by the tower, your cottage and a fenced farm, flower patches, rocks, bushes, signposts, a market stall, crates and barrels, clouds and animated grass. |
 | **Screen** | Health, XP and gold, the spell bar with cooldowns, the current objective, banners and a message feed, cutscene letterboxing, and Pip, a fairy at your shoulder who teaches the controls. |
@@ -33,5 +35,6 @@ To keep progress between visits in a published game, turn on **Game Settings > S
 - `src/shared/Config.luau`: spells, monsters, the story, dialogue and where things are.
 - `src/server/Main.server.luau`: starts everything.
 - `src/server/Modules/`: `World`, `Houses`, `NPC`, `Enemies`, `Spells`, `Progress`, `Story`, `Net` (remote events) and `Util`.
+- `src/first/Loading.client.luau`: the loading screen (ReplicatedFirst).
 - `src/client/Client.client.luau`: controls, spells, Pip, speech bubbles and the story on your screen.
 - `src/client/Modules/`: `HUD` (the screen) and `Cutscene`.
