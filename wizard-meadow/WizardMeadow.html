@@ -650,6 +650,7 @@ body.narr #hud,body.narr #status,body.narr #tracker,body.narr #clock,body.narr #
 @media (max-width:700px){#lore .lo-card{padding:26px 22px 20px}#lore .lo-body p{font-size:17px}}
 #narr .nr-blink{position:absolute;inset:0;background:#000;opacity:0;pointer-events:none}
 #narr.cut::before{height:30vh}
+#warmmsg{position:fixed;left:0;right:0;bottom:28px;text-align:center;z-index:60;pointer-events:none;font:italic 18px Alegreya,Georgia,serif;color:#f3e6c8;text-shadow:0 1px 4px #000;letter-spacing:.02em;transition:opacity .8s}#warmmsg.done{opacity:0}
 </style>
 </head>
 <body>
@@ -7525,17 +7526,17 @@ const ROAMERS=[];
 for(const c of CAMPS.concat(ROAMERS)){c.remaining=c.crew.slice();c.spawned=false;c.cleared=false;c.respawnAt=0;c.discovered=false;}
 function campAlive(c){let n=0;for(const e of enemies)if(e.camp===c&&e.state!=='dead'&&!e.despawn)n++;return n;}
 function updateCamps(){
-  if(RIFT.on)return;
+  if(RIFT.on)return;let budget=1;
   for(const c of CAMPS.concat(ROAMERS)){
     if(c.sky&&!SKYCTX)continue;
     const d=Math.hypot(player.x-c.x,player.z-c.z);
     if(c.name&&!c.discovered&&d<42){c.discovered=true;const cl=campLv(c);toast(c.name+' · Lv '+cl+(cl-SKILL.level>=3?' · too strong for you':''));}
     if(!COMBAT.on)continue;
     if(!c.spawned&&!c.cleared&&d<105&&c.remaining.length){
-      c.spawned=true;
-      for(const type of c.remaining){let x,z,k=0;do{const a=Math.random()*6.283,rr2=Math.sqrt(Math.random())*c.r*0.8;x=c.x+Math.cos(a)*rr2;z=c.z+Math.sin(a)*rr2;}while(nearPiece(x,z)&&k++<12);
+      if(budget<=0)continue;budget--;
+      {const type=c.remaining.shift();let x,z,k=0;do{const a=Math.random()*6.283,rr2=Math.sqrt(Math.random())*c.r*0.8;x=c.x+Math.cos(a)*rr2;z=c.z+Math.sin(a)*rr2;}while(nearPiece(x,z)&&k++<12);
         spawnEnemy(type.replace('*',''),x,z,{camp:c,home:{x:c.x,z:c.z,r:c.r},elite:type.endsWith('*')});}
-      c.remaining=[];
+      if(!c.remaining.length)c.spawned=true;
     }else if(c.spawned){
       const alive=campAlive(c);
       if(alive===0){c.spawned=false;c.cleared=true;c.respawnAt=time+(c.name?300:150);
@@ -9050,6 +9051,7 @@ refreshSpellBar();updateXP();renderTracker();updatePause();updateHud();
 /* ───────────────────────── frame loop ───────────────────────── */
 const reticle=new T.Mesh(new T.RingGeometry(0.82,1,48).rotateX(-Math.PI/2),new T.MeshBasicMaterial({transparent:true,opacity:0.5,depthTest:false,depthWrite:false,blending:T.AdditiveBlending,fog:false}));
 reticle.renderOrder=20;reticle.visible=false;scene.add(reticle);
+const QS={ups:0,downs:0,lastDown:-1e9};
 function resize(){
   const r=canvas.getBoundingClientRect(),w=Math.max(1,Math.round(r.width||window.innerWidth)),h=Math.max(1,Math.round(r.height||window.innerHeight));
   if(w===VW&&h===VH&&camera.userData.sized&&renderer.getPixelRatio()===PR)return;camera.userData.sized=true;
@@ -9068,8 +9070,29 @@ resize();selectSpell(0,true);
 let fastT=0;
 let last=performance.now(),acc=0,frameN=0,slowT=0,nextThud=0,fpsAvg=16,nextPaint=0,nextMapBuild=0;
 const fogBase=FOGC.clone();
+/* ── warm-up: while the title screen shows, send the whole world and one of every creature to the graphics card once,
+   so nothing has to be compiled or uploaded in the middle of play ── */
+let warmDone=false;
+function warmGPU(){
+  warmDone=true;const t0=performance.now(),tmp=[];if(!LIFE.built)try{lifeBuild();}catch(_){}
+  for(const k in ETYPES){try{tmp.push(spawnEnemy(k,player.x,player.z,{}));}catch(_){}}
+  const saved=[];scene.traverse(o=>{saved.push(o,o.visible,o.frustumCulled);o.visible=true;o.frustumCulled=false;});
+  const rt=new T.WebGLRenderTarget(64,64);
+  try{renderer.compile(scene,camera);renderer.setRenderTarget(rt);renderer.render(scene,camera);}catch(e){console.warn('warm-up',e);}
+  renderer.setRenderTarget(null);rt.dispose();
+  for(let i=0;i<saved.length;i+=3){saved[i].visible=saved[i+1];saved[i].frustumCulled=saved[i+2];}
+  // the creatures go, but their shaders stay ready
+  for(const e of tmp){const k=enemies.indexOf(e);if(k<0)continue;scene.remove(e.m.g,e.bar.bg,e.bar.fill);if(e.blob)scene.remove(e.blob);if(e.badge)scene.remove(e.badge);dropMark(e);enemies.splice(k,1);if(e===BOSS.e){BOSS.e=null;BOSS.reset();}}
+  fpsAvg=16;last=performance.now();window.__pl=last;
+  console.log('warm-up '+Math.round(performance.now()-t0)+' ms, '+renderer.info.programs.length+' shaders');
+}
 function frame(now){
   requestAnimationFrame(frame);
+  if(!warmDone&&frameN>=3&&!LOW){
+    // say what is happening, let the words paint, then do the work
+    let m=$('warmmsg');if(!m){m=document.createElement('div');m.id='warmmsg';m.textContent='Preparing the world…';document.body.appendChild(m);warmGPU.at=frameN+3;}
+    if(frameN>=warmGPU.at){warmGPU();m.classList.add('done');setTimeout(()=>m.remove(),900);}else frameN++;
+    return;}
   {const rdt=Math.min(0.1,Math.max(0,(now-(window.__pl||now))/1000));window.__pl=now;updatePolish(rdt);}
   if(mapOpen){if(mapDirty){rebuildMap();mapDirty=false;}drawMap();last=now;return;}
   const raw=(now-last)/1000;last=now;let dt=(homeOpen||paused()||panelOpen||dialogOpen||bookOpen||STC.open)?0:Math.min(0.05,Math.max(0.001,raw));if(hitStop>0&&dt>0){hitStop-=dt;dt*=0.12;}time+=dt;frameN++;
@@ -9106,7 +9129,7 @@ function frame(now){
     const snap=144/CFG.shadow*4,cx=Math.round(player.x/snap)*snap,cz=Math.round(player.z/snap)*snap;
     sun.target.position.set(cx,0,cz);sun.position.set(cx+LDIR.x*190,LDIR.y*190,cz+LDIR.z*190);sun.target.updateMatrixWorld();
   }
-  if(paintDirty&&time>nextPaint){groundTex.needsUpdate=true;paintDirty=false;nextPaint=time+0.08;}
+  if(paintDirty&&time>nextPaint){groundTex.needsUpdate=true;paintDirty=false;nextPaint=time+0.25;}
   water.nt.offset.set(time*0.012,time*0.008);updateWaypoint();updateLandmarks(dt);updateXPOrbs(dt);updateFairy(Math.min(0.1,raw));updateTutorial(Math.min(0.1,raw));
   if((locked||hasHover)&&!touchMode&&ptrs.size===0&&!player.dead){
     if(frameN%2===0){const h=aim(locked?VW/2:hoverX,locked?VH/2:hoverY),s=SPELLS[selected];reticle.position.set(h.x,(h.piece>=0?h.y:h.gy)+0.12,h.z);reticle.scale.setScalar(s.r*0.5*(selected===0?fireScale()*1.4:1));reticle.material.color.copy(s.lin);reticle.rotation.y=time*0.6;}
@@ -9116,12 +9139,12 @@ function frame(now){
   if((mapDirty||awake.length>0||voidBusy||tornadoBusy)&&time>=nextMapBuild){if(groundDirty){rebuildGround();groundDirty=false;}rebuildMap();mapDirty=false;nextMapBuild=time+0.35;}
   if(frameN%2===0)drawMini();
   // drop resolution a little if the device is struggling
-  fpsAvg+=(raw*1000-fpsAvg)*0.05;
+  fpsAvg+=(Math.min(50,raw*1000)-fpsAvg)*0.05;
   // keep it smooth: step quality down when frames run long, and back up when there is room
-  if(time>4&&!paused()){if(fpsAvg>24){fastT=0;slowT+=raw;if(slowT>1.6){slowT=0;
-      if(PR>0.75){PR=Math.max(0.7,PR*0.85);resize();}else if(grassMesh.count>12000)grassMesh.count=Math.max(12000,Math.floor(grassMesh.count*0.75));
+  if(time>4&&!paused()&&!CUT.on&&!document.hidden){if(fpsAvg>24){fastT=0;slowT+=raw;if(slowT>2.5){slowT=0;QS.lastDown=time;QS.downs++;
+      if(PR>0.75){PR=Math.max(0.7,PR*0.8);resize();}else if(grassMesh.count>12000)grassMesh.count=Math.max(12000,Math.floor(grassMesh.count*0.75));
       else if(sun.shadow.mapSize.x>1024)setShadowSize(1024);else if(QUAL.lodR>300)QUAL.lodR=300;}}
-    else if(fpsAvg<15&&GFX!=='fast'){slowT=0;fastT+=raw;if(fastT>6){fastT=0;if(grassMesh.count<CFG.grass)grassMesh.count=Math.min(CFG.grass,Math.floor(grassMesh.count*1.2));else if(PR<CFG.pr){PR=Math.min(CFG.pr,PR*1.1);resize();}}}
+    else if(fpsAvg<13&&GFX!=='fast'&&QS.ups<2&&time-QS.lastDown>40){slowT=0;fastT+=raw;if(fastT>10){fastT=0;QS.ups++;if(grassMesh.count<CFG.grass)grassMesh.count=Math.min(CFG.grass,Math.floor(grassMesh.count*1.2));else if(PR<CFG.pr){PR=Math.min(CFG.pr,PR*1.1);resize();}}}
     else{slowT=Math.max(0,slowT-raw*0.5);fastT=0;}}
 }
 requestAnimationFrame(frame);
