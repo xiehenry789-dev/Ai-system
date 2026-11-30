@@ -8523,7 +8523,7 @@ function updateAct(dt){
 const _Qt=new T.Quaternion(),_Qt2=new T.Quaternion(),_X=new T.Vector3(1,0,0);
 (()=>{const f=document.createElement('div');f.id='restfade';document.body.appendChild(f);})();
 /* ── doors that open, and homes worth stepping into: a bed, a table, a hearth, a rug, drawers to search ── */
-const HOUSE={built:false,list:[],in:null,light:null,cullT:0,mat:null,doorMat:null};
+const HOUSE={built:false,prev:null,list:[],in:null,light:null,cullT:0,mat:null,doorMat:null};
 const _hc=new T.Color(),_hm=new T.Matrix4(),_he=new T.Euler();
 function hcol(hex){return _hc.set(hex).convertSRGBToLinear().clone();}
 // many small pieces of furniture become one mesh, so a furnished village costs a handful of draws
@@ -8532,6 +8532,66 @@ function mergeParts(parts){
   const pos=new Float32Array(n*3),nor=new Float32Array(n*3),col=new Float32Array(n*3);let o=0;
   for(const [g,c] of gs){const P=g.attributes.position.array,N=g.attributes.normal.array;pos.set(P,o*3);nor.set(N,o*3);for(let i=0;i<g.attributes.position.count;i++){col[(o+i)*3]=c.r;col[(o+i)*3+1]=c.g;col[(o+i)*3+2]=c.b;}o+=g.attributes.position.count;g.dispose();}
   const G=new T.BufferGeometry();G.setAttribute('position',new T.BufferAttribute(pos,3));G.setAttribute('normal',new T.BufferAttribute(nor,3));G.setAttribute('color',new T.BufferAttribute(col,3));return G;
+}
+/* ── solid furniture, and the people who live in these homes ── */
+const RES_GREET=["Oh! A wizard. In my house. Wipe your feet, at least.","You could knock, you know.","Come in, come in. Mind the rug, it was my mother's.","Shut the door behind you, you're letting the cold in.","If you're here about the chickens, it wasn't me."];
+const RES_TALK=["Sit if you like. The stool on the left wobbles.","There's soup, but I wouldn't.","Something was on the roof last night. I told myself it was a cat. A very big cat.","The fire's the best part of the day. Don't tell anyone I said that.","Everyone says the wards will come back. I say keep your door shut and your fire lit."];
+const RES_SLEEP=["Mmf... five more minutes...","Zzz... no, the other turnip...","(snoring)"];
+// pushes a circle at local (lx,lz) out of every box in the list; returns the corrected point
+function pushOut(boxes,lx,lz,rad){
+  for(const b of boxes){const cx=Math.max(b[0],Math.min(b[2],lx)),cz=Math.max(b[1],Math.min(b[3],lz)),dx=lx-cx,dz=lz-cz,d=Math.hypot(dx,dz);
+    if(d<rad){if(d>1e-4){lx=cx+dx/d*rad;lz=cz+dz/d*rad;}else{const l=lx-b[0],r=b[2]-lx,t=lz-b[1],bo=b[3]-lz,m=Math.min(l,r,t,bo);if(m===l)lx=b[0]-rad;else if(m===r)lx=b[2]+rad;else if(m===t)lz=b[1]-rad;else lz=b[3]+rad;}}}
+  return [lx,lz];
+}
+function houseFurnish(h){
+  const H=h.H,ix=h.ix,iz=h.iz,[bx,bz]=h.bed,[hx,hz]=h.hearth,[dx,dz]=h.drawers,tx=0.85,tz=0.15;
+  // the footprint of each solid thing, in house-local metres: x0,z0,x1,z1,top
+  h.cols=[[bx-0.5,bz-1.0,bx+0.5,bz+0.95,0.55],[hx-0.33,hz-0.7,ix+0.1,hz+0.7,1.1],[tx-0.58,tz-0.87,tx+0.58,tz+0.87,0.8],
+    [dx-0.27,dz-0.46,dx+0.3,dz+0.46,0.86],[ix-0.67,iz-0.67,ix+0.1,iz+0.1,0.76]];
+  h.spots={hearth:{via:[[-0.1,-0.85]],at:[hx-0.78,hz],face:Math.PI/2,pose:'warm'},stool:{via:[[-0.1,-0.85]],at:[tx,tz-0.68],face:0,pose:'sit'},
+    window:{via:[[-0.1,-0.85]],at:[H.W/4,-iz+0.5],face:Math.PI,pose:'stand'},rug:{via:[],at:[-0.4,-0.05],face:0.6,pose:'stand'},
+    drawers:{via:[],at:[dx+0.62,dz],face:-Math.PI/2,pose:'stand'},bed:{via:[],at:[bx+0.85,bz+0.3],face:-Math.PI/2,pose:'lie'}};
+  h.hub=[-0.3,0.45];
+  if(Math.random()<0.65){
+    const m=buildVillager();m.g.rotation.order='YXZ';scene.add(m.g);let v=VILLAGES[0],vd=1e9;for(const q of VILLAGES){const d=Math.hypot(q.x-H.cx,q.z-H.cz);if(d<vd){vd=d;v=q;}}
+    const start=pick(['hearth','stool','window','rug','drawers']);
+    h.res={m,v,nm:pick(VNAMES),spot:start,x:h.spots[start].at[0],z:h.spots[start].at[1],yaw:h.spots[start].face,path:[],T:fr(3,12),phase:0,pose:h.spots[start].pose,talkT:0,lastLine:'',fear:0};
+  }
+}
+function resGo(h,r,to){
+  const A=h.spots[r.spot],B=h.spots[to];r.path=[...A.via.slice().reverse(),h.hub,...B.via,B.at].map(p=>p.slice());r.spot=to;r.pose='walk';
+  if(A.pose==='lie'){r.x=A.at[0];r.z=A.at[1];}
+}
+function residentUpdate(h,r,dt){
+  const night=WX.t<0.23||WX.t>0.8,S=h.spots;
+  if(r.path.length){const p=r.path[0],dx=p[0]-r.x,dz=p[1]-r.z,d=Math.hypot(dx,dz),sp=0.9;
+    if(d<0.06){r.path.shift();if(!r.path.length){r.pose=S[r.spot].pose;r.T=fr(8,18);}}
+    else{const k=Math.min(d,sp*dt);r.x+=dx/d*k;r.z+=dz/d*k;let a=Math.atan2(dx,dz)-r.yaw;a=Math.atan2(Math.sin(a),Math.cos(a));r.yaw+=a*Math.min(1,dt*8);r.phase+=dt*3.4*sp;}}
+  else{r.T-=dt;
+    if(night&&r.spot!=='bed'&&time>r.talkT)resGo(h,r,'bed');
+    else if(!night&&r.spot==='bed')resGo(h,r,pick(['hearth','stool','window','rug']));
+    else if(r.T<=0&&!night&&time>r.talkT){const k=Object.keys(S).filter(k=>k!==r.spot&&k!=='bed');resGo(h,r,pick(k));}
+    else{let want=S[r.spot].face;
+      // while you talk to them, they look at you (unless they are in bed)
+      if(time<r.talkT&&r.pose!=='lie'){const [lx,lz]=hLocal(h,player.x,player.z);want=Math.atan2(lx-r.x,lz-r.z);}
+      let a=want-r.yaw;a=Math.atan2(Math.sin(a),Math.cos(a));r.yaw+=a*Math.min(1,dt*5);}}
+  // pose
+  const L=r.m.limbs,g=r.m.g,walk=r.pose==='walk',s=Math.sin(r.phase);
+  let ly=0,lie=0,px=r.x,pz=r.z;
+  L.legL.rotation.x=walk?s*0.55:0;L.legR.rotation.x=walk?-s*0.55:0;L.armL.rotation.x=walk?-s*0.45:0;L.armR.rotation.x=walk?s*0.45:0;
+  if(L.legL.knee){L.legL.knee.rotation.x=0;L.legR.knee.rotation.x=0;}
+  if(r.pose==='sit'){ly=-0.2;L.legL.rotation.x=L.legR.rotation.x=-1.45;if(L.legL.knee)L.legL.knee.rotation.x=L.legR.knee.rotation.x=1.45;L.armL.rotation.x=L.armR.rotation.x=-0.7;}
+  else if(r.pose==='warm'){const t=Math.sin(time*1.3)*0.08;L.armL.rotation.x=-1.05+t;L.armR.rotation.x=-1.05-t;}
+  else if(r.pose==='lie'){lie=-Math.PI/2;px=h.bed[0];pz=h.bed[1]+0.82;ly=0.6;r.yaw=0;}
+  const [wx,wz]=h.wpos(px,pz);g.position.set(wx,H0(h)+ly+(walk?Math.abs(Math.cos(r.phase))*0.03:0),wz);g.rotation.set(lie,h.H.yaw+r.yaw,0);
+}
+const H0=h=>h.H.y0;
+function residentTalk(h){const r=h.res;if(!r)return;const [wx,wz]=h.wpos(r.pose==='lie'?h.bed[0]:r.x,r.pose==='lie'?h.bed[1]:r.z);
+  if(r.pose==='lie'){say(wx,h.H.y0+1.2,wz,r.nm,pick(RES_SLEEP),3);return;}
+  r.talkT=time+5;
+  if(ACT.flowers>0){ACT.flowers--;const g=3+Math.floor(Math.random()*6);SKILL.gold+=g;updateHud();feed('+'+g+' gold','#ffd98a');SFX.pickup();
+    say(wx,h.H.y0+2.1,wz,r.nm,pick(["Flowers! I'll find a cup for them.","For me? Nobody's brought me flowers in years.","They'll brighten the place up. Thank you."]));return;}
+  const line=Math.random()<0.55?pick(RES_TALK):villagerLine(r);say(wx,h.H.y0+2.1,wz,r.nm,line);
 }
 function houseBuild(){
   if(HOUSE.built)return;HOUSE.built=true;
@@ -8582,6 +8642,7 @@ function houseBuild(){
     for(let i=H.p0;i<H.p1;i++){const wx=pp[i*3]-H.cx,wz=pp[i*3+2]-H.cz,lx=wx*c-wz*s,lz=wx*s+wz*c,y=pp[i*3+1]-H.y0;if(Math.abs(lz-(H.D/2-H.Tk/2))<0.25&&Math.abs(lx)<1.5&&y<2.4)frame.push(i);}
     HOUSE.list.push({H,g,ix,iz,c,s,piv,door,fire,f1,f2,glow,open:0,want:0,lit:true,frame,broken:false,bed:[bx,bz],hearth:[hx,hz],drawers:[dx,dz],searched:-1,
       wpos:(lx,lz)=>[H.cx+lx*c+lz*s,H.cz-lx*s+lz*c]});
+    houseFurnish(HOUSE.list[HOUSE.list.length-1]);
   }
 }
 // world point to house-local point
@@ -8591,6 +8652,8 @@ function houseOffers(px,pz,offer,ak){
     const [lx,lz]=hLocal(h,px,pz),inside=HOUSE.in===h;
     if(!h.broken&&(!HOUSE.in||inside)&&lz>0){const dl=Math.hypot(lx,lz-h.H.D/2);if(dl<1.9&&Math.abs(player.feet-h.H.y0)<1.5)offer(dl+(inside?0.5:-0.2),ak('door',h.want?'Close the door':'Open the door',()=>doorToggle(h)));}
     if(!inside)continue;
+    if(h.res){const r=h.res,rx=r.pose==='lie'?h.bed[0]:r.x,rz=r.pose==='lie'?h.bed[1]:r.z,dr=Math.hypot(lx-rx,lz-rz);
+      if(dr<1.9)offer(dr-0.4,ak('res',r.pose==='lie'?'Wake '+r.nm:(ACT.flowers?'Give flowers to ':'Talk to ')+r.nm,()=>residentTalk(h)));}
     const d=(p)=>Math.hypot(lx-p[0],lz-p[1]);
     if(d(h.bed)<1.5)offer(d(h.bed),ak('bed',(WX.t<0.22||WX.t>0.8)?'Sleep until morning':'Take a nap',()=>sleepIn(h)));
     if(d(h.hearth)<1.5)offer(d(h.hearth),ak('hearth',h.lit?'Put out the fire':'Light the fire',()=>{h.lit=!h.lit;if(h.lit){sNoise({dur:0.6,f0:3000,f1:500,g:0.06,wet:0.3});sTone({dur:0.4,f0:120,f1:80,g:0.05});}else sNoise({dur:0.5,f0:700,f1:150,g:0.06,wet:0.2});}));
@@ -8615,7 +8678,7 @@ function updateHouses(dt){
   // only nearby homes are drawn
   HOUSE.cullT-=dt;const cull=HOUSE.cullT<=0;if(cull)HOUSE.cullT=0.5;
   let near=null,nd=1e9;
-  for(const h of HOUSE.list){const dx=h.H.cx-camera.position.x,dz=h.H.cz-camera.position.z,dd=dx*dx+dz*dz;if(cull)h.g.visible=dd<75*75;if(!h.g.visible)continue;
+  for(const h of HOUSE.list){const dx=h.H.cx-camera.position.x,dz=h.H.cz-camera.position.z,dd=dx*dx+dz*dz;if(cull)h.g.visible=dd<75*75;if(!h.g.visible){if(h.res)h.res.m.g.visible=false;continue;}
     if(dd<nd){nd=dd;near=h;}
     // the door swings toward where it is wanted
     if(!h.broken){const k=h.open+(h.want-h.open)*Math.min(1,dt*5);h.open=Math.abs(k-h.want)<0.002?h.want:k;h.piv.rotation.y=h.open*1.65;
@@ -8627,8 +8690,16 @@ function updateHouses(dt){
     h.fire.visible=h.lit;if(h.lit&&dd<40*40){const t=time*9+h.H.cx;h.f1.scale.set(1+Math.sin(t)*0.12,1+Math.sin(t*1.7)*0.18,1);h.f2.scale.y=1+Math.sin(t*2.3)*0.2;h.glow.material.opacity=0.6+Math.sin(t*1.3)*0.1;
       if(Math.random()<dt*3){const [wx,wz]=h.wpos(h.hearth[0],h.hearth[1]);PA.spawn(wx,h.H.y0+0.4,wz,fr(-0.1,0.1),fr(0.5,1.1),fr(-0.1,0.1),fr(0.6,1.2),0.04,0.02,1,0.7,0.3,1,1,0.4,0.1,-0.2,0.2);}}
     // are you inside this one?
+    if(h.res){const vis=dd<45*45;h.res.m.g.visible=vis;if(vis)residentUpdate(h,h.res,dt);}
     const [lx,lz]=hLocal(h,player.x,player.z);if(Math.abs(lx)<h.ix+0.05&&Math.abs(lz)<h.iz+0.05&&player.feet<h.H.y0+2.6&&player.feet>h.H.y0-0.5)HOUSE.in=h;
   }
+  // furniture and people are solid; and whoever lives here notices you come in
+  if(HOUSE.in){const h=HOUSE.in;let [lx,lz]=hLocal(h,player.x,player.z);const fy=player.feet-h.H.y0,bs=h.cols.filter(b=>fy<b[4]-0.08);
+    if(h.res&&h.res.pose!=='lie')bs.push([h.res.x-0.12,h.res.z-0.12,h.res.x+0.12,h.res.z+0.12,2]);
+    const q=pushOut(bs,...pushOut(bs,lx,lz,0.3),0.3);if(q[0]!==lx||q[1]!==lz){player.x=h.H.cx+q[0]*h.c+q[1]*h.s;player.z=h.H.cz-q[0]*h.s+q[1]*h.c;}}
+  if(HOUSE.in!==HOUSE.prev){const h=HOUSE.in;HOUSE.prev=h;
+    if(h&&h.res&&time>(h.greetT||0)){h.greetT=time+60;const r=h.res;r.talkT=time+4;const lie=r.pose==='lie',[wx,wz]=h.wpos(lie?h.bed[0]:r.x,lie?h.bed[1]:r.z);
+      say(wx,h.H.y0+(lie?1.2:2.1),wz,r.nm,lie?pick(RES_SLEEP):pick(RES_GREET),lie?3:undefined);}}
   // one warm light follows you into whichever home you are in, or the closest lit hearth
   const L=HOUSE.light,h=HOUSE.in||(near&&nd<14*14?near:null);
   if(h){const [wx,wz]=h.wpos(h.lit?h.hearth[0]-0.6:0,h.lit?h.hearth[1]:0);L.position.set(wx,h.H.y0+(h.lit?0.9:2),wz);const want=(HOUSE.in?1:0.4)*(h.lit?1.5+Math.sin(time*8)*0.12+Math.sin(time*13)*0.06:0.25);L.intensity+=(want-L.intensity)*Math.min(1,dt*6);}
