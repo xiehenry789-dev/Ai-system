@@ -36,7 +36,9 @@ def node(name, spec):
         return from_path(name, spec['$path'])
     kids = [node(k, v) for k, v in spec.items() if not k.startswith('$')]
     x = item(spec.get('$className', name), name, kids)
-    extra = ''.join(f'<token name="{k}">{ENUMS[k][v]}</token>' for k, v in spec.get('$properties', {}).items() if k in ENUMS)
+    props = spec.get('$properties', {})
+    extra = ''.join(f'<token name="{k}">{ENUMS[k][v]}</token>' for k, v in props.items() if k in ENUMS)
+    extra += ''.join(f'<bool name="{k}">{"true" if v else "false"}</bool>' for k, v in props.items() if isinstance(v, bool))
     return x.replace('</Properties>', extra + '</Properties>', 1)
 
 tree = json.load(open(os.path.join(HERE, 'default.project.json')))['tree']

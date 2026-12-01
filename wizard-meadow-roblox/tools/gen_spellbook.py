@@ -20,7 +20,7 @@ WHERE = {
     'gravedust': 'Crown Hollow',
 }
 DROPS = {
-    'ember': 'imps', 'core': 'imps and the Hollow King', 'essence': 'imps', 'wraps': 'imps', 'bogmoss': 'bog slimes', 'stinger': 'bog slimes',
+    'ember': 'bog slimes and the Hollow King', 'core': 'wolves and the Hollow King', 'essence': 'bog slimes and the Hollow King', 'wraps': 'wolves and the Hollow King', 'bogmoss': 'bog slimes', 'stinger': 'bog slimes',
     'livecrystal': 'bog slimes', 'ecto': 'bog slimes', 'pelt': 'wolves', 'fang': 'wolves', 'horn': 'wolves', 'fletch': 'wolves', 'tusk': 'wolves',
     'silk': 'wolves', 'vineroot': 'wolves', 'frostcore': 'the Hollow King', 'scale': 'the Hollow King', 'bone': 'wolves and the Hollow King',
 }
@@ -58,6 +58,9 @@ out.append('Book.Forms = ' + lua(data['forms']))
 items = {}
 for k, v in data['items'].items():
     items[k] = v
+# no imps in the Roblox game: their horns come from wolves
+if 'horn' in items:
+    items['horn'] = dict(items['horn'], name='Horn')
 out.append('Book.Items = {')
 for k, v in items.items():
     col = v.get('color') or '#e8dcc0'

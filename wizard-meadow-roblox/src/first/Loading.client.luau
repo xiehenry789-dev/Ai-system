@@ -81,7 +81,7 @@ local HINTS = {
 	"Doors open with E. So do drawers, beds, wells and most people.",
 	"Sleep in a bed at night to wake up at sunrise, fully healed.",
 	"The Hollow King slams the ground when you get close. Don't get close.",
-	"Imps throw fire from a distance. Close the gap, or freeze them first.",
+	"Wolves hunt in packs. Freeze the first one and the rest come at you one at a time.",
 	"Residents greet you when you walk in. Some are friendlier than others.",
 }
 local h = math.random(1, #HINTS)

@@ -5,6 +5,9 @@
     "ReplicatedFirst": {
       "Loading": { "$path": "src/first/Loading.client.luau" }
     },
+    "Workspace": {
+      "$properties": { "StreamingEnabled": false }
+    },
     "Lighting": {
       "$properties": { "Technology": "Future" }
     },

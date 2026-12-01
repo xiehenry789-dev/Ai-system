@@ -63,9 +63,10 @@ local function build(group, name)
 			local buf = decode(e.data)
 			local em = AssetService:CreateEditableMesh()
 			local mn, sz = e.min, e.size
+			local half = sz / 2
 			local ids, pos = table.create(e.verts), table.create(e.verts)
 			for i = 0, e.verts - 1 do
-				local p = Vector3.new(buffer.readu16(buf, i * 6) / 65535 * sz.X + mn.X, buffer.readu16(buf, i * 6 + 2) / 65535 * sz.Y + mn.Y, buffer.readu16(buf, i * 6 + 4) / 65535 * sz.Z + mn.Z)
+				local p = Vector3.new(buffer.readu16(buf, i * 6) / 65535 * sz.X - half.X, buffer.readu16(buf, i * 6 + 2) / 65535 * sz.Y - half.Y, buffer.readu16(buf, i * 6 + 4) / 65535 * sz.Z - half.Z)
 				pos[i] = p
 				ids[i] = em:AddVertex(p)
 			end
@@ -83,7 +84,12 @@ local function build(group, name)
 				local cid = colors[buffer.readu8(buf, col0 + t)]
 				em:SetFaceColors(f, { cid, cid, cid })
 			end
-			local part = AssetService:CreateMeshPartAsync(Content.fromObject(em))
+			local okBox, part = pcall(function()
+				return AssetService:CreateMeshPartAsync(Content.fromObject(em), { CollisionFidelity = Enum.CollisionFidelity.Box })
+			end)
+			if not okBox then
+				part = AssetService:CreateMeshPartAsync(Content.fromObject(em))
+			end
 			part.Anchored = true
 			part.CanCollide = false
 			part.CanQuery = false
@@ -111,6 +117,12 @@ end
 function Looks.size(group, name)
 	local e = entry(group, name)
 	return e and e.size
+end
+
+-- where the middle of a model sits relative to its original origin (its foot, or the windmill's hub)
+function Looks.offset(group, name)
+	local e = entry(group, name)
+	return e and (e.min + e.size / 2) or Vector3.zero
 end
 
 -- ── markers from the server ──
@@ -146,8 +158,10 @@ local function place(marker)
 			end
 			return
 		end
-		look.Size = look.Size * (marker:GetAttribute("Scale") or 1)
-		local offset = marker:GetAttribute("Center") and CFrame.new() or CFrame.new(0, look.Size.Y / 2, 0)
+		local scale = marker:GetAttribute("Scale") or 1
+		look.Size = look.Size * scale
+		-- exactly where the original stands: its middle, measured from the marker at its origin
+		local offset = CFrame.new(Looks.offset(group, name) * scale)
 		look.CFrame = marker.CFrame * offset
 		look.Parent = folder
 		live[marker] = look

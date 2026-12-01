@@ -1,5 +1,5 @@
 -- Cutscenes: the camera flies between shots while the story is told underneath.
--- The opening shows a ward's light dying, imps crawling out, the tower, and your eyes opening.
+-- The opening shows a ward's light dying, monsters gathering, the tower, and your eyes opening.
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local Lighting = game:GetService("Lighting")
@@ -40,7 +40,7 @@ end
 -- each shot: { from, to, seconds, line, start(), during(u) }
 local SCENES = {}
 function SCENES.waking()
-	local w, t, camp = P.stones, P.tower, P.impCamps[1]
+	local w, t, camp = P.stones, P.tower, P.camps[1]
 	local L = Config.Story[1].intro
 	local col, light
 	local cc = Instance.new("ColorCorrectionEffect")

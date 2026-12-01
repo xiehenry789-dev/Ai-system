@@ -16,7 +16,7 @@ World.WARDS = Places.wards
 World.COTTAGE = Places.cottage
 World.RUINS = Places.ruins
 World.STONES = Places.stones
-World.IMP_CAMPS = Places.impCamps
+World.CAMPS = Places.camps
 World.wardParts = {}
 World.lanterns = {}
 
@@ -233,7 +233,7 @@ end
 
 local function lantern(pos, f)
 	local post = Util.part({ Size = Vector3.new(0.6, 9, 0.6), Position = pos + Vector3.new(0, 4.5, 0), Material = M.Wood, Color = C(60, 40, 26), Parent = f })
-	local glass = Util.part({ Size = Vector3.new(1.4, 1.8, 1.4), Position = pos + Vector3.new(0, 8.4, 0), Material = M.Glass, Color = C(255, 210, 140), Transparency = 0.2, Parent = f })
+	local glass = Util.part({ Size = Vector3.new(0.9, 1.1, 0.9), Position = pos + Vector3.new(0, 6.6, 0), Material = M.Glass, Color = C(255, 210, 140), Transparency = 0.2, Parent = f })
 	local l = Instance.new("PointLight")
 	l.Color = C(255, 176, 96)
 	l.Range = 22

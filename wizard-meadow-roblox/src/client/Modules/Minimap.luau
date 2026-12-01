@@ -35,7 +35,7 @@ function Minimap.build(parent, new)
 	for i, w in ipairs(P.wards) do
 		wardMarks[i] = mark(w, C(120, 120, 130), 8, true)
 	end
-	for _, c in ipairs(P.impCamps) do
+	for _, c in ipairs(P.camps) do
 		mark(c, C(200, 60, 40), 6, true)
 	end
 	local north = new("TextLabel", { AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(18, 18), BackgroundTransparency = 1, Font = Enum.Font.Fantasy, TextSize = 16, TextColor3 = C(255, 246, 220), TextStrokeTransparency = 0.3, Text = "N" }, map)

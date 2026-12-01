@@ -96,8 +96,8 @@ step("Well and windmill", function()
 end)
 
 step("Monsters", function()
-	for _, p in ipairs(World.IMP_CAMPS) do
-		Enemies.camp("imp", p, 3, 6)
+	for i, p in ipairs(World.CAMPS) do
+		Enemies.camp(i % 2 == 0 and "wolf" or "slime", p, 3, 6)
 	end
 	Enemies.camp("slime", World.LAKE + Vector3.new(80, 0, -20), 3, 8)
 	Enemies.camp("slime", World.LAKE + Vector3.new(-10, 0, -85), 3, 8)
@@ -105,7 +105,7 @@ step("Monsters", function()
 	Enemies.camp("wolf", Vector3.new(330, 0, -260), 4, 10)
 	Enemies.camp("king", World.HOLLOW + Vector3.new(0, 0, -20), 1, 0)
 	for _, w in ipairs(World.WARDS) do
-		Enemies.camp("imp", w + Vector3.new(24, 0, 0), 2, 5)
+		Enemies.camp("wolf", w + Vector3.new(24, 0, 0), 2, 5)
 	end
 	Enemies.onKilled = function(e, player)
 		if player and player.Parent then

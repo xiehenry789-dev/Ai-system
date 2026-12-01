@@ -1,4 +1,4 @@
--- Monsters: imps that lob fire, slimes that lunge, wolves that hunt in packs, and the Hollow King.
+-- Monsters: slimes that lunge, wolves that hunt in packs, and the Hollow King.
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local Debris = game:GetService("Debris")
@@ -8,7 +8,7 @@ local Net = require(script.Parent.Net)
 local Config = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Config"))
 local Models = require(game:GetService("ReplicatedStorage").Shared:WaitForChild("Models"))
 -- which of the browser game's monsters each Roblox monster wears
-local MESH = { imp = "imp", slime = "greenslime", wolf = "frostwolf", king = "boss" }
+local MESH = { slime = "greenslime", wolf = "frostwolf", king = "boss" }
 
 local Enemies = { all = {}, onKilled = nil }
 local C = Color3.fromRGB
@@ -30,18 +30,6 @@ local function body(model, root, size, offset, props)
 end
 
 local builders = {}
-function builders.imp(model, root)
-	local red = C(196, 64, 40)
-	body(model, root, Vector3.new(2.6, 2.6, 2.6), Vector3.new(0, 0, 0), { Shape = Enum.PartType.Ball, Color = red, Material = M.SmoothPlastic })
-	local head = body(model, root, Vector3.new(2, 2, 2), Vector3.new(0, 2, -0.2), { Shape = Enum.PartType.Ball, Color = red, Material = M.SmoothPlastic })
-	for _, sx in ipairs({ -1, 1 }) do
-		body(model, root, Vector3.new(0.4, 1.2, 0.4), Vector3.new(sx * 0.6, 3.2, -0.2), { Color = C(40, 30, 28) })
-		body(model, root, Vector3.new(0.4, 0.4, 0.2), Vector3.new(sx * 0.4, 2.2, -1.05), { Color = C(255, 220, 90), Material = M.Neon })
-		body(model, root, Vector3.new(0.2, 1.6, 2.2), Vector3.new(sx * 1.6, 0.6, 0.6), { Color = C(120, 36, 30) })
-		body(model, root, Vector3.new(0.5, 1.4, 0.5), Vector3.new(sx * 0.6, -1.6, 0), { Color = C(140, 44, 30) })
-	end
-	return head, 1.6
-end
 function builders.slime(model, root)
 	local g = C(100, 190, 80)
 	body(model, root, Vector3.new(4.4, 3.4, 4.4), Vector3.new(0, 0, 0), { Shape = Enum.PartType.Ball, Color = g, Material = M.Glass, Transparency = 0.25 })
@@ -122,7 +110,7 @@ function Enemies.spawn(kind, pos, home)
 	local cfg = Config.Enemies[kind]
 	local model = Instance.new("Model")
 	model.Name = cfg.name
-	local hip = ({ imp = 2.2, slime = 0.4, wolf = 2.8, king = 9 })[kind]
+	local hip = ({ slime = 0.4, wolf = 2.8, king = 9 })[kind]
 	local rootSize = kind == "king" and Vector3.new(6, 6, 4) or Vector3.new(2, 2, 2)
 	local root = Util.part({ Name = "HumanoidRootPart", Size = rootSize, Transparency = 1, Anchored = false, CanCollide = true,
 		Position = pos + Vector3.new(0, hip + rootSize.Y / 2 + 1, 0), Parent = model })
@@ -152,6 +140,9 @@ function Enemies.spawn(kind, pos, home)
 	hum.Health = cfg.hp
 	hum.WalkSpeed = cfg.speed
 	hum.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
+	for _, state in ipairs({ Enum.HumanoidStateType.FallingDown, Enum.HumanoidStateType.Ragdoll, Enum.HumanoidStateType.Climbing, Enum.HumanoidStateType.Swimming }) do
+		hum:SetStateEnabled(state, false)
+	end
 	hum.Parent = model
 	model.Parent = folder
 	root:SetNetworkOwner(nil)
@@ -247,7 +238,7 @@ function Enemies.die(e)
 	end
 	-- the body falls apart
 	for _, d in ipairs(e.model:GetDescendants()) do
-		if d:IsA("WeldConstraint") then
+		if d:IsA("WeldConstraint") and not (d.Part1 and d.Part1.Name == "Look") then
 			d:Destroy()
 		elseif d:IsA("BasePart") then
 			d.CanCollide = true
@@ -362,7 +353,7 @@ local function think(e, dt)
 			e.summon = 20
 			for k = 1, 3 do
 				local a = k / 3 * math.pi * 2
-				Enemies.spawn("imp", e.root.Position + Vector3.new(math.cos(a) * 14, -8, math.sin(a) * 14), e.home)
+				Enemies.spawn("wolf", e.root.Position + Vector3.new(math.cos(a) * 14, -8, math.sin(a) * 14), e.home)
 			end
 		elseif e.cd <= 0 and bd > 18 then
 			e.cd = 2.4

@@ -238,10 +238,9 @@ end
 
 -- ── what monsters leave behind ──
 local DROPS = {
-	imp = { ember = 0.5, core = 0.2, essence = 0.3, wraps = 0.2 },
-	slime = { bogmoss = 0.5, stinger = 0.35, livecrystal = 0.25, ecto = 0.3 },
-	wolf = { pelt = 0.5, fang = 0.35, horn = 0.25, fletch = 0.25, tusk = 0.2, silk = 0.25, vineroot = 0.3, bone = 0.15, heart = 0.03 },
-	king = { frostcore = 1, scale = 1, bone = 1, core = 1, heart = 1 },
+	slime = { bogmoss = 0.5, stinger = 0.35, livecrystal = 0.25, ecto = 0.3, essence = 0.3, ember = 0.25 },
+	wolf = { pelt = 0.5, fang = 0.35, horn = 0.25, fletch = 0.25, tusk = 0.2, silk = 0.25, vineroot = 0.3, bone = 0.15, wraps = 0.2, core = 0.1, heart = 0.03 },
+	king = { frostcore = 1, scale = 1, bone = 1, core = 1, heart = 1, ember = 1, essence = 1, wraps = 1 },
 }
 function Magic.drop(player, kind)
 	for id, chance in pairs(DROPS[kind] or {}) do

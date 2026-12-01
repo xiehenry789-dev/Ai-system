@@ -13,16 +13,15 @@ Config.Places = {
 	cottage = Vector3.new(-46, 0, 40),
 	ruins = Vector3.new(-60, 0, -10),
 	stones = Vector3.new(30, 0, 70),
-	impCamps = {},
+	camps = {}, -- monster camps around the tower
 }
 for i = 1, 4 do
 	local a = i / 4 * math.pi * 2 + 0.6
-	Config.Places.impCamps[i] = Vector3.new(math.cos(a) * 110, 0, math.sin(a) * 110)
+	Config.Places.camps[i] = Vector3.new(math.cos(a) * 110, 0, math.sin(a) * 110)
 end
 
--- Every creature fights differently: imps lob fire, slimes lunge, wolves hunt in packs, the King does everything.
+-- Every creature fights differently: slimes lunge, wolves hunt in packs, the King does everything.
 Config.Enemies = {
-	imp = { name = "Imp", hp = 45, damage = 7, speed = 15, xp = 14, gold = { 1, 3 }, range = 5, aggro = 75, throws = true },
 	slime = { name = "Bog Slime", hp = 70, damage = 10, speed = 10, xp = 18, gold = { 1, 4 }, range = 6, aggro = 60, lunges = true },
 	wolf = { name = "Hollow Wolf", hp = 60, damage = 9, speed = 22, xp = 20, gold = { 2, 4 }, range = 6, aggro = 90 },
 	king = { name = "The Hollow King", hp = 1600, damage = 22, speed = 13, xp = 450, gold = { 80, 120 }, range = 12, aggro = 110, boss = true },
@@ -80,7 +79,7 @@ Config.PipTips = {
 	"Glowing plants are reagents: walk over them to pick them. Monsters drop parts, and cleared camps leave runes.",
 	"Up to five spells go on your bar. Press 1 to 5, Q, or scroll the wheel to switch.",
 	"When a prompt appears, press E: doors, beds, people, wells, all sorts.",
-	"Our first job: reach level 3. The imps around the tower will help with that. Unwillingly.",
+	"Our first job: reach level 3. The slimes and wolves around the tower will help with that. Unwillingly.",
 }
 
 return Config
