@@ -18,6 +18,7 @@ local Title = require(Modules:WaitForChild("Title"))
 local Grimoire = require(Modules:WaitForChild("Grimoire"))
 local Looks = require(Modules:WaitForChild("Looks"))
 Looks.start()
+local Movement = require(Modules:WaitForChild("Movement"))
 local Panels = require(Modules:WaitForChild("Panels"))
 local Weather = require(Modules:WaitForChild("Weather"))
 local Book = require(ReplicatedStorage.Shared:WaitForChild("Spellbook"))
@@ -34,6 +35,7 @@ local C = Color3.fromRGB
 HUD.build()
 Minimap.build(HUD.play, HUD.new)
 Prompts.start(HUD)
+Movement.start()
 Viewmodel.start()
 Fairy.start()
 Fairy.visible = false
@@ -149,17 +151,45 @@ Grimoire.start(HUD, function(action, i)
 	end
 end)
 
+-- a ring on the ground where area spells will land, in the colour of the spell
+local reticle = Instance.new("Part")
+reticle.Name = "AimRing"
+reticle.Shape = Enum.PartType.Cylinder
+reticle.Anchored = true
+reticle.CanCollide = false
+reticle.CanQuery = false
+reticle.CanTouch = false
+reticle.CastShadow = false
+reticle.Material = Enum.Material.Neon
+reticle.Transparency = 0.6
+local AREA = { Rune = true, Thrown = true }
+
 local function aimFrom(screenPos, isTouch)
 	-- mouse positions include the top bar; touch positions do not
 	local ray = isTouch and camera:ScreenPointToRay(screenPos.X, screenPos.Y) or camera:ViewportPointToRay(screenPos.X, screenPos.Y)
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
-	params.FilterDescendantsInstances = { player.Character, camera }
-	local hit = workspace:Raycast(ray.Origin, ray.Direction * 600, params)
-	return hit and hit.Position or (ray.Origin + ray.Direction * 200)
+	params.FilterDescendantsInstances = { player.Character, camera, reticle }
+	-- see through invisible helpers, glass, leaves and water-like parts you could walk through
+	local skip = { player.Character, camera, reticle }
+	for _ = 1, 8 do
+		local hit = workspace:Raycast(ray.Origin, ray.Direction * 600, params)
+		if not hit then
+			break
+		end
+		local p = hit.Instance
+		if p:IsA("BasePart") and not p.CanCollide and (p.Transparency > 0.5 or p.LocalTransparencyModifier > 0.5 or p.Material == Enum.Material.Glass) then
+			table.insert(skip, p)
+			params.FilterDescendantsInstances = skip
+		else
+			return hit.Position
+		end
+	end
+	return ray.Origin + ray.Direction * 200
 end
 
 local playing = false
+local holding = false
 local function cast(screenPos, isTouch)
 	if not playing or Cutscene.playing or Grimoire.open or Panels.open then
 		return
@@ -175,7 +205,12 @@ local function cast(screenPos, isTouch)
 		return
 	end
 	lastCast[idx] = now
+	local spell = Book.Spells[idx]
 	Viewmodel.cast()
+	Movement.kick(Book.Forms[spell.form] == "Rune")
+	if spell.form == "empower" and spell.school == "wind" then
+		Movement.haste(8 + spell.tier * 2)
+	end
 	Remotes.Cast:FireServer(selected, aimFrom(screenPos, isTouch), Viewmodel.tip())
 end
 
@@ -207,10 +242,10 @@ UserInputService.InputBegan:Connect(function(input, processed)
 			pickSpell(i)
 		end
 	end
-	if input.UserInputType == Enum.UserInputType.MouseButton1 then
-		-- in first person the mouse is locked to the centre: you cast at the crosshair
-		cast(camera.ViewportSize / 2)
-	elseif input.KeyCode == Enum.KeyCode.ButtonR2 then
+	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.KeyCode == Enum.KeyCode.ButtonR2 then
+		-- in first person the mouse is locked to the centre: you cast at the crosshair,
+		-- and holding the button keeps casting as fast as the spell allows
+		holding = true
 		cast(camera.ViewportSize / 2)
 	elseif input.KeyCode == Enum.KeyCode.DPadRight or input.KeyCode == Enum.KeyCode.Q then
 		pickSpell(selected % 5 + 1)
@@ -218,6 +253,11 @@ UserInputService.InputBegan:Connect(function(input, processed)
 		pickSpell((selected - 2) % 5 + 1)
 	elseif input.KeyCode == Enum.KeyCode.ButtonY then
 		Grimoire.toggle()
+	end
+end)
+UserInputService.InputEnded:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.KeyCode == Enum.KeyCode.ButtonR2 then
+		holding = false
 	end
 end)
 UserInputService.InputChanged:Connect(function(input, processed)
@@ -244,9 +284,9 @@ Remotes.Move.OnClientEvent:Connect(function(kind, dir)
 	if kind == "dash" then
 		root.AssemblyLinearVelocity = flat * 120 + Vector3.new(0, 8, 0)
 	elseif kind == "leap" then
-		root.AssemblyLinearVelocity = flat * 50 + Vector3.new(0, 75, 0)
+		root.AssemblyLinearVelocity = flat * 40 + Vector3.new(0, 42, 0)
 	elseif kind == "glide" then
-		root.AssemblyLinearVelocity = flat * 30 + Vector3.new(0, 60, 0)
+		root.AssemblyLinearVelocity = flat * 26 + Vector3.new(0, 34, 0)
 		local att = Instance.new("Attachment")
 		att.Parent = root
 		local lift = Instance.new("VectorForce")
@@ -272,6 +312,26 @@ RunService.RenderStepped:Connect(function()
 		slot.cd.Size = UDim2.fromScale(1, math.clamp(1 - t, 0, 1))
 	end
 	Viewmodel.visible = playing and not Cutscene.playing and not Grimoire.open
+	if holding then
+		if UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton1) or UserInputService:IsGamepadButtonDown(Enum.UserInputType.Gamepad1, Enum.KeyCode.ButtonR2) then
+			cast(camera.ViewportSize / 2)
+		else
+			holding = false
+		end
+	end
+	-- the landing ring for area spells
+	local ri = playing and not Cutscene.playing and not Grimoire.open and not Panels.open and slotSpell(selected)
+	local rs = ri and Book.Spells[ri]
+	if rs and AREA[Book.Forms[rs.form]] and not UserInputService.TouchEnabled then
+		local at = aimFrom(camera.ViewportSize / 2)
+		local d = rs.radius * 2
+		reticle.Size = Vector3.new(0.15, d, d)
+		reticle.CFrame = CFrame.new(at + Vector3.new(0, 0.1, 0)) * CFrame.Angles(0, 0, math.rad(90))
+		reticle.Color = Book.Schools[rs.school].color
+		reticle.Parent = camera
+	else
+		reticle.Parent = nil
+	end
 	Fairy.visible = playing and not Cutscene.playing
 	-- what you are studying, counting down
 	local st = book and book.study

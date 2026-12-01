@@ -25,6 +25,9 @@ hub = rep.get('millHub')
 if hub:
     o = hub['offset']
     out.append(f'Models.MillHub = {{ offset = Vector3.new({o[0]:.2f}, {o[1]:.2f}, {o[2]:.2f}), yaw = {hub["yaw"]:.4f} }}')
+orb = rep.get('staffOrb')
+if orb:
+    out.append(f'Models.StaffOrb = Vector3.new({orb[0]:.3f}, {orb[1]:.3f}, {orb[2]:.3f})')
 out.append('return Models\n')
 dst = os.path.join(HERE, '..', 'src', 'shared', 'Models.luau')
 open(dst, 'w').write('\n'.join(out))

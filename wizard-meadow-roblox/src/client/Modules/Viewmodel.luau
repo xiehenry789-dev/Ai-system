@@ -1,22 +1,26 @@
--- The staff in your right hand, like the original: dark wood, brass bands, a crown of prongs
--- holding a burning orb in the colour of the chosen spell. It bobs as you walk, sways as you
--- look around, and kicks when you cast.
+-- The staff in your hand, as the browser game draws it: the game's own staff (with the sleeve
+-- and hand) held low on the right, the same bob and sway as you walk and turn, and the same
+-- cast: a short wind-up, a thrust forward, a little recoil, and the orb flaring in the colour of
+-- the spell. Positions are the browser game's, in metres, times 3 for studs.
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Looks = require(script.Parent:WaitForChild("Looks"))
+local Movement = require(script.Parent:WaitForChild("Movement"))
+local Models = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Models"))
 
 local Viewmodel = { visible = true }
 local player = Players.LocalPlayer
 local camera = workspace.CurrentCamera
 local C = Color3.fromRGB
-local M = Enum.Material
+local S = 3
+local ORB = Models.StaffOrb or Vector3.new(0, 2, 0)
 
 local model = Instance.new("Model")
 model.Name = "Staff"
-local parts = {}
-local function piece(size, offset, props)
+
+local function piece(props)
 	local p = Instance.new("Part")
-	p.Size = size
 	p.Anchored = true
 	p.CanCollide = false
 	p.CanQuery = false
@@ -26,43 +30,54 @@ local function piece(size, offset, props)
 		p[k] = v
 	end
 	p.Parent = model
-	parts[#parts + 1] = { part = p, offset = offset }
 	return p
 end
 
--- the staff points up and a little forward; offsets are from the orb
-piece(Vector3.new(3.4, 0.22, 0.22), CFrame.new(0, -2.0, 0) * CFrame.Angles(0, 0, math.rad(90)), { Shape = Enum.PartType.Cylinder, Material = M.Wood, Color = C(74, 44, 26) })
-for _, y in ipairs({ -0.75, -1.1, -2.9 }) do
-	piece(Vector3.new(0.12, 0.3, 0.3), CFrame.new(0, y, 0) * CFrame.Angles(0, 0, math.rad(90)), { Shape = Enum.PartType.Cylinder, Material = M.Metal, Color = C(196, 150, 70) })
-end
-for k = 0, 3 do
-	local a = k / 4 * math.pi * 2
-	piece(Vector3.new(0.12, 0.9, 0.12), CFrame.new(math.cos(a) * 0.22, -0.25, math.sin(a) * 0.22) * CFrame.Angles(math.sin(a) * -0.45, 0, math.cos(a) * 0.45), { Material = M.Wood, Color = C(60, 36, 20) })
-end
-local orb = piece(Vector3.new(0.5, 0.5, 0.5), CFrame.new(), { Shape = Enum.PartType.Ball, Material = M.Neon, Color = C(255, 140, 50) })
-local halo = piece(Vector3.new(0.85, 0.85, 0.85), CFrame.new(), { Shape = Enum.PartType.Ball, Material = M.Neon, Color = C(255, 140, 50), Transparency = 0.75 })
+-- the orb, its glow and its light: these take the colour of the chosen spell
+local orb = piece({ Shape = Enum.PartType.Ball, Size = Vector3.one * 0.29, Material = Enum.Material.Neon, Color = C(255, 140, 50) })
+local glow = piece({ Shape = Enum.PartType.Ball, Size = Vector3.one * 0.9, Material = Enum.Material.Neon, Color = C(255, 140, 50), Transparency = 0.82 })
 local light = Instance.new("PointLight")
-light.Range = 9
-light.Brightness = 1.4
+light.Range = 10
+light.Brightness = 0.5
 light.Parent = orb
 local fire = Instance.new("Fire")
-fire.Size = 1.2
-fire.Heat = 3
+fire.Size = 0.9
+fire.Heat = 2
 fire.Parent = orb
 
-local kick, bobT, lastLook = 0, 0, nil
-local sway = Vector2.zero
+-- the browser game's staff; until it is built (or if it cannot be), a plain wooden one
+local staff
+local plain = {}
+plain[1] = { part = piece({ Shape = Enum.PartType.Cylinder, Size = Vector3.new(4, 0.2, 0.2), Material = Enum.Material.Wood, Color = C(74, 44, 26) }), offset = CFrame.new(0, ORB.Y - 2.2, 0) * CFrame.Angles(0, 0, math.rad(90)) }
+plain[2] = { part = piece({ Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.14, 0.28, 0.28), Material = Enum.Material.Metal, Color = C(196, 150, 70) }), offset = CFrame.new(0, ORB.Y - 0.5, 0) * CFrame.Angles(0, 0, math.rad(90)) }
+
+local function useOriginal()
+	staff = Looks.get("Characters", "Staff")
+	if not staff then
+		return
+	end
+	staff.CastShadow = false
+	staff.Parent = model
+	for _, p in ipairs(plain) do
+		p.part:Destroy()
+	end
+	plain = {}
+end
+
+local castT, swap = 1, 1
 
 function Viewmodel.setColor(color)
 	orb.Color = color
-	halo.Color = color
+	glow.Color = color
 	light.Color = color
 	fire.Color = color
 	fire.SecondaryColor = color:Lerp(C(255, 255, 255), 0.5)
+	swap = 0
 end
 
+-- the cast motion starts over
 function Viewmodel.cast()
-	kick = 1
+	castT = 0
 end
 
 -- where spells leave from
@@ -70,34 +85,14 @@ function Viewmodel.tip()
 	return orb.Position
 end
 
--- if the original staff (with its sleeve and hand) was imported, it replaces the wooden parts;
--- the glowing orb stays, so it still takes the colour of your spell
-local original
-local function useOriginal()
-	if original then
-		return
-	end
-	original = Looks.get("Characters", "Staff")
-	if not original then
-		return
-	end
-	original.CastShadow = false
-	original.Parent = model
-	for _, p in ipairs(parts) do
-		if p.part ~= orb and p.part ~= halo then
-			p.part.Transparency = 1
-		end
-	end
-	local h = original.Size.Y
-	parts[#parts + 1] = { part = original, offset = CFrame.new(0, -h / 2 + 0.25, 0) }
-	orb.Size = Vector3.one * 0.38
+local function smooth(a, b, x)
+	local t = math.clamp((x - a) / (b - a), 0, 1)
+	return t * t * (3 - 2 * t)
 end
 
 function Viewmodel.start()
-	model.Parent = camera
 	task.spawn(useOriginal)
-	-- runs right after the camera moves, so the staff never lags behind your view
-	RunService:BindToRenderStep("Staff", Enum.RenderPriority.Camera.Value + 1, function(dt)
+	RunService:BindToRenderStep("Staff", Enum.RenderPriority.Camera.Value + 2, function(dt)
 		local char = player.Character
 		local hum = char and char:FindFirstChildOfClass("Humanoid")
 		local show = Viewmodel.visible and hum and hum.Health > 0 and camera.CameraType == Enum.CameraType.Custom
@@ -105,29 +100,54 @@ function Viewmodel.start()
 		if not show then
 			return
 		end
-		local speed = hum.MoveDirection.Magnitude * hum.WalkSpeed
-		bobT = bobT + dt * (speed > 0.5 and 9 or 1.5)
-		local amp = speed > 0.5 and 1 or 0.25
-		-- sway follows how fast you turn
-		local look = camera.CFrame.LookVector
-		if lastLook then
-			local d = camera.CFrame:VectorToObjectSpace(lastLook)
-			sway = sway:Lerp(Vector2.new(math.clamp(d.X * 6, -0.3, 0.3), math.clamp(d.Y * 6, -0.3, 0.3)), math.min(1, dt * 10))
+		local st = Movement.state
+		local m, b, t = st.move, st.bob, os.clock()
+		-- held to the right, as far as the screen's shape allows
+		local vs = camera.ViewportSize
+		local tanH = math.tan(math.rad(camera.FieldOfView) / 2)
+		local staffX = math.min(0.5, tanH * (vs.X / vs.Y) * 0.72 * (vs.X < vs.Y and 0.86 or 0.66))
+		local px = staffX + math.cos(b) * 0.012 * m - st.yawVel * 0.35
+		local py = -0.56 - math.clamp(st.vy, -8, 8) * 0.004 + math.sin(b * 2) * 0.014 * m + st.pitchVel * 0.25 + math.sin(t * 1.3) * 0.004
+		local pz = -0.72
+		local rx, ry, rz = -0.32, 0, 0.16 + math.cos(b) * 0.02 * m - st.yawVel * 0.8
+		-- the cast: wind up, thrust, a little recoil
+		if castT < 1 then
+			castT = math.min(1, castT + dt * 2.1)
+			local wind = math.sin(math.min(1, castT / 0.22) * math.pi * 0.5) * (1 - smooth(0.22, 0.4, castT))
+			local thr = smooth(0.2, 0.38, castT) * (1 - smooth(0.5, 1, castT))
+			rx = rx + wind * 0.2 - thr * 0.8
+			py = py + wind * 0.05 + thr * 0.04
+			pz = pz - thr * 0.2 - wind * 0.02
+			rz = rz - thr * 0.12
+			px = px - thr * 0.05
+			local rc = castT > 0.4 and math.sin((castT - 0.4) * 16) * math.exp(-(castT - 0.4) * 7) or 0
+			rx = rx + rc * 0.09
+			pz = pz + rc * 0.015
 		end
-		lastLook = look
-		kick = math.max(0, kick - dt * 5)
-		local k = kick * kick
-		local base = camera.CFrame
-			* CFrame.new(1.25 + sway.X + math.cos(bobT) * 0.04 * amp, -1.05 + sway.Y + math.abs(math.sin(bobT)) * 0.06 * amp - k * 0.1, -2.4 - k * 0.35)
-			* CFrame.Angles(math.rad(18 + k * 14), math.rad(-6), math.rad(-12))
-		for _, p in ipairs(parts) do
-			if p.model then
-				p.part:PivotTo(base * p.offset)
-			else
-				p.part.CFrame = base * p.offset
-			end
+		-- changing spell: the staff dips and comes back up
+		if swap < 1 then
+			swap = math.min(1, swap + dt * 3.2)
+			local dp = math.sin(swap * math.pi)
+			py = py - dp * 0.34
+			rx = rx - dp * 0.18
+			rz = rz + dp * 0.1
 		end
-		halo.Size = Vector3.one * (0.8 + math.sin(os.clock() * 6) * 0.06 + k * 0.5)
+		local cf = camera.CFrame * CFrame.new(px * S, py * S, pz * S) * CFrame.Angles(rx, ry, rz)
+		if staff then
+			staff.CFrame = cf * CFrame.new(Looks.offset("Characters", "Staff"))
+		end
+		for _, p in ipairs(plain) do
+			p.part.CFrame = cf * p.offset
+		end
+		-- the orb pulses, and flares when you cast
+		local pulse = 1 + math.sin(t * 3.1) * 0.06
+		local flare = castT < 1 and math.sin(math.min(1, castT * 1.6) * math.pi) or 0
+		local orbCF = cf * CFrame.new(ORB)
+		orb.CFrame = orbCF
+		orb.Size = Vector3.one * 0.29 * (1 + flare * 0.6)
+		glow.CFrame = orbCF
+		glow.Size = Vector3.one * (0.3 * pulse * S + flare * 1.2)
+		light.Brightness = (0.3 + flare * 2.4) * 1.5
 	end)
 end
 

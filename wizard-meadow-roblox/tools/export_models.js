@@ -175,7 +175,13 @@ window.__exportModels = function () {
   try { group(CH, 'Elder', buildElder().g); } catch (err) { report.elder = String(err); }
   try { group(CH, 'Merchant', buildMerchant().g); } catch (err) { report.merchant = String(err); }
   if (FAIRY.g) group(CH, 'Pip', FAIRY.g.clone());
-  try { const s = staff.clone(); for (const k in SH.heads) { const h = SH.heads[k]; } group(CH, 'Staff', s); } catch (err) { report.staff = String(err); }
+  try {
+    // where the glowing orb sits on the staff, in the staff's own space (for the Roblox first-person view)
+    staff.updateMatrixWorld(true);
+    const ow = new THREE.Vector3(); orb.getWorldPosition(ow); const ol = staff.worldToLocal(ow.clone());
+    report.staffOrb = [ol.x * STUDS, ol.y * STUDS, ol.z * STUDS];
+    group(CH, 'Staff', staff.clone());
+  } catch (err) { report.staff = String(err); }
   files.Characters = CH;
 
   // ── write each file as .glb ──
