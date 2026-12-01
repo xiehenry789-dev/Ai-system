@@ -18,10 +18,12 @@ local Title = require(Modules:WaitForChild("Title"))
 local Grimoire = require(Modules:WaitForChild("Grimoire"))
 local Looks = require(Modules:WaitForChild("Looks"))
 Looks.start()
+local Panels = require(Modules:WaitForChild("Panels"))
+local Weather = require(Modules:WaitForChild("Weather"))
 local Book = require(ReplicatedStorage.Shared:WaitForChild("Spellbook"))
 local RemoteFolder = ReplicatedStorage:WaitForChild("Remotes")
 local Remotes = {}
-for _, n in ipairs({ "Cast", "Notify", "Bubble", "Fade", "Story", "Begin", "BookState", "Move", "BookAction" }) do
+for _, n in ipairs({ "Cast", "Notify", "Bubble", "Fade", "Story", "Begin", "BookState", "Move", "BookAction", "Dialog", "Shop", "Note", "Waypoint", "UsePotion", "QuestAction", "Buy" }) do
 	Remotes[n] = RemoteFolder:WaitForChild(n)
 end
 
@@ -49,7 +51,7 @@ local function refreshStats()
 	HUD.gold.Text = "• " .. (ls and ls:FindFirstChild("Gold") and ls.Gold.Value or 0)
 	HUD.setObjective(player:GetAttribute("Chapter") or 1)
 end
-for _, a in ipairs({ "Level", "XP", "Chapter", "Wards" }) do
+for _, a in ipairs({ "Level", "XP", "Chapter", "Wards", "Wardens" }) do
 	player:GetAttributeChangedSignal(a):Connect(refreshStats)
 end
 
@@ -87,8 +89,31 @@ local function pickSpell(i)
 	end
 end
 
+-- the jobs you are on, and your potions, from your Grimoire state
+local function refreshJobs(st)
+	local lines = {}
+	for id, q in pairs(st.quests or {}) do
+		local def = Config.Quests[id]
+		if def and q.state == "active" then
+			local g, prog = def.goal, ""
+			if g.type == "kill" then
+				prog = (q.n or 0) .. "/" .. g.n
+			elseif g.type == "item" then
+				prog = math.min(st.inv[g.what] or 0, g.n) .. "/" .. g.n
+			elseif g.type == "camp" then
+				prog = (q.n or 0) >= 1 and "done" or "camp"
+			end
+			lines[#lines + 1] = def.name .. "  ·  " .. prog
+		end
+	end
+	HUD.jobs.Text = table.concat(lines, "\n")
+	local p, b = st.inv.potion or 0, st.inv.bigpotion or 0
+	HUD.potions.Text = (p + b > 0) and ("[H] Potions: " .. p .. (b > 0 and (" · Greater: " .. b) or "")) or ""
+end
+
 local function onBook(st)
 	book = st
+	refreshJobs(st)
 	if st.study then
 		-- remember when we heard, so the countdown can carry on between updates
 		st.study.t0 = st.study.t
@@ -104,6 +129,17 @@ task.spawn(function()
 	if st then
 		onBook(st)
 	end
+end)
+
+Panels.start(HUD, Remotes)
+Weather.start()
+Remotes.Waypoint.OnClientEvent:Connect(function(pos, label)
+	Weather.setWaypoint(pos, label)
+	HUD.message("Waypoint: " .. label, C(255, 214, 140))
+end)
+ReplicatedStorage:GetAttributeChangedSignal("RiftWave"):Connect(function()
+	local w = ReplicatedStorage:GetAttribute("RiftWave") or 0
+	HUD.rift.Text = w > 0 and ("The Rift · Wave " .. w) or ""
 end)
 
 Grimoire.start(HUD, function(action, i)
@@ -125,7 +161,7 @@ end
 
 local playing = false
 local function cast(screenPos, isTouch)
-	if not playing or Cutscene.playing or Grimoire.open then
+	if not playing or Cutscene.playing or Grimoire.open or Panels.open then
 		return
 	end
 	local idx = slotSpell(selected)
@@ -155,7 +191,12 @@ UserInputService.InputBegan:Connect(function(input, processed)
 		return
 	end
 	if input.KeyCode == Enum.KeyCode.K and playing and not Cutscene.playing then
+		Panels.close()
 		Grimoire.toggle()
+		return
+	end
+	if input.KeyCode == Enum.KeyCode.H and playing then
+		Remotes.UsePotion:FireServer()
 		return
 	end
 	if Grimoire.open then

@@ -3,7 +3,7 @@
 local Util = require(script.Parent.Util)
 local Places = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Config")).Places
 
-local Scenery = {}
+local Scenery = { flowerPatches = {}, signs = {} }
 local C = Color3.fromRGB
 local M = Enum.Material
 local rand = Random.new(7)
@@ -109,11 +109,13 @@ local function flowers(f)
 		end
 		if ok then
 			local col = FLOWER[rand:NextInteger(1, #FLOWER)]
+			local patch = { center = center, parts = {} }
 			for _ = 1, rand:NextInteger(6, 12) do
 				local p = center + Vector3.new(r(-5, 5), 0, r(-5, 5))
-				Util.part({ Size = Vector3.new(0.15, 1, 0.15), Position = p + Vector3.new(0, 0.5, 0), Material = M.Grass, Color = C(80, 140, 60), CanCollide = false, CastShadow = false, Parent = f })
-				Util.ball(p + Vector3.new(0, 1.1, 0), 0.32, { Material = M.SmoothPlastic, Color = col, CanCollide = false, CastShadow = false, Parent = f })
+				patch.parts[#patch.parts + 1] = Util.part({ Size = Vector3.new(0.15, 1, 0.15), Position = p + Vector3.new(0, 0.5, 0), Material = M.Grass, Color = C(80, 140, 60), CanCollide = false, CastShadow = false, Parent = f })
+				patch.parts[#patch.parts + 1] = Util.ball(p + Vector3.new(0, 1.1, 0), 0.32, { Material = M.SmoothPlastic, Color = col, CanCollide = false, CastShadow = false, Parent = f })
 			end
+			Scenery.flowerPatches[#Scenery.flowerPatches + 1] = patch
 		end
 	end
 end
@@ -136,7 +138,8 @@ end
 
 -- signposts where the paths leave the tower
 local function signpost(pos, names, f)
-	Util.part({ Size = Vector3.new(0.7, 10, 0.7), Position = pos + Vector3.new(0, 5, 0), Material = M.Wood, Color = C(70, 46, 28), Parent = f })
+	local post = Util.part({ Size = Vector3.new(0.7, 10, 0.7), Position = pos + Vector3.new(0, 5, 0), Material = M.Wood, Color = C(70, 46, 28), Parent = f })
+	Scenery.signs[#Scenery.signs + 1] = { post = post, pos = pos, names = names }
 	for i, n in ipairs(names) do
 		local dir = (Vector3.new(n[2].X, 0, n[2].Z) - pos).Unit
 		local arm = Util.part({ Size = Vector3.new(6, 1.4, 0.3), CFrame = CFrame.lookAt(pos, pos + dir) * CFrame.Angles(0, math.pi / 2, 0) * CFrame.new(3, 9.2 - i * 1.7, 0),
@@ -193,8 +196,10 @@ function Scenery.build()
 	flowers(f)
 	rocksAndBushes(f)
 	village(f)
-	signpost(Places.tower + Vector3.new(16, 0, 30), { { "Brookhollow", Places.village }, { "Crown Hollow", Places.hollow }, { "The Lake", Places.lake } }, f)
-	signpost(Places.village + Vector3.new(-40, 0, -14), { { "Old Tower", Places.tower }, { "Crown Hollow", Places.hollow } }, f)
+	signpost(Places.tower + Vector3.new(16, 0, 30), { { "Brookhollow", Places.village }, { "Eastmere", Places.eastmere }, { "Crown Hollow", Places.hollow }, { "The Lake", Places.lake } }, f)
+	signpost(Places.village + Vector3.new(-40, 0, -14), { { "Old Tower", Places.tower }, { "Eastmere", Places.eastmere }, { "Crown Hollow", Places.hollow } }, f)
+	signpost(Places.eastmere + Vector3.new(-36, 0, -30), { { "Brookhollow", Places.village }, { "Old Tower", Places.tower } }, f)
+	signpost(Places.lake + Vector3.new(80, 0, 40), { { "Old Tower", Places.tower }, { "Brookhollow", Places.village } }, f)
 end
 
 return Scenery

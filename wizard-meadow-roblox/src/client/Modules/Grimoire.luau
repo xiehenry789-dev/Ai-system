@@ -6,6 +6,21 @@ local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Book = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Spellbook"))
+local Content = require(ReplicatedStorage.Shared:WaitForChild("Content"))
+
+-- the spells' pages, then the Journal (one page per note of the hidden story) and the Achievements
+local PAGES = {}
+for _, p in ipairs(Book.Pages) do
+	PAGES[#PAGES + 1] = p
+end
+local JOURNAL_PAGE = #PAGES + 1
+PAGES[#PAGES + 1] = { kind = "journal" }
+for i, note in ipairs(Content.Lore) do
+	PAGES[#PAGES + 1] = { kind = "note", note = note, n = i }
+end
+local ACH_PAGE = #PAGES + 1
+PAGES[#PAGES + 1] = { kind = "achievements", from = 1 }
+PAGES[#PAGES + 1] = { kind = "achievements", from = 12 }
 
 local G = { open = false, state = nil, at = 1 }
 local player = Players.LocalPlayer
@@ -162,6 +177,12 @@ function render.contents(f, n)
 			G.goTo(Book.ChapterPage[school])
 		end, S.ink)
 	end
+	link(b, "Journal", tostring(JOURNAL_PAGE), 20, function()
+		G.goTo(JOURNAL_PAGE)
+	end)
+	link(b, "Achievements", tostring(ACH_PAGE), 21, function()
+		G.goTo(ACH_PAGE)
+	end)
 	pageNumber(f, n)
 end
 
@@ -308,6 +329,57 @@ function render.notes(f, n, p)
 	pageNumber(f, n)
 end
 
+local function found(id)
+	return G.state and G.state.lore and table.find(G.state.lore, id) ~= nil
+end
+
+function render.journal(f, n)
+	local b = body(f)
+	txt(b, "Journal", fs * 2, { Font = TITLE, Color = RED, Order = 1 })
+	txt(b, "Pieces of an older story, found where they were left.", fs * 0.95, { Color = FADED, Order = 2 })
+	rule(b, GOLD, 3)
+	for i, note in ipairs(Content.Lore) do
+		link(b, found(note.id) and note.title or "· · ·", tostring(JOURNAL_PAGE + i), 3 + i, function()
+			G.goTo(JOURNAL_PAGE + i)
+		end, found(note.id) and INK or FADED)
+	end
+	pageNumber(f, n)
+end
+
+function render.note(f, n, p)
+	local b = body(f)
+	local note = p.note
+	if found(note.id) then
+		txt(b, note.title, fs * 1.6, { Font = TITLE, Color = RED, Order = 1 })
+		txt(b, note.by, fs * 0.9, { Color = FADED, Order = 2 })
+		rule(b, GOLD, 3)
+		for k, line in ipairs(note.text) do
+			txt(b, line, fs * 0.95, { Order = 3 + k })
+		end
+	else
+		txt(b, "Not yet found", fs * 1.6, { Font = TITLE, Color = FADED, Order = 1 })
+		rule(b, GOLD, 2)
+		txt(b, "Look " .. note.hint .. ".", fs, { Order = 3, Color = FADED })
+	end
+	pageNumber(f, n)
+end
+
+function render.achievements(f, n, p)
+	local b = body(f)
+	if p.from == 1 then
+		local got = G.state and G.state.ach and #G.state.ach or 0
+		txt(b, "Achievements", fs * 2, { Font = TITLE, Color = RED, Order = 1 })
+		txt(b, got .. " of " .. #Content.Achievements, fs * 0.95, { Color = FADED, Order = 2 })
+		rule(b, GOLD, 3)
+	end
+	for i = p.from, math.min(#Content.Achievements, p.from + 10) do
+		local a = Content.Achievements[i]
+		local have = G.state and G.state.ach and table.find(G.state.ach, a.id) ~= nil
+		txt(b, (have and "★  " or "☆  ") .. "<b>" .. a.name .. "</b>  <font color=\"#7a6046\">" .. a.desc .. "</font>", fs * 0.9, { Order = 3 + i, Rich = true, Color = have and INK or FADED })
+	end
+	pageNumber(f, n)
+end
+
 local function fill(frame, n)
 	for _, c in ipairs(frame:GetChildren()) do
 		if not c:IsA("UIGradient") then
@@ -315,7 +387,7 @@ local function fill(frame, n)
 		end
 	end
 	frame.BackgroundColor3 = PAPER
-	local p = Book.Pages[n]
+	local p = PAGES[n]
 	if p then
 		render[p.kind](frame, n, p)
 	end
@@ -329,7 +401,7 @@ local function rightOf(at)
 	return single and at or at * 2
 end
 local function maxAt()
-	return single and #Book.Pages or math.ceil(#Book.Pages / 2)
+	return single and #PAGES or math.ceil(#PAGES / 2)
 end
 
 local function redraw()
@@ -341,7 +413,7 @@ local function redraw()
 	end
 	fill(pages.right, rightOf(G.at))
 	local r = rightOf(G.at)
-	navLabel.Text = single and (r .. " / " .. #Book.Pages) or ("Pages " .. leftOf(G.at) .. "–" .. r .. " of " .. #Book.Pages)
+	navLabel.Text = single and (r .. " / " .. #PAGES) or ("Pages " .. leftOf(G.at) .. "–" .. r .. " of " .. #PAGES)
 	prevB.TextTransparency = G.at <= 1 and 0.6 or 0
 	nextB.TextTransparency = G.at >= maxAt() and 0.6 or 0
 end

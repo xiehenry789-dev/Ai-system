@@ -1,137 +1,84 @@
--- Monsters: slimes that lunge, wolves that hunt in packs, and the Hollow King.
+-- Monsters: every kind from Config.Enemies, each wearing its model from the browser game, and
+-- the three Wardens. A Humanoid on an invisible root does the walking; the original model rides
+-- on it (see client/Modules/Looks); a plain block body underneath stands in until it appears.
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local Debris = game:GetService("Debris")
 local TweenService = game:GetService("TweenService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Util = require(script.Parent.Util)
-local Net = require(script.Parent.Net)
-local Config = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Config"))
-local Models = require(game:GetService("ReplicatedStorage").Shared:WaitForChild("Models"))
--- which of the browser game's monsters each Roblox monster wears
-local MESH = { slime = "greenslime", wolf = "frostwolf", king = "boss" }
+local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
+local Models = require(ReplicatedStorage.Shared:WaitForChild("Models"))
 
-local Enemies = { all = {}, onKilled = nil }
+local Enemies = { all = {}, onKilled = nil, onCampCleared = nil, onGuardianDefeated = nil }
 local C = Color3.fromRGB
 local M = Enum.Material
 local folder = Util.folder("Enemies", workspace)
 
--- body parts are welded to an invisible root that a Humanoid walks around
-local function body(model, root, size, offset, props)
-	props = props or {}
-	props.Size = size
-	props.CFrame = root.CFrame * CFrame.new(offset)
-	props.Anchored = false
-	props.CanCollide = false
-	props.Massless = true
-	props.Parent = model
-	local p = Util.part(props)
-	Util.weld(root, p)
-	return p
+local function meshSize(mesh)
+	local s = Models.Sizes.Monsters and Models.Sizes.Monsters[mesh]
+	return s or Vector3.new(4, 4, 4)
 end
 
-local builders = {}
-function builders.slime(model, root)
-	local g = C(100, 190, 80)
-	body(model, root, Vector3.new(4.4, 3.4, 4.4), Vector3.new(0, 0, 0), { Shape = Enum.PartType.Ball, Color = g, Material = M.Glass, Transparency = 0.25 })
-	body(model, root, Vector3.new(1.6, 1.6, 1.6), Vector3.new(0, -0.2, 0), { Shape = Enum.PartType.Ball, Color = C(60, 120, 50), Material = M.SmoothPlastic })
+-- a plain stand-in body the shape of the original, with two glowing eyes
+local function standInBody(model, root, size, color)
+	local body = Util.part({ Shape = Enum.PartType.Ball, Size = Vector3.one * math.max(1, math.min(size.X, size.Z, size.Y) * 0.8), CFrame = root.CFrame,
+		Material = M.SmoothPlastic, Color = color, Anchored = false, CanCollide = false, Massless = true, Parent = model })
+	Util.weld(root, body)
 	for _, sx in ipairs({ -1, 1 }) do
-		body(model, root, Vector3.new(0.6, 0.8, 0.3), Vector3.new(sx * 0.8, 0.6, -2), { Color = C(20, 30, 20) })
+		local eye = Util.part({ Size = Vector3.new(0.4, 0.4, 0.2), CFrame = root.CFrame * CFrame.new(sx * 0.4, size.Y * 0.2, -body.Size.Z / 2), Material = M.Neon, Color = C(255, 220, 90),
+			Anchored = false, CanCollide = false, Massless = true, Parent = model })
+		Util.weld(root, eye)
 	end
-	return root, 0.6
-end
-function builders.wolf(model, root)
-	local fur = C(92, 96, 108)
-	body(model, root, Vector3.new(2.4, 2.4, 5), Vector3.new(0, 0, 0), { Color = fur, Material = M.Fabric })
-	local head = body(model, root, Vector3.new(1.8, 1.8, 2.4), Vector3.new(0, 0.8, -3.2), { Color = fur, Material = M.Fabric })
-	body(model, root, Vector3.new(1, 0.8, 1.2), Vector3.new(0, 0.4, -4.6), { Color = C(60, 62, 70), Material = M.Fabric })
-	for _, sx in ipairs({ -1, 1 }) do
-		body(model, root, Vector3.new(0.4, 0.4, 0.2), Vector3.new(sx * 0.45, 1.1, -4.4), { Color = C(255, 120, 60), Material = M.Neon })
-		body(model, root, Vector3.new(0.5, 0.9, 0.3), Vector3.new(sx * 0.5, 2, -2.8), { Color = fur })
-		for _, sz in ipairs({ -1, 1 }) do
-			body(model, root, Vector3.new(0.6, 2.4, 0.6), Vector3.new(sx * 0.8, -2, sz * 1.8), { Color = C(70, 72, 82) })
-		end
-	end
-	body(model, root, Vector3.new(0.6, 0.6, 3), Vector3.new(0, 0.6, 3.6), { Color = fur })
-	return head, 2.4
-end
-function builders.king(model, root)
-	local steel, dark, gold = C(58, 54, 70), C(28, 26, 36), C(217, 164, 65)
-	body(model, root, Vector3.new(7, 7, 4), Vector3.new(0, 2, 0), { Color = steel, Material = M.Metal })
-	body(model, root, Vector3.new(6, 4, 3.6), Vector3.new(0, -3, 0), { Color = dark, Material = M.Metal })
-	body(model, root, Vector3.new(0.6, 4, 0.4), Vector3.new(0, 2, -2.1), { Color = C(180, 110, 255), Material = M.Neon })
-	local head = body(model, root, Vector3.new(3.2, 3.6, 3.2), Vector3.new(0, 7.4, 0), { Color = dark, Material = M.Metal })
-	for _, sx in ipairs({ -1, 1 }) do
-		body(model, root, Vector3.new(1, 0.3, 0.2), Vector3.new(sx * 0.8, 7.6, -1.65), { Color = C(190, 120, 255), Material = M.Neon })
-		body(model, root, Vector3.new(3, 2, 4), Vector3.new(sx * 5, 4.6, 0), { Color = steel, Material = M.Metal })
-		body(model, root, Vector3.new(2, 7, 2), Vector3.new(sx * 5, 0, 0), { Color = steel, Material = M.Metal })
-		body(model, root, Vector3.new(2.4, 7, 2.4), Vector3.new(sx * 1.8, -8, 0), { Color = dark, Material = M.Metal })
-		-- a tattered cape
-		body(model, root, Vector3.new(3, 10, 0.2), Vector3.new(sx * 1.6, -1, 2.3), { Color = C(58, 26, 74), Material = M.Fabric })
-	end
-	for k = 0, 8 do
-		local a = k / 9 * math.pi * 2
-		body(model, root, Vector3.new(0.4, k % 2 == 0 and 1.6 or 1, 0.4), Vector3.new(math.cos(a) * 1.3, 10, math.sin(a) * 1.3), { Color = gold, Material = M.Metal })
-	end
-	return head, 11
+	return body
 end
 
 local function healthBar(e, height)
+	local big = e.cfg.boss or e.guardian
 	local gui = Instance.new("BillboardGui")
-	gui.Size = UDim2.fromOffset(e.cfg.boss and 220 or 90, e.cfg.boss and 22 or 16)
+	gui.Size = UDim2.fromOffset(big and 240 or 90, big and 24 or 16)
 	gui.StudsOffset = Vector3.new(0, height, 0)
 	gui.AlwaysOnTop = true
-	gui.MaxDistance = e.cfg.boss and 200 or 80
+	gui.MaxDistance = big and 220 or 80
 	gui.Parent = e.root
 	local bg = Instance.new("Frame")
-	bg.Size = UDim2.new(1, 0, 0, 6)
-	bg.Position = UDim2.fromOffset(0, 10)
+	bg.Size = UDim2.new(1, 0, 0, big and 8 or 6)
+	bg.Position = UDim2.new(0, 0, 1, big and -8 or -6)
 	bg.BackgroundColor3 = C(30, 20, 20)
 	bg.BorderSizePixel = 0
 	bg.Parent = gui
 	local fill = Instance.new("Frame")
 	fill.Size = UDim2.fromScale(1, 1)
-	fill.BackgroundColor3 = C(200, 50, 40)
+	fill.BackgroundColor3 = big and C(200, 120, 255) or C(200, 50, 40)
 	fill.BorderSizePixel = 0
 	fill.Parent = bg
 	local name = Instance.new("TextLabel")
-	name.Size = UDim2.new(1, 0, 0, 10)
+	name.Size = UDim2.new(1, 0, 0, big and 14 or 10)
 	name.BackgroundTransparency = 1
 	name.Text = e.cfg.name
 	name.TextColor3 = C(255, 240, 220)
 	name.TextStrokeTransparency = 0.4
 	name.Font = Enum.Font.Merriweather
-	name.TextSize = 10
+	name.TextSize = big and 14 or 10
 	name.Parent = gui
 	e.bar = fill
 	e.gui = gui
 end
 
-function Enemies.spawn(kind, pos, home)
-	local cfg = Config.Enemies[kind]
+-- spawn one monster; cfg can be a kind name or a guardian definition
+function Enemies.spawn(kind, pos, home, guardian)
+	local cfg = guardian or Config.Enemies[kind]
+	local scale = guardian and guardian.scale or 1
+	local size = meshSize(cfg.mesh) * scale
 	local model = Instance.new("Model")
 	model.Name = cfg.name
-	local hip = ({ slime = 0.4, wolf = 2.8, king = 9 })[kind]
-	local rootSize = kind == "king" and Vector3.new(6, 6, 4) or Vector3.new(2, 2, 2)
-	local root = Util.part({ Name = "HumanoidRootPart", Size = rootSize, Transparency = 1, Anchored = false, CanCollide = true,
-		Position = pos + Vector3.new(0, hip + rootSize.Y / 2 + 1, 0), Parent = model })
+	local rootY = math.clamp(size.Y * 0.35, 2, 10)
+	local hover = (cfg.fly or 0)
+	local hip = math.max(0.3, size.Y / 2 - rootY / 2) + hover
+	local root = Util.part({ Name = "HumanoidRootPart", Size = Vector3.one * rootY, Transparency = 1, Anchored = false, CanCollide = true,
+		Position = pos + Vector3.new(0, hip + rootY / 2 + 1, 0), Parent = model })
 	model.PrimaryPart = root
-	local head, barH = builders[kind](model, root)
-	-- the original monster rides on the root, feet on the ground, facing forward; the block body is its stand-in
-	local name = MESH[kind]
-	if name then
-		local ground = root.Position.Y - rootSize.Y / 2 - hip
-		local standIns = {}
-		for _, p in ipairs(model:GetChildren()) do
-			if p:IsA("BasePart") and p ~= root then
-				standIns[#standIns + 1] = p
-			end
-		end
-		Util.mark("Monsters", name, CFrame.new(root.Position.X, ground, root.Position.Z) * CFrame.Angles(0, math.pi, 0), model, { weldTo = root, standIns = standIns })
-		local size = Models.Sizes.Monsters and Models.Sizes.Monsters[name]
-		if size then
-			barH = ground + size.Y + 1.5 - root.Position.Y
-		end
-	end
+	local body = standInBody(model, root, size, cfg.color or C(150, 150, 150))
 	local hum = Instance.new("Humanoid")
 	hum.RequiresNeck = false
 	hum.BreakJointsOnDeath = false
@@ -146,8 +93,17 @@ function Enemies.spawn(kind, pos, home)
 	hum.Parent = model
 	model.Parent = folder
 	root:SetNetworkOwner(nil)
-	local e = { kind = kind, cfg = cfg, model = model, root = root, hum = hum, head = head, home = home or pos, cd = 1, special = 4, summon = 18 }
-	healthBar(e, barH)
+	local e = { kind = kind, cfg = cfg, guardian = guardian, model = model, root = root, hum = hum, head = body, home = home or pos, size = size,
+		cd = 1 + math.random(), special = 4, summon = 15, hover = hover }
+	-- the original monster, centred on the root, feet down
+	local standIns = {}
+	for _, p in ipairs(model:GetChildren()) do
+		if p:IsA("BasePart") and p ~= root then
+			standIns[#standIns + 1] = p
+		end
+	end
+	Util.mark("Monsters", cfg.mesh, root.CFrame * CFrame.new(0, -size.Y / 2, 0) * CFrame.Angles(0, math.pi, 0), model, { weldTo = root, scale = scale, standIns = standIns })
+	healthBar(e, size.Y / 2 + 1.5)
 	hum.HealthChanged:Connect(function(h)
 		e.bar.Size = UDim2.fromScale(math.max(0, h / hum.MaxHealth), 1)
 	end)
@@ -189,7 +145,7 @@ function Enemies.damage(e, amount, player, color)
 		amount = amount * 1.5
 	end
 	e.hum:TakeDamage(amount)
-	damageNumber(e.root.Position + Vector3.new(math.random(-1, 1), 3, 0), amount, color)
+	damageNumber(e.root.Position + Vector3.new(math.random(-1, 1), e.size.Y / 2, 0), amount, color)
 end
 
 function Enemies.freeze(e, seconds)
@@ -216,11 +172,11 @@ function Enemies.push(e, velocity)
 	end
 end
 
--- every living enemy within r of pos
+-- every living monster within r of pos
 function Enemies.near(pos, r)
 	local out = {}
 	for _, e in pairs(Enemies.all) do
-		if not e.dead and (e.root.Position - pos).Magnitude < r + e.root.Size.X / 2 then
+		if not e.dead and (e.root.Position - pos).Magnitude < r + e.root.Size.X / 2 + (e.size.X + e.size.Z) / 4 then
 			out[#out + 1] = e
 		end
 	end
@@ -236,29 +192,36 @@ function Enemies.die(e)
 	if e.gui then
 		e.gui:Destroy()
 	end
-	-- the body falls apart
-	for _, d in ipairs(e.model:GetDescendants()) do
-		if d:IsA("WeldConstraint") and not (d.Part1 and d.Part1.Name == "Look") then
-			d:Destroy()
-		elseif d:IsA("BasePart") then
-			d.CanCollide = true
-			d.Massless = false
-			d.AssemblyLinearVelocity = Vector3.new(math.random(-12, 12), math.random(8, 20), math.random(-12, 12))
-		end
-	end
-	Debris:AddItem(e.model, 4)
+	-- it topples; the original model stays with it rather than sinking out of the world
+	e.root.AssemblyLinearVelocity = Vector3.new(math.random(-8, 8), 18, math.random(-8, 8))
+	e.root.AssemblyAngularVelocity = Vector3.new(math.random(-4, 4), 0, math.random(-4, 4))
+	Debris:AddItem(e.model, 3)
 	if Enemies.onKilled then
 		Enemies.onKilled(e, e.lastHit)
 	end
+	if e.guardian and Enemies.onGuardianDefeated then
+		Enemies.onGuardianDefeated(e.guardian, e.root.Position)
+	end
 end
 
--- a ball of fire thrown at a player
-local function throwFire(e, target, speed, dmg)
-	local from = e.head.Position
-	local ball = Util.ball(from, 0.8, { Material = M.Neon, Color = C(255, 120, 40), CanCollide = false, CanQuery = false })
-	local fire = Instance.new("Fire")
-	fire.Size = 3
-	fire.Parent = ball
+-- ── attacks ──
+local function hurtPlayersNear(pos, r, dmg)
+	for _, player in ipairs(Players:GetPlayers()) do
+		local root, hum = Util.alive(player)
+		if root and (root.Position - pos).Magnitude < r then
+			hum:TakeDamage(dmg)
+		end
+	end
+end
+
+-- something thrown at a player: a fireball, an arrow, a wisp's bolt, a banshee's scream
+local function shoot(e, target, speed, dmg, color, size)
+	local from = e.root.Position + Vector3.new(0, e.size.Y * 0.2, 0)
+	local ball = Util.ball(from, size or 0.6, { Material = M.Neon, Color = color, CanCollide = false, CanQuery = false })
+	local light = Instance.new("PointLight")
+	light.Color = color
+	light.Range = 10
+	light.Parent = ball
 	local dir = (target - from).Unit
 	local t = 0
 	local conn
@@ -280,21 +243,84 @@ local function throwFire(e, target, speed, dmg)
 	end)
 end
 
-local function slam(e, radius, dmg)
-	local pos = e.root.Position - Vector3.new(0, e.hum.HipHeight + 2, 0)
-	local ring = Util.cylinder(pos, 0.6, 2, { Material = M.Neon, Color = C(180, 110, 255), CanCollide = false, CanQuery = false, Transparency = 0.2 })
+local function slam(e, radius, dmg, color)
+	local pos = e.root.Position - Vector3.new(0, e.hum.HipHeight + e.root.Size.Y / 2, 0)
+	local ring = Util.cylinder(pos, 0.6, 2, { Material = M.Neon, Color = color or C(200, 180, 140), CanCollide = false, CanQuery = false, Transparency = 0.2 })
 	TweenService:Create(ring, TweenInfo.new(0.5), { Size = Vector3.new(0.6, radius * 2, radius * 2), Transparency = 1 }):Play()
 	Debris:AddItem(ring, 0.6)
 	for _, player in ipairs(Players:GetPlayers()) do
 		local root, hum = Util.alive(player)
 		if root and (root.Position - e.root.Position).Magnitude < radius then
 			hum:TakeDamage(dmg)
-			root.AssemblyLinearVelocity = (root.Position - e.root.Position).Unit * 60 + Vector3.new(0, 40, 0)
+			root.AssemblyLinearVelocity = (root.Position - e.root.Position).Unit * 50 + Vector3.new(0, 35, 0)
 		end
 	end
 end
 
--- the thinking: find the nearest player in reach, chase, attack; wander home when there is nobody
+local function countAdds(e)
+	local n = 0
+	for _, a in pairs(Enemies.all) do
+		if a.summoner == e and not a.dead then
+			n = n + 1
+		end
+	end
+	return n
+end
+
+-- a Warden's (or the King's) special moves
+local SPECIALS = {}
+function SPECIALS.charge(e, target)
+	local dir = (target.Position - e.root.Position) * Vector3.new(1, 0, 1)
+	if dir.Magnitude > 1 then
+		e.root.AssemblyLinearVelocity = dir.Unit * 90 + Vector3.new(0, 10, 0)
+		task.delay(0.5, function()
+			if not e.dead then
+				slam(e, 12 * (e.guardian and e.guardian.scale or 1) / 2, e.cfg.damage, e.cfg.color)
+			end
+		end)
+	end
+end
+function SPECIALS.nova(e)
+	slam(e, 30, e.cfg.damage, e.cfg.color)
+end
+function SPECIALS.rain(e, target)
+	for k = 1, 8 do
+		task.delay(k * 0.2, function()
+			local p = target.Position + Vector3.new(math.random(-14, 14), 0, math.random(-14, 14))
+			local rock = Util.ball(p + Vector3.new(0, 60, 0), 1, { Material = M.SmoothPlastic, Color = e.cfg.color, CanCollide = false, CanQuery = false })
+			local tw = TweenService:Create(rock, TweenInfo.new(0.5, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Position = p })
+			tw:Play()
+			tw.Completed:Connect(function()
+				rock:Destroy()
+				hurtPlayersNear(p, 6, e.cfg.damage * 0.6)
+			end)
+		end)
+	end
+end
+function SPECIALS.pools(e, target)
+	local p = target.Position - Vector3.new(0, 2.5, 0)
+	local pool = Util.cylinder(p, 0.3, 9, { Material = M.Neon, Color = C(120, 220, 60), Transparency = 0.5, CanCollide = false, CanQuery = false })
+	for k = 1, 10 do
+		task.delay(k * 0.5, function()
+			hurtPlayersNear(p, 9, e.cfg.damage * 0.25)
+		end)
+	end
+	TweenService:Create(pool, TweenInfo.new(5.5), { Transparency = 1 }):Play()
+	Debris:AddItem(pool, 5.6)
+end
+function SPECIALS.summon(e)
+	if countAdds(e) >= 4 then
+		return
+	end
+	local adds = e.guardian and e.guardian.adds or { "wolf", "wolf", "wolf" }
+	for k, kind in ipairs(adds) do
+		local a = k / #adds * math.pi * 2
+		local add = Enemies.spawn(kind, e.root.Position + Vector3.new(math.cos(a) * 14, -e.hum.HipHeight, math.sin(a) * 14), e.home)
+		add.summoner = e
+	end
+end
+
+-- the thinking: find the nearest player in reach, chase, attack in its own way; go home when there is nobody
 local function think(e, dt)
 	if e.dots then
 		for k = #e.dots, 1, -1 do
@@ -322,65 +348,73 @@ local function think(e, dt)
 	end
 	e.cd = e.cd - dt
 	e.special = e.special - dt
-	e.summon = e.summon - dt
+	local cfg = e.cfg
 	local best, bd, bhum
 	for _, player in ipairs(Players:GetPlayers()) do
 		local root, hum = Util.alive(player)
 		if root then
 			local d = (root.Position - e.root.Position).Magnitude
-			if d < (e.aggroOn == player and e.cfg.aggro * 1.6 or e.cfg.aggro) and (not bd or d < bd) then
+			if d < (e.aggroOn == player and cfg.aggro * 1.6 or cfg.aggro) and (not bd or d < bd) then
 				best, bd, bhum = root, d, hum
 			end
 		end
 	end
 	local fromHome = (e.root.Position - e.home).Magnitude
-	if not best or fromHome > 160 then
+	if not best or fromHome > 170 then
 		e.aggroOn = nil
 		if fromHome > 8 then
 			e.hum:MoveTo(e.home)
 		end
-		if fromHome > 160 then
+		if fromHome > 170 then
 			e.hum.Health = e.hum.MaxHealth
 		end
 		return
 	end
-	local cfg = e.cfg
-	if cfg.boss then
-		if e.special <= 0 and bd < 30 then
-			e.special = 5
-			slam(e, 26, cfg.damage)
-		elseif e.summon <= 0 then
-			e.summon = 20
-			for k = 1, 3 do
-				local a = k / 3 * math.pi * 2
-				Enemies.spawn("wolf", e.root.Position + Vector3.new(math.cos(a) * 14, -8, math.sin(a) * 14), e.home)
-			end
-		elseif e.cd <= 0 and bd > 18 then
-			e.cd = 2.4
-			for k = -2, 2 do
-				throwFire(e, best.Position + Vector3.new(k * 5, 0, 0), 70, 12)
-			end
-		end
+	-- bosses and Wardens: a special move every few seconds
+	if (cfg.boss or e.guardian) and e.special <= 0 then
+		e.special = 4 + math.random() * 2
+		local list = e.guardian and e.guardian.abilities or { "nova", "summon", "rain" }
+		local move = list[math.random(1, #list)]
+		SPECIALS[move](e, best)
 	end
-	if bd > cfg.range then
+	local reach = cfg.range + (e.size.X + e.size.Z) / 4
+	local style = cfg.style
+	if style == "ranged" then
+		-- keep a distance and shoot; fight back if cornered
+		if bd > cfg.range then
+			e.hum:MoveTo(best.Position)
+		elseif bd < 10 then
+			e.hum:MoveTo(e.root.Position + (e.root.Position - best.Position).Unit * 12)
+		else
+			e.hum:MoveTo(e.root.Position)
+		end
+		if e.cd <= 0 and bd < cfg.range + 10 then
+			e.cd = 2 + math.random()
+			shoot(e, best.Position, 70, cfg.damage, cfg.color, 0.5)
+		end
+		return
+	end
+	if bd > reach then
 		e.hum:MoveTo(best.Position)
-		if cfg.throws and e.cd <= 0 and bd < 40 and bd > 10 then
-			e.cd = 2.2 + math.random()
-			throwFire(e, best.Position, 60, 6)
-		elseif cfg.lunges and e.cd <= 0 and bd < 16 then
-			e.cd = 2.5
-			e.root.AssemblyLinearVelocity = (best.Position - e.root.Position).Unit * 50 + Vector3.new(0, 30, 0)
+		if style == "lunge" and e.cd <= 0 and bd < reach + 12 then
+			e.cd = 2.4
+			e.root.AssemblyLinearVelocity = (best.Position - e.root.Position).Unit * 55 + Vector3.new(0, 25, 0)
 		end
 	elseif e.cd <= 0 then
-		e.cd = cfg.boss and 1.8 or 1.2
-		bhum:TakeDamage(cfg.damage)
+		if style == "tank" and math.random() < 0.35 then
+			e.cd = 3
+			slam(e, reach + 6, cfg.damage, cfg.color)
+		else
+			e.cd = cfg.boss and 1.8 or 1.3
+			bhum:TakeDamage(cfg.damage)
+		end
 		e.hum:MoveTo(e.root.Position)
 	end
 end
 
 -- camps refill a while after they are cleared
 function Enemies.camp(kind, center, count, radius)
-	local camp = { alive = {} }
+	local camp = { alive = {}, kind = kind, center = center }
 	local function fill()
 		for i = 1, count do
 			local a = i / count * math.pi * 2
@@ -401,15 +435,28 @@ function Enemies.camp(kind, center, count, radius)
 			if n == 0 then
 				local last = camp.alive[#camp.alive]
 				if Enemies.onCampCleared and last and last.lastHit then
-					Enemies.onCampCleared(kind, last.lastHit)
+					Enemies.onCampCleared(camp, last.lastHit)
 				end
-				task.wait(kind == "king" and 240 or 60)
+				task.wait(kind == "king" and 240 or 75)
 				camp.alive = {}
 				fill()
 			end
 		end
 	end)
 	return camp
+end
+
+-- a Warden waits by its ward stone; when beaten it comes back after a while for anyone else
+function Enemies.guardianLair(def, pos)
+	task.spawn(function()
+		while true do
+			local e = Enemies.spawn(def.id, pos, pos, def)
+			while not e.dead do
+				task.wait(2)
+			end
+			task.wait(300)
+		end
+	end)
 end
 
 function Enemies.start()
@@ -421,7 +468,10 @@ function Enemies.start()
 		end
 		for _, e in pairs(Enemies.all) do
 			if not e.dead then
-				think(e, acc)
+				local ok, err = pcall(think, e, acc)
+				if not ok then
+					warn("[Wizard Meadow] monster " .. e.cfg.name .. ": " .. tostring(err))
+				end
 			end
 		end
 		acc = 0

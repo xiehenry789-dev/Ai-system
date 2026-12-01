@@ -12,7 +12,8 @@ folder.Parent = ReplicatedStorage
 -- Story: server -> client (chapter index, event) story beats and cutscenes
 -- Begin: client -> server (fresh) when the player leaves the title screen
 -- BookState: server -> client (the whole Grimoire); Move: server -> client (dash, leap, glide)
-for _, name in ipairs({ "Cast", "Notify", "Bubble", "Fade", "Story", "Begin", "BookState", "Move" }) do
+-- Dialog, Shop, Note, Waypoint: server -> client windows; UsePotion: client -> server
+for _, name in ipairs({ "Cast", "Notify", "Bubble", "Fade", "Story", "Begin", "BookState", "Move", "Dialog", "Shop", "Note", "Waypoint", "UsePotion" }) do
 	if not folder:FindFirstChild(name) then
 		local r = Instance.new("RemoteEvent")
 		r.Name = name
@@ -21,10 +22,13 @@ for _, name in ipairs({ "Cast", "Notify", "Bubble", "Fade", "Story", "Begin", "B
 end
 
 -- BookAction: client asks to study or equip a spell, and hears back
-if not folder:FindFirstChild("BookAction") then
-	local f = Instance.new("RemoteFunction")
-	f.Name = "BookAction"
-	f.Parent = folder
+-- QuestAction and Buy: the client asks, the server answers
+for _, name in ipairs({ "BookAction", "QuestAction", "Buy" }) do
+	if not folder:FindFirstChild(name) then
+		local f = Instance.new("RemoteFunction")
+		f.Name = name
+		f.Parent = folder
+	end
 end
 
 function Net.get(name)

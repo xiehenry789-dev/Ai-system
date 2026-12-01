@@ -1,0 +1,23 @@
+{
+ "names": {"slime": "bog slimes", "wolf": "wolves", "wisp": "hollow wisps", "archer": "goblin archers", "spider": "cave spiders", "brute": "ogre brutes", "stalker": "shadow panthers", "oakheart": "the Oakheart", "shroomling": "shroomfolk", "junglespider": "jungle spiders", "bog": "mire gators", "crab": "reef crabs", "mirebeetle": "mire beetles", "skeleton": "skeleton knights", "ghost": "banshees", "golem": "stone golems", "gravebat": "grave bats", "king": "the Hollow King"},
+ "drops": {
+  "slime": {"bogmoss": 0.5, "stinger": 0.2},
+  "wolf": {"pelt": 0.6, "fang": 0.3, "frostcore": 0.08},
+  "wisp": {"essence": 0.5, "livecrystal": 0.2},
+  "archer": {"fletch": 0.6, "horn": 0.2},
+  "spider": {"silk": 0.6, "stinger": 0.3},
+  "brute": {"tusk": 0.5, "horn": 0.4},
+  "stalker": {"fang": 0.6, "pelt": 0.2},
+  "oakheart": {"vineroot": 1, "silk": 0.5, "heart": 0.3},
+  "shroomling": {"bogmoss": 0.4, "livecrystal": 0.2},
+  "junglespider": {"silk": 0.5, "stinger": 0.5, "vineroot": 0.2},
+  "bog": {"scale": 0.6, "bogmoss": 0.3},
+  "crab": {"scale": 0.3, "core": 0.2},
+  "mirebeetle": {"stinger": 0.4, "core": 0.2},
+  "skeleton": {"bone": 0.7, "wraps": 0.3},
+  "ghost": {"ecto": 0.7, "wraps": 0.3},
+  "golem": {"core": 0.6, "ember": 0.4},
+  "gravebat": {"ember": 0.3, "ecto": 0.3},
+  "king": {"frostcore": 1, "scale": 1, "bone": 1, "core": 1, "heart": 1, "ember": 1, "essence": 1, "wraps": 1}
+ }
+}

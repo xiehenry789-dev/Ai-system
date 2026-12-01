@@ -7,7 +7,7 @@ local C = Color3.fromRGB
 
 -- the loading screen reads these to show what is being built
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local STEPS, done = 10, 0
+local STEPS, done = 13, 0
 ReplicatedStorage:SetAttribute("WorldReady", false)
 local function step(name, fn)
 	ReplicatedStorage:SetAttribute("LoadStage", name)
@@ -21,7 +21,7 @@ local function step(name, fn)
 	return ok
 end
 
-local Net, Util, World, Houses, NPC, Enemies, Progress, Spells, Story, Scenery, Magic
+local Net, Util, World, Houses, NPC, Enemies, Progress, Spells, Story, Scenery, Magic, Village, Living, Lore, Rift, Quests
 step("Loading modules", function()
 	Net = require(Modules.Net)
 	Magic = require(Modules.Magic)
@@ -34,7 +34,21 @@ step("Loading modules", function()
 	Spells = require(Modules.Spells)
 	Story = require(Modules.Story)
 	Scenery = require(Modules.Scenery)
+	Village = require(Modules.Village)
+	Living = require(Modules.Living)
+	Lore = require(Modules.Lore)
+	Rift = require(Modules.Rift)
+	Quests = require(Modules.Quests)
 end)
+
+-- a monster camp with a chest beside it
+local function camp(kind, center, n, r)
+	local c = Enemies.camp(kind, center, n, r)
+	if kind ~= "king" and Living then
+		Living.addChest(c)
+	end
+	return c
+end
 
 -- you play in first person, like the original
 StarterPlayer.CameraMode = Enum.CameraMode.LockFirstPerson
@@ -59,20 +73,9 @@ end)
 step("Houses", function()
 	-- your own cottage by the tower, then Brookhollow's houses round the square, doors facing the well
 	Houses.build(CFrame.lookAt(World.COTTAGE, World.TOWER) * CFrame.Angles(0, math.pi, 0), Util.folder("Cottage", workspace), { noResident = true })
-	local village = Util.folder("Brookhollow", workspace)
-	local V = World.VILLAGE
-	for i = 1, 7 do
-		local a = i / 7 * math.pi * 2 + 0.3
-		local p = V + Vector3.new(math.cos(a) * 52, 0, math.sin(a) * 52)
-		Houses.build(CFrame.lookAt(p, Vector3.new(V.X, 0, V.Z)) * CFrame.Angles(0, math.pi, 0), village)
-	end
+	Village.build("Brookhollow", World.VILLAGE, { houses = 7 })
+	Village.build("Eastmere", World.EASTMERE, { houses = 6, radius = 46, villagers = 4, lanterns = true })
 	Houses.watch()
-end)
-
-step("Villagers", function()
-	for _ = 1, 5 do
-		NPC.villager(World.VILLAGE, 30)
-	end
 end)
 
 step("Well and windmill", function()
@@ -96,16 +99,39 @@ step("Well and windmill", function()
 end)
 
 step("Monsters", function()
+	-- the meadow round the tower
+	local meadow = { "slime", "archer", "spider", "wisp" }
 	for i, p in ipairs(World.CAMPS) do
-		Enemies.camp(i % 2 == 0 and "wolf" or "slime", p, 3, 6)
+		camp(meadow[(i - 1) % #meadow + 1], p, 3, 6)
 	end
-	Enemies.camp("slime", World.LAKE + Vector3.new(80, 0, -20), 3, 8)
-	Enemies.camp("slime", World.LAKE + Vector3.new(-10, 0, -85), 3, 8)
-	Enemies.camp("wolf", Vector3.new(-320, 0, -200), 4, 10)
-	Enemies.camp("wolf", Vector3.new(330, 0, -260), 4, 10)
-	Enemies.camp("king", World.HOLLOW + Vector3.new(0, 0, -20), 1, 0)
-	for _, w in ipairs(World.WARDS) do
-		Enemies.camp("wolf", w + Vector3.new(24, 0, 0), 2, 5)
+	-- the lake shore
+	local L = World.LAKE
+	camp("bog", L + Vector3.new(80, 0, -20), 2, 8)
+	camp("crab", L + Vector3.new(-10, 0, -85), 3, 8)
+	camp("mirebeetle", L + Vector3.new(-90, 0, 10), 3, 8)
+	camp("slime", L + Vector3.new(30, 0, 85), 3, 6)
+	-- the woods at the edge of the meadow
+	camp("wolf", Vector3.new(-320, 0, -200), 4, 10)
+	camp("brute", Vector3.new(330, 0, -260), 2, 9)
+	camp("stalker", Vector3.new(-400, 0, 150), 2, 8)
+	camp("oakheart", Vector3.new(30, 0, 440), 1, 0)
+	camp("shroomling", Vector3.new(-440, 0, -40), 3, 8)
+	camp("junglespider", Vector3.new(190, 0, -400), 2, 8)
+	camp("wolf", Vector3.new(440, 0, 120), 3, 9)
+	-- round Crown Hollow, and the King himself
+	local H = World.HOLLOW
+	camp("skeleton", H + Vector3.new(125, 0, 0), 3, 7)
+	camp("ghost", H + Vector3.new(-125, 0, 0), 2, 7)
+	camp("golem", H + Vector3.new(0, 0, 135), 1, 0)
+	camp("gravebat", H + Vector3.new(80, 0, -110), 3, 6)
+	camp("king", H + Vector3.new(0, 0, -20), 1, 0)
+	-- a Warden at each ward stone
+	local Config = require(game:GetService("ReplicatedStorage").Shared.Config)
+	for _, g in ipairs(Config.Guardians) do
+		Enemies.guardianLair(g, World.WARDS[g.ward] + Vector3.new(0, 0, 34))
+	end
+	Enemies.onGuardianDefeated = function(def, pos)
+		Story.wardenFreed(def, pos)
 	end
 	Enemies.onKilled = function(e, player)
 		if player and player.Parent then
@@ -116,10 +142,12 @@ step("Monsters", function()
 		if e.kind == "king" then
 			Story.kingFallen(e.root.Position)
 		end
+		Story.onKill(player, e.kind)
 	end
-	Enemies.onCampCleared = function(kind, player)
-		if player and player.Parent and kind ~= "king" then
-			Magic.campCleared(player)
+	Enemies.onCampCleared = function(camp, player)
+		if player and player.Parent and camp.kind ~= "king" then
+			Magic.campCleared(player, camp)
+			Story.onCamp(player, camp.kind)
 		end
 	end
 	Enemies.start()
@@ -129,6 +157,17 @@ step("Spells", function()
 	Magic.start()
 	Magic.plantReagents()
 	Spells.start()
+	Village.start()
+	Quests.start()
+end)
+step("Living world", function()
+	Living.start()
+end)
+step("Lore", function()
+	Lore.build()
+end)
+step("Rift", function()
+	Rift.build()
 end)
 step("Story", function()
 	Story.start()

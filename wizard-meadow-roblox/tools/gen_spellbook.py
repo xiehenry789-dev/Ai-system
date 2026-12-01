@@ -19,11 +19,13 @@ WHERE = {
     'prism': 'beside the ward stones', 'ironore': 'among the rocks near the hills', 'vineheart': 'the deep woods', 'orchid': 'the deep woods',
     'gravedust': 'Crown Hollow',
 }
-DROPS = {
-    'ember': 'bog slimes and the Hollow King', 'core': 'wolves and the Hollow King', 'essence': 'bog slimes and the Hollow King', 'wraps': 'wolves and the Hollow King', 'bogmoss': 'bog slimes', 'stinger': 'bog slimes',
-    'livecrystal': 'bog slimes', 'ecto': 'bog slimes', 'pelt': 'wolves', 'fang': 'wolves', 'horn': 'wolves', 'fletch': 'wolves', 'tusk': 'wolves',
-    'silk': 'wolves', 'vineroot': 'wolves', 'frostcore': 'the Hollow King', 'scale': 'the Hollow King', 'bone': 'wolves and the Hollow King',
-}
+# who drops what: one table, shared with the game (Book.Drops) and the field notes (Book.DroppedBy)
+DROPDATA = json.load(open(os.path.join(HERE, 'data', 'drops.json')))
+DROPS = {}
+for kind, table in DROPDATA['drops'].items():
+    for item in table:
+        DROPS.setdefault(item, []).append(DROPDATA['names'][kind])
+DROPS = {k: (', '.join(v[:-1]) + ' and ' + v[-1]) if len(v) > 1 else v[0] for k, v in DROPS.items()}
 
 def lua(v, ind=''):
     if isinstance(v, bool):
@@ -70,6 +72,7 @@ out.append('Book.Reagents = ' + lua(data['reag']))
 out.append('Book.Parts = ' + lua(data['mats']))
 out.append('Book.Where = ' + lua(WHERE))
 out.append('Book.DroppedBy = ' + lua(DROPS))
+out.append('Book.Drops = ' + lua(DROPDATA['drops']))
 out.append('Book.Spells = {')
 for i, s in enumerate(data['spells']):
     t = s['tier']

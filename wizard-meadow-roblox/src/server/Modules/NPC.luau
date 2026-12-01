@@ -20,7 +20,7 @@ local function isNight()
 end
 
 -- a person built from a HumanoidDescription, so they move and animate like a player
-function NPC.make(pos, name)
+function NPC.make(pos, name, look)
 	local d = Instance.new("HumanoidDescription")
 	local skin, cloth, pants = Util.pick(SKIN), Util.pick(CLOTH), Util.pick(PANTS)
 	d.HeadColor = skin
@@ -41,7 +41,7 @@ function NPC.make(pos, name)
 	local hrp = model:FindFirstChild("HumanoidRootPart")
 	if hrp then
 		local feet = hrp.Position.Y - hrp.Size.Y / 2 - hum.HipHeight
-		Util.mark("Characters", "Villager" .. math.random(1, 4), CFrame.new(hrp.Position.X, feet, hrp.Position.Z) * CFrame.Angles(0, math.pi, 0), model, { weldTo = hrp, standIns = { model } })
+		Util.mark("Characters", look or ("Villager" .. math.random(1, 4)), CFrame.new(hrp.Position.X, feet, hrp.Position.Z) * CFrame.Angles(0, math.pi, 0), model, { weldTo = hrp, standIns = { model } })
 	end
 	model.PrimaryPart = model.PrimaryPart or model:FindFirstChild("HumanoidRootPart")
 	model.PrimaryPart:SetNetworkOwner(nil)
@@ -114,7 +114,9 @@ function NPC.villager(center, radius)
 	prompt.Triggered:Connect(function(player)
 		p.talkUntil = os.clock() + 4
 		face(p, player)
-		say(p, player, isNight() and Util.pick(Config.NightLines) or Util.pick(Config.VillagerLines))
+		-- flowers make anyone's day (see Living)
+		local line = NPC.gift and NPC.gift(player)
+		say(p, player, line or (isNight() and Util.pick(Config.NightLines) or Util.pick(Config.VillagerLines)))
 	end)
 	task.spawn(function()
 		while p.model.Parent do
@@ -199,6 +201,23 @@ function NPC.resident(house)
 		end
 	end)
 	return p
+end
+
+-- someone who stays put and faces a spot: an elder by the square, a merchant at a stall
+function NPC.standing(pos, faceTo, name, look, action, onTalk)
+	local p = NPC.make(pos, name, look)
+	p.hum.WalkSpeed = 0
+	p.root.CFrame = CFrame.lookAt(p.root.Position, Vector3.new(faceTo.X, p.root.Position.Y, faceTo.Z))
+	local prompt = Util.prompt(p.root, action, name, 0, 10)
+	prompt.Triggered:Connect(function(player)
+		face(p, player)
+		onTalk(player, p)
+	end)
+	return p
+end
+
+function NPC.say(p, player, text)
+	say(p, player, text)
 end
 
 function NPC.greet(p, player)

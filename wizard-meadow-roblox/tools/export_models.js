@@ -166,7 +166,7 @@ window.__exportModels = function () {
   for (const e of made) { const k = enemies.indexOf(e); if (k >= 0) { scene.remove(e.m.g, e.bar.bg, e.bar.fill); if (e.blob) scene.remove(e.blob); if (e.badge) scene.remove(e.badge); enemies.splice(k, 1); } }
   files.AllMonsters = MO;
   // the ones the Roblox game uses right now, in a small file that imports quickly
-  const USED = ['imp', 'greenslime', 'frostwolf', 'boss'];
+  const USED = ['greenslime', 'frostwolf', 'boss', 'wisp', 'archer', 'spider', 'brute', 'stalker', 'oakheart', 'shroomling', 'junglespider', 'bog', 'crab', 'mirebeetle', 'skeleton', 'ghost', 'golem', 'gravebat'];
   files.Monsters = { nodes: MO.nodes.filter(n => USED.includes(n.name.replace(/_\d+$/, ''))), palette: MO.palette, colors: MO.colors };
 
   // people, Pip and the staff

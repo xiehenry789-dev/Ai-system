@@ -17,8 +17,11 @@ World.COTTAGE = Places.cottage
 World.RUINS = Places.ruins
 World.STONES = Places.stones
 World.CAMPS = Places.camps
+World.EASTMERE = Places.eastmere
+World.RIFT = Places.rift
 World.wardParts = {}
 World.lanterns = {}
+World.trees = {}
 
 local C = Color3.fromRGB
 local M = Enum.Material
@@ -34,7 +37,7 @@ local function terrain()
 		T:FillBall(Vector3.new(math.cos(a) * r, -30 + math.random() * 20, math.sin(a) * r), 60 + math.random() * 50, M.Grass)
 	end
 	-- a few gentle swells inside
-	local keep = { World.TOWER, World.VILLAGE, World.HOLLOW, World.LAKE, World.WARDS[1], World.WARDS[2], World.WARDS[3] }
+	local keep = { World.TOWER, World.VILLAGE, World.HOLLOW, World.LAKE, World.WARDS[1], World.WARDS[2], World.WARDS[3], World.EASTMERE, World.RIFT }
 	for i = 1, 12 do
 		local a, r = math.random() * math.pi * 2, 140 + math.random() * 300
 		local p = Vector3.new(math.cos(a) * r, -34, math.sin(a) * r)
@@ -58,6 +61,9 @@ local function terrain()
 	local H = World.HOLLOW
 	T:FillCylinder(CFrame.new(H.X, -4, H.Z), 8, 95, M.Ground)
 	T:FillCylinder(CFrame.new(H.X, -3, H.Z), 6, 70, M.Slate)
+	-- the dead ground where the Rift will open
+	local R = World.RIFT
+	T:FillCylinder(CFrame.new(R.X, -3, R.Z), 6, 48, M.Basalt)
 	-- paths between the places that matter
 	local function path(a, b)
 		local d = (b - a)
@@ -68,6 +74,8 @@ local function terrain()
 		end
 	end
 	path(World.TOWER + Vector3.new(0, 0, 20), World.VILLAGE)
+	path(World.VILLAGE, World.EASTMERE)
+	path(World.HOLLOW, World.RIFT)
 	path(World.TOWER, World.HOLLOW + Vector3.new(0, 0, 90))
 	for _, w in ipairs(World.WARDS) do
 		path(World.TOWER, w)
@@ -146,6 +154,7 @@ local function tree(pos, scale, folder)
 		Util.ball(pos + o, (2.8 + math.random() * 1.8) * s, { Material = M.SmoothPlastic, Color = OAK[math.random(1, #OAK)], CanCollide = false, Parent = trunk })
 	end
 	Util.mark("World", TREES[math.random(1, #TREES)], CFrame.new(pos) * CFrame.Angles(0, math.random() * 6.28, 0), folder, { scale = s * 0.85, standIns = { trunk } })
+	World.trees[#World.trees + 1] = { trunk = trunk, pos = pos, scale = s }
 	do
 		return trunk
 	end
@@ -172,7 +181,7 @@ end
 
 local function woods()
 	local f = Util.folder("Trees", workspace)
-	local avoid = { World.TOWER, World.VILLAGE, World.HOLLOW, World.LAKE, World.WARDS[1], World.WARDS[2], World.WARDS[3], World.COTTAGE, World.RUINS, World.STONES, World.COTTAGE + Vector3.new(-40, 0, 10) }
+	local avoid = { World.TOWER, World.VILLAGE, World.HOLLOW, World.LAKE, World.WARDS[1], World.WARDS[2], World.WARDS[3], World.COTTAGE, World.RUINS, World.STONES, World.COTTAGE + Vector3.new(-40, 0, 10), World.EASTMERE, World.RIFT }
 	local placed = 0
 	while placed < 170 do
 		local a, r = math.random() * math.pi * 2, 60 + math.random() * 470
@@ -323,6 +332,10 @@ local function atmosphere()
 	local rays = Instance.new("SunRaysEffect")
 	rays.Intensity = 0.06
 	rays.Parent = Lighting
+end
+
+function World.addLantern(pos, f)
+	lantern(pos, f)
 end
 
 function World.isNight()

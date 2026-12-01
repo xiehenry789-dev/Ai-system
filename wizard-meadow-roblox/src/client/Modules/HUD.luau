@@ -53,6 +53,7 @@ function HUD.build()
 	HUD.xp = new("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = GOLD, BorderSizePixel = 0 }, xpBg)
 	new("UICorner", { CornerRadius = UDim.new(1, 0) }, HUD.xp)
 	HUD.gold = shadowText({ Position = UDim2.fromOffset(246, 0), Size = UDim2.fromOffset(60, 18), Font = BODY, TextSize = 13, TextColor3 = GOLD, TextXAlignment = Enum.TextXAlignment.Left, Text = "• 0" }, stats)
+	HUD.potions = shadowText({ Position = UDim2.fromOffset(0, 48), Size = UDim2.fromOffset(300, 14), Font = BODY, TextSize = 12, TextColor3 = C(255, 170, 170), TextXAlignment = Enum.TextXAlignment.Left, Text = "" }, stats)
 	local hpBg = new("Frame", { Position = UDim2.fromOffset(0, 24), Size = UDim2.fromOffset(300, 22), BackgroundColor3 = C(40, 16, 12), BorderSizePixel = 0 }, stats)
 	new("UICorner", { CornerRadius = UDim.new(0, 4) }, hpBg)
 	new("UIStroke", { Color = C(20, 8, 4), Thickness = 1.5 }, hpBg)
@@ -90,6 +91,9 @@ function HUD.build()
 	new("UIGradient", { Transparency = NumberSequence.new(1, 0.45) }, new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = C(10, 8, 6), BorderSizePixel = 0 }, tracker))
 	HUD.chapter = shadowText({ Position = UDim2.fromOffset(0, 4), Size = UDim2.new(1, -10, 0, 22), Font = TITLE, TextSize = 20, TextColor3 = GOLD, TextXAlignment = Enum.TextXAlignment.Right }, tracker)
 	HUD.objective = shadowText({ Position = UDim2.fromOffset(0, 28), Size = UDim2.new(1, -10, 0, 26), Font = BODY, TextSize = 14, TextColor3 = PARCH, TextXAlignment = Enum.TextXAlignment.Right, TextWrapped = true }, tracker)
+	-- the elders' jobs you are on
+	HUD.jobs = shadowText({ Position = UDim2.fromOffset(0, 62), Size = UDim2.new(1, -10, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, Font = BODY, TextSize = 13, TextColor3 = C(235, 220, 180), TextXAlignment = Enum.TextXAlignment.Right, TextYAlignment = Enum.TextYAlignment.Top, TextWrapped = true, Text = "" }, tracker)
+	HUD.rift = shadowText({ AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 112), Size = UDim2.fromOffset(300, 22), Font = TITLE, TextSize = 20, TextColor3 = C(200, 150, 255), Text = "" }, play)
 
 	-- the crosshair, and the prompt under it
 	local cross = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(8, 8), BackgroundTransparency = 1 }, play)
@@ -219,13 +223,16 @@ function HUD.setObjective(chapter)
 	if c.id == "waking" then
 		text = text .. " · Level " .. (player:GetAttribute("Level") or 1) .. " / 3"
 	elseif c.id == "wards" then
-		local mask, n = player:GetAttribute("Wards") or 0, 0
-		for k = 0, 2 do
-			if math.floor(mask / 2 ^ k) % 2 == 1 then
-				n = n + 1
+		local function count(mask)
+			local n = 0
+			for k = 0, 2 do
+				if math.floor((mask or 0) / 2 ^ k) % 2 == 1 then
+					n = n + 1
+				end
 			end
+			return n
 		end
-		text = text .. " (" .. n .. "/3)"
+		text = text .. " · freed " .. count(player:GetAttribute("Wardens")) .. "/3 · lit " .. count(player:GetAttribute("Wards")) .. "/3"
 	end
 	HUD.objective.Text = text
 end

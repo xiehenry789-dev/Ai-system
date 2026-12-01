@@ -75,6 +75,9 @@ local STAGES = {
 	["Monsters"] = "Something stirs in the dark...",
 	["Spells"] = "Polishing the staff...",
 	["Story"] = "Pip is on her way...",
+	["Living world"] = "Lighting the lanterns and calling up the weather...",
+	["Lore"] = "Hiding old letters where they were left...",
+	["Rift"] = "Something tears at the edge of the world...",
 }
 local HINTS = {
 	"Fire spreads to things that burn. Frost makes them stop moving. Lightning finds the next one.",

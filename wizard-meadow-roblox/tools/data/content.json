@@ -1,0 +1,2523 @@
+{
+"quests": {
+"sparks": {
+"name": "First Sparks",
+"desc": "Knock 40 blocks loose from any building. Magic needs practice, and the meadow has plenty of walls.",
+"goal": {
+"type": "blocks",
+"n": 40
+},
+"reward": {
+"xp": 60,
+"gold": 10,
+"items": {
+"dust": 4
+}
+}
+},
+"imps": {
+"name": "Imp Trouble",
+"desc": "Bramble Imps are raiding the meadow in small packs. Put down four of them.",
+"goal": {
+"type": "kill",
+"what": "imp",
+"n": 4
+},
+"reward": {
+"xp": 80,
+"gold": 20,
+"items": {
+"potion": 1,
+"feather": 2,
+"dust": 2
+}
+}
+},
+"village": {
+"name": "Find the Villages",
+"desc": "Brookhollow lies north and Eastmere east. Find either and talk to its elder.",
+"goal": {
+"type": "talk",
+"n": 1
+},
+"reward": {
+"xp": 40,
+"items": {
+"moonpetal": 2,
+"sunleaf": 2
+}
+}
+},
+"silk": {
+"name": "Webs in the West",
+"desc": "Elder Maren needs 5 Spider Silk for her nets. The Spider Nest is in the far north-west.",
+"goal": {
+"type": "item",
+"what": "silk",
+"n": 5
+},
+"reward": {
+"xp": 150,
+"gold": 40,
+"items": {
+"potion": 2
+}
+}
+},
+"goblins": {
+"name": "Goblin Menace",
+"desc": "The goblins west of the Old Wood have been stealing sheep. Clear their camp.",
+"goal": {
+"type": "camp",
+"what": "Goblin Camp"
+},
+"reward": {
+"xp": 220,
+"gold": 60,
+"items": {
+"tome": 1
+}
+}
+},
+"quarry": {
+"name": "Quiet the Quarry",
+"desc": "The golems in the quarry north of Brookhollow have started walking. Stop them.",
+"goal": {
+"type": "camp",
+"what": "Golem Quarry"
+},
+"reward": {
+"xp": 260,
+"gold": 70,
+"items": {
+"bigpotion": 1
+}
+}
+},
+"ogres": {
+"name": "Ogre Hunt",
+"desc": "Three ogres have been seen near their den to the north-east. Make it none.",
+"goal": {
+"type": "kill",
+"what": "brute",
+"n": 3
+},
+"reward": {
+"xp": 220,
+"gold": 60,
+"items": {
+"potion": 2
+}
+}
+},
+"wisps": {
+"name": "Wisp Lights",
+"desc": "Elder Tobin wants 4 Wisp Essence from the Wisp Shrine in the south-east. He won't say what for.",
+"goal": {
+"type": "item",
+"what": "essence",
+"n": 4
+},
+"reward": {
+"xp": 200,
+"gold": 50,
+"items": {
+"tome": 1
+}
+}
+},
+"raiders": {
+"name": "Raiders at the Lake",
+"desc": "Raiders have camped south-west of Mirror Lake. Send them packing.",
+"goal": {
+"type": "camp",
+"what": "Raider Camp"
+},
+"reward": {
+"xp": 260,
+"gold": 80
+}
+},
+"frostwolves": {
+"name": "Wolves of the North",
+"desc": "The frost wolves are taking Hearthmoor's goats. Thin the pack: six wolves.",
+"goal": {
+"type": "kill",
+"what": "frostwolf",
+"n": 6
+},
+"reward": {
+"xp": 300,
+"gold": 80,
+"items": {
+"potion": 2
+}
+}
+},
+"icekeep": {
+"name": "The Frozen Keep",
+"desc": "Something has moved into the ruined ice fortress in the north-west of the tundra. Clear Frost Keep.",
+"goal": {
+"type": "camp",
+"what": "Frost Keep"
+},
+"reward": {
+"xp": 450,
+"gold": 120,
+"items": {
+"tome": 1
+}
+}
+},
+"stingers": {
+"name": "Stingers",
+"desc": "Elder Qadir brews antivenom from scorpion stingers. Bring him six from the Sunscorch Desert.",
+"goal": {
+"type": "item",
+"what": "stinger",
+"n": 6
+},
+"reward": {
+"xp": 300,
+"gold": 80,
+"items": {
+"potion": 2
+}
+}
+},
+"temple": {
+"name": "The Sunken Temple",
+"desc": "The dead are walking in the Sunken Temple, south-east in the desert. Put them back.",
+"goal": {
+"type": "camp",
+"what": "Sunken Temple"
+},
+"reward": {
+"xp": 450,
+"gold": 120,
+"items": {
+"tome": 1
+}
+}
+},
+"mire": {
+"name": "The Witch of the Mire",
+"desc": "Nobody who goes into the Witch's Mire comes back the same. Clear it, deep in the Mirefen Swamp.",
+"goal": {
+"type": "camp",
+"what": "Witch's Mire"
+},
+"reward": {
+"xp": 450,
+"gold": 120,
+"items": {
+"tome": 1
+}
+}
+},
+"forge": {
+"name": "Cold the Forge",
+"desc": "Fire creatures have taken the Ember Forge in the wastes to the east. Put it out.",
+"goal": {
+"type": "camp",
+"what": "Ember Forge"
+},
+"reward": {
+"xp": 450,
+"gold": 120,
+"items": {
+"tome": 1
+}
+}
+},
+"grimoire": {
+"name": "The Grimoire",
+"desc": "Open your spellbook (K), gather what one spell asks for, and study it. Thorn Dart, Holy Bolt and Air Bolt need only meadow herbs.",
+"goal": {
+"type": "learn",
+"n": 1
+},
+"reward": {
+"xp": 60,
+"gold": 15,
+"items": {
+"dust": 4,
+"sunleaf": 2
+}
+}
+},
+"basilisks": {
+"name": "Stone Gaze",
+"desc": "Five basilisks are loose in Redrock Canyon. Don't look them in the eye.",
+"goal": {
+"type": "kill",
+"what": "basilisk",
+"n": 5
+},
+"reward": {
+"xp": 420,
+"gold": 110,
+"items": {
+"rearth": 1
+}
+}
+},
+"fort": {
+"name": "The Bandit Fort",
+"desc": "The bandits in the heart of Redrock Canyon have dynamite and no sense. Clear their fort.",
+"goal": {
+"type": "camp",
+"what": "Bandit Fort"
+},
+"reward": {
+"xp": 600,
+"gold": 160,
+"items": {
+"tome": 1,
+"heart": 1
+}
+}
+},
+"stalkers": {
+"name": "Eyes in the Leaves",
+"desc": "Shadow panthers are hunting the Verdant Wilds. Take down six before they take down a villager.",
+"goal": {
+"type": "kill",
+"what": "stalker",
+"n": 6
+},
+"reward": {
+"xp": 420,
+"gold": 110,
+"items": {
+"rnature": 1
+}
+}
+},
+"jtemple": {
+"name": "The Overgrown Temple",
+"desc": "A temple deep in the Verdant Wilds has woken up hungry. Clear it.",
+"goal": {
+"type": "camp",
+"what": "Overgrown Temple"
+},
+"reward": {
+"xp": 600,
+"gold": 160,
+"items": {
+"tome": 1,
+"heart": 1
+}
+}
+},
+"prism": {
+"name": "The Singing Spire",
+"desc": "The Prism Spire in the peaks has started to sing, and the crystal things that live there don't like visitors.",
+"goal": {
+"type": "camp",
+"what": "Prism Spire"
+},
+"reward": {
+"xp": 600,
+"gold": 160,
+"items": {
+"tome": 1,
+"rstorm": 1
+}
+}
+},
+"crypt": {
+"name": "The Haunted Crypt",
+"desc": "The crypt in the Gloamwood isn't staying shut. Clear it.",
+"goal": {
+"type": "camp",
+"what": "Haunted Crypt"
+},
+"reward": {
+"xp": 600,
+"gold": 160,
+"items": {
+"tome": 1,
+"rshadow": 1
+}
+}
+},
+"griffins": {
+"name": "Wings over Skyreach",
+"minLevel": 11,
+"desc": "The griffins of the Skyreach Highlands have turned on the shepherds. Bring down six.",
+"goal": {
+"type": "kill",
+"what": "griffin",
+"n": 6
+},
+"reward": {
+"xp": 1400,
+"gold": 260,
+"items": {
+"potion": 3,
+"talon": 2
+}
+}
+},
+"aerie": {
+"name": "Storm the Aerie",
+"minLevel": 13,
+"desc": "Stormcrown Aerie, the white tower west of Highwatch, is full of things that fly. Clear it.",
+"goal": {
+"type": "camp",
+"what": "Stormcrown Aerie"
+},
+"reward": {
+"xp": 2200,
+"gold": 420,
+"items": {
+"tome": 1,
+"rwind": 1,
+"heart": 1
+}
+}
+},
+"hounds": {
+"name": "Glass from the Fire",
+"minLevel": 11,
+"desc": "Elder Vesna needs 6 Obsidian Shards. The wyverns and ash wraiths of the caldera carry them.",
+"goal": {
+"type": "item",
+"what": "obsidian",
+"n": 6
+},
+"reward": {
+"xp": 1400,
+"gold": 260,
+"items": {
+"bigpotion": 1,
+"potion": 2
+}
+}
+},
+"citadel": {
+"name": "The Obsidian Citadel",
+"minLevel": 14,
+"desc": "Knights in black glass armour hold the citadel south-west of Mount Cinder. Break them.",
+"goal": {
+"type": "camp",
+"what": "Obsidian Citadel"
+},
+"reward": {
+"xp": 2400,
+"gold": 450,
+"items": {
+"tome": 1,
+"rfire": 1,
+"heart": 1
+}
+}
+},
+"crabs": {
+"name": "Shell Game",
+"minLevel": 10,
+"desc": "The reef crabs on the Coral Coast are getting bold. Eight fewer would help.",
+"goal": {
+"type": "kill",
+"what": "crab",
+"n": 8
+},
+"reward": {
+"xp": 1200,
+"gold": 220,
+"items": {
+"potion": 3,
+"pearl": 1
+}
+}
+},
+"wreck": {
+"name": "The Sunken Wreck",
+"minLevel": 13,
+"desc": "A wreck has washed up east of Saltmere Light, and something came ashore with it. Clear it.",
+"goal": {
+"type": "camp",
+"what": "Sunken Wreck"
+},
+"reward": {
+"xp": 2200,
+"gold": 420,
+"items": {
+"tome": 1,
+"rfrost": 1,
+"heart": 1
+}
+}
+},
+"spores": {
+"name": "Spore Season",
+"minLevel": 10,
+"desc": "Elder Mossa needs 6 Spore Sacs from the shroomfolk of the Fungal Deep. Hold your breath.",
+"goal": {
+"type": "item",
+"what": "spore",
+"n": 6
+},
+"reward": {
+"xp": 1200,
+"gold": 220,
+"items": {
+"bigpotion": 1,
+"potion": 2
+}
+}
+},
+"myco": {
+"name": "Heart of the Mycelium",
+"minLevel": 13,
+"desc": "The great mushroom north-west of Sporewick is the source of the spores. Clear the Mycelium Heart.",
+"goal": {
+"type": "camp",
+"what": "Mycelium Heart"
+},
+"reward": {
+"xp": 2200,
+"gold": 420,
+"items": {
+"tome": 1,
+"rpoison": 1,
+"heart": 1
+}
+}
+},
+"stormrift": {
+"name": "Calm the Storm Rift",
+"minLevel": 12,
+"desc": "Storm spirits have torn open a rift on Aeloria's western isle. Close it.",
+"goal": {
+"type": "camp",
+"what": "Storm Rift"
+},
+"reward": {
+"xp": 2400,
+"gold": 500,
+"items": {
+"tome": 1,
+"rstorm": 1,
+"heart": 1
+}
+}
+},
+"eyrie": {
+"name": "The Sentinel Spire",
+"minLevel": 13,
+"desc": "Seraph Sentinels, twisted by the storm, hold the eastern isle of Aeloria. Clear the Sentinel Spire.",
+"goal": {
+"type": "camp",
+"what": "Sentinel Spire"
+},
+"reward": {
+"xp": 2600,
+"gold": 600,
+"items": {
+"tome": 2,
+"rwind": 1,
+"heart": 1
+}
+}
+},
+"king": {
+"name": "The Hollow King",
+"minLevel": 6,
+"desc": "Defeat the Hollow King in Crown Hollow, to the south.",
+"goal": {
+"type": "boss"
+},
+"reward": {
+"xp": 1000,
+"gold": 300
+}
+}
+},
+"villages": [
+{
+"name": "Brookhollow",
+"elder": "Elder Maren",
+"chain": [
+"village",
+"silk",
+"goblins",
+"quarry",
+"mire",
+"crypt",
+"king"
+],
+"x": 12,
+"z": -128
+},
+{
+"name": "Eastmere",
+"elder": "Elder Tobin",
+"chain": [
+"village",
+"ogres",
+"wisps",
+"raiders",
+"forge",
+"king"
+],
+"x": 150,
+"z": 22
+},
+{
+"name": "Hearthmoor",
+"elder": "Elder Sigrun",
+"chain": [
+"village",
+"frostwolves",
+"icekeep",
+"prism",
+"king"
+],
+"x": 40,
+"z": -430
+},
+{
+"name": "Sandhaven",
+"elder": "Elder Qadir",
+"chain": [
+"village",
+"stingers",
+"temple",
+"king"
+],
+"x": -40,
+"z": 440
+},
+{
+"name": "Redrock",
+"elder": "Elder Brann",
+"chain": [
+"village",
+"basilisks",
+"fort",
+"king"
+],
+"x": 570,
+"z": 407
+},
+{
+"name": "Verdance",
+"elder": "Elder Ysolde",
+"chain": [
+"village",
+"stalkers",
+"jtemple",
+"king"
+],
+"x": -569,
+"z": 408
+},
+{
+"name": "Highwatch",
+"elder": "Elder Aldric",
+"chain": [
+"village",
+"griffins",
+"aerie"
+],
+"x": 140,
+"z": -1300
+},
+{
+"name": "Cinderholm",
+"elder": "Elder Vesna",
+"chain": [
+"village",
+"hounds",
+"citadel"
+],
+"x": 1240,
+"z": -330
+},
+{
+"name": "Saltmere",
+"elder": "Elder Corin",
+"chain": [
+"village",
+"crabs",
+"wreck"
+],
+"x": -150,
+"z": 1300
+},
+{
+"name": "Sporewick",
+"elder": "Elder Mossa",
+"chain": [
+"village",
+"spores",
+"myco"
+],
+"x": -1300,
+"z": 140
+},
+{
+"name": "Aeloria",
+"elder": "Queen Seraphine",
+"chain": [
+"village",
+"stormrift",
+"eyrie"
+],
+"sky": 1,
+"x": 60,
+"z": 1580
+}
+],
+"voice": {
+"Brookhollow": {
+"hi": "You're the one from the tower? Good. We've been short of help and long on monsters.",
+"offer": [
+"I won't dress it up. This needs doing.",
+"Here's the next one. Same as before: go, do it, come back."
+],
+"wait": "Still at it?",
+"done": "That's everything I had for you. Go and see the other villages. They'll be worse off than we are."
+},
+"Eastmere": {
+"hi": "Ah! A wizard. Thank goodness. I've been writing letters to nobody for weeks.",
+"offer": [
+"I have a small, ah, problem. Several, actually. Here's the first.",
+"Another one, I'm afraid. I've numbered them."
+],
+"wait": "Any luck? No pressure. Some pressure.",
+"done": "I've run out of problems. That has never happened before. I don't know what to do with my hands."
+},
+"Hearthmoor": {
+"hi": "Stamp the snow off your boots. We don't waste fire on idlers, so let's see what you're good for.",
+"offer": [
+"There's work. It's cold work.",
+"More work. Wrap up."
+],
+"wait": "Well?",
+"done": "You've earned your place by the fire. Sit when you like."
+},
+"Sandhaven": {
+"hi": "Water first, then talk. That's how it's done here. Sit.",
+"offer": [
+"The desert takes. Help me take something back.",
+"Another errand, if your feet are still willing."
+],
+"wait": "The sand is patient. I am a little less so.",
+"done": "May your waterskin never run dry, friend."
+},
+"Redrock": {
+"hi": "Mind the edge. People who don't, don't come back up.",
+"offer": [
+"Got a job. It pays.",
+"Another job. Still pays."
+],
+"wait": "Done yet?",
+"done": "Nothing left for you to dig up round here. Good work."
+},
+"Verdance": {
+"hi": "The trees told me you'd come. Well, one of them did. The others weren't sure.",
+"offer": [
+"The forest asks something of you.",
+"The forest has another favour to ask."
+],
+"wait": "The forest is listening for news.",
+"done": "The Wilds breathe easier tonight. So do I."
+},
+"Highwatch": {
+"hi": "Highwatch. Best view in the world and the worst wind. State your business.",
+"offer": [
+"I've a mission, if you've the stomach for it.",
+"New orders."
+],
+"wait": "Report.",
+"done": "At ease, wizard. You've done more than my old company ever managed."
+},
+"Cinderholm": {
+"hi": "Talk fast. The forge doesn't wait and neither do I.",
+"offer": [
+"I need something. You can get it.",
+"Something else. Same terms."
+],
+"wait": "Still waiting on you.",
+"done": "Good work. I'd say it twice, but I'm busy."
+},
+"Saltmere": {
+"hi": "Ahoy, wizard. Tide's in and trouble's up.",
+"offer": [
+"Got a job that needs a strong arm and a stronger stomach.",
+"One more voyage, if you're game."
+],
+"wait": "How's the sailing?",
+"done": "You've earned a drink. I'm buying, as soon as I find my purse."
+},
+"Sporewick": {
+"hi": "Careful where you step. Some of the floor is alive, and some of it is my lunch.",
+"offer": [
+"I have an experiment. You're in it.",
+"Phase two of the experiment. Don't worry about phase one."
+],
+"wait": "Results?",
+"done": "Fascinating. You've exceeded every prediction. Mostly mine."
+},
+"Aeloria": {
+"hi": "You came up through the storm. Few would. Speak.",
+"offer": [
+"Aeloria has need of you.",
+"Once more, wizard. Aeloria asks."
+],
+"wait": "What news from the isles?",
+"done": "Aeloria remembers its friends. You will always be welcome here."
+}
+},
+"guards": [
+[
+"rimefang",
+0,
+"frostwolf",
+"Rimefang",
+"Alpha of the Endless Winter",
+3,
+10,
+"fire",
+9430015,
+[
+"charge",
+"nova",
+"rain",
+"summon"
+],
+[
+"frostwolf",
+"frostwolf"
+]
+],
+[
+"pyraxis",
+1,
+"fireimp",
+"Pyraxis",
+"The Great Salamander",
+3.2,
+11,
+"frost",
+16738842,
+[
+"rain",
+"pools",
+"nova",
+"summon"
+],
+[
+"fireimp",
+"magmagolem"
+]
+],
+[
+"sekhmara",
+2,
+"sandwyrm",
+"Sekhmara",
+"Queen Beneath the Dunes",
+2.1,
+10,
+"frost",
+16765562,
+[
+"rain",
+"spiral",
+"summon"
+],
+[
+"scorpion",
+"scorpion",
+"scorpion"
+]
+],
+[
+"mothermire",
+3,
+"bog",
+"Mother Mire",
+"The Swamp That Hungers",
+2.8,
+10,
+"fire",
+8060762,
+[
+"pools",
+"spiral",
+"summon",
+"charge"
+],
+[
+"swampwisp",
+"swampwisp",
+"mirebeetle"
+]
+],
+[
+"prismwarden",
+4,
+"crystalgolem",
+"The Prism Warden",
+"Keeper of the Singing Stone",
+2.2,
+16,
+"earth",
+8055039,
+[
+"spiral",
+"nova",
+"rain",
+"shield"
+],
+[
+"shardwisp",
+"shardwisp"
+]
+],
+[
+"kharr",
+5,
+"raider",
+"Kharr",
+"The Bandit King",
+2.2,
+14,
+"storm",
+16756832,
+[
+"charge",
+"rain",
+"summon",
+"nova"
+],
+[
+"raider",
+"raider",
+"basilisk"
+]
+],
+[
+"thornwood",
+6,
+"junglespider",
+"Elder Thornwood",
+"Heart of the Wilds",
+2.2,
+14,
+"fire",
+8060762,
+[
+"pools",
+"rain",
+"summon",
+"nova"
+],
+[
+"junglespider",
+"junglespider",
+"stalker"
+]
+],
+[
+"bonetyrant",
+7,
+"skeleton",
+"The Bone Tyrant",
+"Lord of the Gloamwood",
+2.6,
+14,
+"light",
+14215423,
+[
+"summon",
+"spiral",
+"nova",
+"shield"
+],
+[
+"skeleton",
+"skeleton",
+"ghost"
+]
+],
+[
+"stormbeak",
+8,
+"griffin",
+"Stormbeak",
+"Matriarch of the High Winds",
+2.2,
+19,
+"earth",
+16770140,
+[
+"charge",
+"rain",
+"spiral"
+],
+[
+"griffin",
+"stormwisp"
+]
+],
+[
+"ashmaw",
+9,
+"lavahound",
+"Ashmaw",
+"The Caldera Devourer",
+2.4,
+21,
+"frost",
+16734736,
+[
+"rain",
+"pools",
+"nova",
+"summon"
+],
+[
+"lavahound",
+"cinderimp"
+]
+],
+[
+"kragmaw",
+10,
+"crab",
+"Kragmaw",
+"Terror of the Coral Coast",
+2.9,
+20,
+"storm",
+16752768,
+[
+"charge",
+"nova",
+"spiral",
+"summon"
+],
+[
+"crab",
+"crab",
+"naga"
+]
+],
+[
+"sporemother",
+11,
+"sporebeast",
+"The Sporemother",
+"Root of the Fungal Deep",
+2,
+19,
+"fire",
+11565823,
+[
+"pools",
+"summon",
+"rain",
+"shield"
+],
+[
+"shroomling",
+"shroomling",
+"cavespider"
+]
+],
+[
+"seraph",
+"sky",
+"sentinel",
+"The Tempest Seraph",
+"Wrath of Aeloria",
+1.8,
+23,
+"earth",
+16770140,
+[
+"spiral",
+"rain",
+"nova",
+"shield"
+],
+[
+"stormelem",
+"stormelem"
+]
+]
+],
+"lore": [
+{
+"id": "door",
+"o": 1,
+"kind": "scroll",
+"at": "tower",
+"title": "A Note on the Tower Door",
+"by": "Pinned inside the door of the Old Tower",
+"text": [
+"To whoever wakes:",
+"Do not climb to the top room. Do not ask Pip whose bed it is. She will tell you the truth, and the truth is not hers to tell.",
+"Read the last page of my journal when the Wardens are free, and not one day before.",
+"\u2014 A. V."
+]
+},
+{
+"id": "bed",
+"o": 2,
+"kind": "scroll",
+"at": "v0",
+"title": "A Child's Letter",
+"by": "Found under a stone by the Brookhollow well",
+"text": [
+"Mam says the old wizard kept someone asleep up in the tower.",
+"Da says there's nobody, only a bed with the covers turned down, and that it has been turned down for forty years.",
+"I went up to look once. Nobody was in it.",
+"The bed was warm."
+]
+},
+{
+"id": "census",
+"o": 3,
+"kind": "scroll",
+"at": "v1",
+"title": "The Census of the Thirteen",
+"by": "From the Eastmere archive, in a clerk's hand",
+"text": [
+"Apprentices of Aldous Venn, sworn this year to the wards of Meadowvale, one to each land:",
+"Halvard, the tundra. Brenna, the wastes. Qasim, the desert. Odile, the swamp. Lio, the peaks. Dunmore, the canyon. Ysmay, the wilds. Corvin, the Gloamwood. Tamsin, the highlands. Garrick, the caldera. Nell, the coast. Fen, the deep.",
+"The thirteenth, Wren, was given no land. Master Venn says Wren will \"keep the door\".",
+"I asked him what door. He said, \"Pray you never find out.\""
+]
+},
+{
+"id": "walk",
+"o": 4,
+"kind": "scroll",
+"at": "v3",
+"title": "What My Grandfather Saw",
+"by": "Told by Elder Qadir, written down by his granddaughter",
+"text": [
+"The apprentices came through Sandhaven on their way out to the lands.",
+"Twelve of them walked together, laughing, arguing about who would have the worst weather.",
+"The thirteenth walked a little behind, carrying nothing, and would not drink from the well until every one of the others had.",
+"My grandfather said he never saw anyone look so happy to be last."
+]
+},
+{
+"id": "pocket",
+"o": 5,
+"kind": "scroll",
+"at": "v4",
+"title": "Dunmore's Confession",
+"by": "Scratched on a slate in a Redrock mine",
+"text": [
+"I picked Venn's pocket the day I met him. He let me.",
+"Inside was a folded note that said: You'll do.",
+"I've spent every year since trying to deserve it.",
+"Wren knew. Wren always knew. Wren never said a word to him about it, and that is the only reason I stayed."
+]
+},
+{
+"id": "decree",
+"o": 6,
+"kind": "scroll",
+"at": "crown",
+"title": "A Royal Decree",
+"by": "Nailed to a broken pillar in Crown Hollow",
+"text": [
+"By order of Oren, King of Meadowvale under the Thirteen Wards:",
+"Let it be known that the King will not die, and will not forget.",
+"The court magician has found the door. The King goes to it tonight.",
+"Let every bell in the kingdom be rung."
+]
+},
+{
+"id": "flower",
+"o": 7,
+"kind": "scroll",
+"at": "v5",
+"title": "A Letter Pressed with a Flower",
+"by": "Tucked into a book in Verdance",
+"text": [
+"Wren,",
+"You keep saying it was your fault. The King asked you for a way. You found one. You told him exactly what it would cost and he said yes.",
+"You were kind to a frightened man. That is not a crime.",
+"Come and see the spring with me before you do whatever it is Venn won't tell the rest of us about.",
+"\u2014 Ysmay"
+]
+},
+{
+"id": "hollowing",
+"o": 8,
+"kind": "scroll",
+"at": "v2",
+"title": "A Soldier's Letter Home",
+"by": "Kept in a Hearthmoor chest for forty years",
+"text": [
+"We marched to Crown Hollow to stop it. We were too late.",
+"The palace was gone, folded into the ground like a letter. The King was still on his throne. He smiled at us.",
+"He didn't know our names. He didn't know his own.",
+"The worst of it is that he looked happy."
+]
+},
+{
+"id": "echo",
+"o": 9,
+"kind": "echo",
+"at": "crown",
+"title": "The King's Echo",
+"by": "A voice that lingers in Crown Hollow",
+"text": [
+"I wanted to remember everything. Every face. Every morning. Forever.",
+"The magician told me what it would cost. I said I would pay it.",
+"I did not understand that the door would take its price from everyone.",
+"Who are you? You have a kind face. I think I knew someone with a kind face."
+]
+},
+{
+"id": "report",
+"o": 10,
+"kind": "scroll",
+"at": "v6",
+"title": "Report from Highwatch",
+"by": "Military dispatch, day three after the Hollowing",
+"text": [
+"The Rift is contained. Thirteen Wardens bound, thirteen wards holding.",
+"Master Venn reports that the seal needs a keeper, someone who will hold the last of it by forgetting.",
+"Master Venn has requested a bed be made up in the top room of the Old Tower, and that no one ask whose.",
+"No one asked. We all knew."
+]
+},
+{
+"id": "forge",
+"o": 11,
+"kind": "scroll",
+"at": "v7",
+"title": "Brenna's Note",
+"by": "Burned into a board above the Cinderholm forge",
+"text": [
+"Venn says a ward needs something to remember, or it forgets what it's for.",
+"I gave mine the first fire I ever lit.",
+"I don't remember it now. I'm told that's normal.",
+"I'm told a lot of things are normal. Wren gave theirs everything, and nobody will tell me what's normal about that."
+]
+},
+{
+"id": "bottle",
+"o": 12,
+"kind": "scroll",
+"at": "v8",
+"title": "A Message in a Bottle",
+"by": "Washed up near Saltmere Light",
+"text": [
+"If the tide brings this back to me, I'll know the wards still hold.",
+"If it doesn't, then hello, whoever you are.",
+"Is Wren still asleep? Tell them Nell says the sea came back. Tell them it always comes back.",
+"Tell them we didn't forget them, even if they forgot us."
+]
+},
+{
+"id": "notes",
+"o": 13,
+"kind": "scroll",
+"at": "v9",
+"title": "Fen's Laboratory Notes",
+"by": "Sporewick, written in very small handwriting",
+"text": [
+"Forgetting can be made. Venn wanted it gentle.",
+"A memory removed is not destroyed. It goes somewhere. It is held.",
+"I asked Venn where Wren's would go. He looked at the floor for a long time and said, \"Somewhere safe. Somewhere high.\"",
+"I think he meant the storm."
+]
+},
+{
+"id": "sister",
+"o": 14,
+"kind": "scroll",
+"at": "aeloria",
+"title": "A Letter Never Answered",
+"by": "In Queen Seraphine's writing desk",
+"text": [
+"Oren,",
+"I have taken the court up into the sky. I could not stay and watch my own brother smile at me like a stranger.",
+"The apprentice who opened the door came to me before the end and asked my forgiveness. I gave it. I still do not know if I should have.",
+"If any part of you is still in there, I have left a window open."
+]
+},
+{
+"id": "pip",
+"o": 15,
+"kind": "scroll",
+"at": "stones",
+"title": "Pip's List",
+"by": "Folded very small and hidden in the Standing Stones",
+"text": [
+"Things I am not allowed to tell the sleeper:",
+"1. Their name.",
+"2. Whose bed that was.",
+"3. Why I cried when they laughed for the first time.",
+"Things I am allowed to tell them: everything else.",
+"That is not very much, and I talk a lot to cover it."
+]
+},
+{
+"id": "w_rimefang",
+"o": 16,
+"kind": "stone",
+"at": "g:rimefang",
+"title": "The Wolf's Stone",
+"by": "Carved at the lair of Rimefang",
+"text": [
+"Here Halvard bound the wolf of winter,",
+"and gave it the memory of his mother's voice,",
+"so that it would never be lonely in the snow."
+]
+},
+{
+"id": "w_pyraxis",
+"o": 17,
+"kind": "stone",
+"at": "g:pyraxis",
+"title": "The Salamander's Stone",
+"by": "Carved at the lair of Pyraxis",
+"text": [
+"Here Brenna bound the great salamander,",
+"and gave it the first fire she ever lit,",
+"so that it would know warmth is a gift and not a weapon."
+]
+},
+{
+"id": "w_sekhmara",
+"o": 18,
+"kind": "stone",
+"at": "g:sekhmara",
+"title": "The Queen's Stone",
+"by": "Carved at the lair of Sekhmara",
+"text": [
+"Here Qasim bound the queen beneath the dunes,",
+"and gave her the taste of water after three days without,",
+"so that she would guard every well in the desert."
+]
+},
+{
+"id": "w_mothermire",
+"o": 19,
+"kind": "stone",
+"at": "g:mothermire",
+"title": "The Mire's Stone",
+"by": "Carved at the lair of Mother Mire",
+"text": [
+"Here Odile bound the old gator of the swamp,",
+"and gave it a lullaby,",
+"so that it would sleep, and let the travellers pass."
+]
+},
+{
+"id": "w_prismwarden",
+"o": 20,
+"kind": "stone",
+"at": "g:prismwarden",
+"title": "The Warden's Stone",
+"by": "Carved at the lair of the Prism Warden",
+"text": [
+"Here Lio bound the keeper of the singing stone,",
+"and gave it the colour of his sister's eyes,",
+"which he has not seen since."
+]
+},
+{
+"id": "w_kharr",
+"o": 21,
+"kind": "stone",
+"at": "g:kharr",
+"title": "The Bandit's Stone",
+"by": "Carved at the lair of Kharr",
+"text": [
+"Here Dunmore bound the bandit king,",
+"and gave him the day he stopped being a thief,",
+"so that he would know it could be done."
+]
+},
+{
+"id": "w_thornwood",
+"o": 22,
+"kind": "stone",
+"at": "g:thornwood",
+"title": "The Elder's Stone",
+"by": "Carved at the lair of Elder Thornwood",
+"text": [
+"Here Ysmay bound the heart of the wilds,",
+"and gave it her first spring,",
+"so that it would always come back."
+]
+},
+{
+"id": "w_bonetyrant",
+"o": 23,
+"kind": "stone",
+"at": "g:bonetyrant",
+"title": "The Tyrant's Stone",
+"by": "Carved at the lair of the Bone Tyrant",
+"text": [
+"Here Corvin bound the lord of the Gloamwood,",
+"and gave it the name of everyone he had ever buried,",
+"so that none of them would be forgotten."
+]
+},
+{
+"id": "w_stormbeak",
+"o": 24,
+"kind": "stone",
+"at": "g:stormbeak",
+"title": "The Matriarch's Stone",
+"by": "Carved at the lair of Stormbeak",
+"text": [
+"Here Tamsin bound the mother of the high winds,",
+"and gave her the feeling of falling and being caught."
+]
+},
+{
+"id": "w_ashmaw",
+"o": 25,
+"kind": "stone",
+"at": "g:ashmaw",
+"title": "The Devourer's Stone",
+"by": "Carved at the lair of Ashmaw",
+"text": [
+"Here Garrick bound the wyvern of the caldera,",
+"and gave it his fear,",
+"so that he could finally go home without it."
+]
+},
+{
+"id": "w_kragmaw",
+"o": 26,
+"kind": "stone",
+"at": "g:kragmaw",
+"title": "The Coast's Stone",
+"by": "Carved at the lair of Kragmaw",
+"text": [
+"Here Nell bound the terror of the reef,",
+"and gave it the sound of the tide coming back in."
+]
+},
+{
+"id": "w_sporemother",
+"o": 27,
+"kind": "stone",
+"at": "g:sporemother",
+"title": "The Deep's Stone",
+"by": "Carved at the lair of the Sporemother",
+"text": [
+"Here Fen bound the root of the deep,",
+"and gave it the knowledge of how to forget,",
+"because someone had to remember how."
+]
+},
+{
+"id": "w_seraph",
+"o": 28,
+"kind": "stone",
+"at": "g:seraph",
+"title": "The Storm's Stone",
+"by": "Carved at the lair of the Tempest Seraph",
+"text": [
+"Here, last of all, Wren bound the storm,",
+"and gave it everything they were.",
+"Then Wren went down to the Old Tower, lay down in the top room,",
+"and slept."
+]
+},
+{
+"id": "venn",
+"o": 29,
+"kind": "scroll",
+"at": "tower2",
+"title": "The Last Page of Venn's Journal",
+"by": "Left in the Old Tower, to be read when the Wardens are free",
+"text": [
+"Wren,",
+"If you are reading this, the wards failed, and Pip woke you, and you do not remember me. That is all right. I was the first thing you gave away.",
+"You opened the door because a frightened king asked you to, and you were too kind to say no. Then you closed it with everything you had.",
+"The Rift is held by the Wardens, and the Wardens are held by memory: twelve of your friends', and all of yours. Free the last of them and what is yours comes home.",
+"I am sorry I could not be the one to wake you. Pip insisted. Pip always insists.",
+"You were the best of them. Do not let anyone tell you otherwise. Least of all yourself.",
+"\u2014 Aldous"
+]
+}
+],
+"ach": [
+[
+"first",
+"First Blood",
+"Defeat your first monster",
+"kills",
+1
+],
+[
+"hunt",
+"Monster Hunter",
+"Defeat 100 monsters",
+"kills",
+100
+],
+[
+"slay",
+"Slayer",
+"Defeat 500 monsters",
+"kills",
+500
+],
+[
+"legend",
+"Living Legend",
+"Defeat 2,000 monsters",
+"kills",
+2000
+],
+[
+"combo1",
+"Mad Scientist",
+"Discover your first spell combo",
+"combo",
+1
+],
+[
+"combo10",
+"Alchemist",
+"Discover 10 spell combos",
+"combo",
+10
+],
+[
+"combo25",
+"Elementalist",
+"Discover 25 spell combos",
+"combo",
+25
+],
+[
+"comboall",
+"Master of All Schools",
+"Discover all 45 spell combos",
+"combo",
+45
+],
+[
+"chain5",
+"Chain Reaction",
+"Set off 5 combos in a row",
+"chain",
+5
+],
+[
+"shock",
+"Conductor",
+"Shock 3 monsters at once through water",
+"shock",
+3
+],
+[
+"fire",
+"Wildfire",
+"Set the grass alight",
+"fire",
+1
+],
+[
+"ice",
+"Skating Wizard",
+"Walk across a frozen lake",
+"ice",
+1
+],
+[
+"lv10",
+"Apprentice No More",
+"Reach level 10",
+"level",
+10
+],
+[
+"lv25",
+"Archmage",
+"Reach level 25",
+"level",
+25
+],
+[
+"lv40",
+"Beyond Mortal",
+"Reach level 40",
+"level",
+40
+],
+[
+"sp25",
+"Well Read",
+"Learn 25 spells",
+"spells",
+25
+],
+[
+"sp100",
+"The Whole Library",
+"Learn all 100 spells",
+"spells",
+100
+],
+[
+"broom",
+"Taking Flight",
+"Fly the broom",
+"broom",
+1
+],
+[
+"sky",
+"Above the Clouds",
+"Reach the kingdom of Aeloria",
+"sky",
+1
+],
+[
+"chests",
+"Treasure Hunter",
+"Open 20 chests",
+"chests",
+20
+],
+[
+"rich",
+"Hoarder",
+"Hold 5,000 gold at once",
+"gold",
+5000
+],
+[
+"camps",
+"Peacekeeper",
+"Clear 15 monster camps",
+"camps",
+15
+],
+[
+"guard1",
+"Giant Slayer",
+"Defeat a land guardian",
+"guard",
+1
+],
+[
+"guard6",
+"Warden of the Lands",
+"Defeat 6 land guardians",
+"guard",
+6
+],
+[
+"guardall",
+"Liberator",
+"Defeat all 13 land guardians",
+"guard",
+13
+],
+[
+"king",
+"Kingslayer",
+"Defeat the Hollow King",
+"king",
+1
+],
+[
+"nightmare",
+"Nightmare Walker",
+"Defeat a guardian on Nightmare",
+"nightmare",
+1
+],
+[
+"ng",
+"Once More, With Feeling",
+"Begin New Game+",
+"ng",
+1
+],
+[
+"rift5",
+"Rift Walker",
+"Survive 5 waves in the Rift",
+"rift",
+5
+],
+[
+"rift15",
+"Rift Breaker",
+"Survive 15 waves in the Rift",
+"rift",
+15
+],
+[
+"rift30",
+"Rift Legend",
+"Survive 30 waves in the Rift",
+"rift",
+30
+],
+[
+"story",
+"The End",
+"Finish the main story",
+"story",
+1
+],
+[
+"lore10",
+"Curious",
+"Find 10 pieces of the hidden story",
+"lore",
+10
+],
+[
+"loreall",
+"Archivist",
+"Find every piece of the hidden story",
+"lore",
+29
+],
+[
+"wren",
+"Remembered",
+"Learn who you really are",
+"wren",
+1
+]
+],
+"shop": [
+{
+"id": "potion",
+"price": 25
+},
+{
+"id": "bigpotion",
+"price": 70
+},
+{
+"id": "tome",
+"price": 250
+},
+{
+"id": "candle",
+"price": 60
+},
+{
+"id": "dust",
+"price": 8
+}
+],
+"etypes": {
+"imp": {
+"name": "Bramble Imp",
+"hp": 60,
+"dmg": 10,
+"speed": 5,
+"h": 1.3
+},
+"golem": {
+"name": "Stone Golem",
+"hp": 300,
+"dmg": 26,
+"speed": 2.4,
+"h": 2.8
+},
+"wisp": {
+"name": "Hollow Wisp",
+"hp": 45,
+"dmg": 12,
+"speed": 4.6,
+"fly": 2.4,
+"h": 1,
+"ranged": 1
+},
+"archer": {
+"name": "Goblin Archer",
+"hp": 50,
+"dmg": 8,
+"speed": 4.4,
+"h": 1.3,
+"ranged": 1
+},
+"brute": {
+"name": "Ogre Brute",
+"hp": 190,
+"dmg": 20,
+"speed": 3.3,
+"h": 2.4
+},
+"spider": {
+"name": "Cave Spider",
+"hp": 34,
+"dmg": 8,
+"speed": 6.4,
+"h": 0.7
+},
+"boss": {
+"name": "The Hollow King",
+"hp": 2600,
+"dmg": 28,
+"speed": 2.2,
+"h": 7.3
+},
+"frostwolf": {
+"name": "Frost Wolf",
+"hp": 80,
+"dmg": 12,
+"speed": 7.2,
+"base": "wolf",
+"h": 1.1
+},
+"icegolem": {
+"name": "Yeti",
+"hp": 480,
+"dmg": 30,
+"speed": 3.4,
+"base": "yeti",
+"h": 2.6
+},
+"scorpion": {
+"name": "Sand Scorpion",
+"hp": 70,
+"dmg": 12,
+"speed": 5.5,
+"base": "scorpion",
+"h": 0.9
+},
+"mummy": {
+"name": "Mummy",
+"hp": 150,
+"dmg": 16,
+"speed": 2.8,
+"base": "mummy",
+"h": 1.85
+},
+"fireimp": {
+"name": "Salamander",
+"hp": 90,
+"dmg": 13,
+"speed": 6,
+"base": "salamander",
+"h": 0.8
+},
+"magmagolem": {
+"name": "Cinder Toad",
+"hp": 520,
+"dmg": 30,
+"speed": 3,
+"base": "cindertoad",
+"h": 1.4
+},
+"bog": {
+"name": "Mire Gator",
+"hp": 280,
+"dmg": 24,
+"speed": 4.5,
+"base": "gator",
+"h": 0.8
+},
+"swampwisp": {
+"name": "Bloodfly Swarm",
+"hp": 70,
+"dmg": 12,
+"speed": 6,
+"base": "bloodfly",
+"fly": 1.6,
+"h": 0.8
+},
+"crystalgolem": {
+"name": "Shardback",
+"hp": 560,
+"dmg": 30,
+"speed": 2,
+"base": "shardback",
+"h": 1.6
+},
+"shardwisp": {
+"name": "Prism Eye",
+"hp": 100,
+"dmg": 16,
+"speed": 3.5,
+"base": "prismeye",
+"fly": 3,
+"h": 0.9
+},
+"raider": {
+"name": "Dynamite Bandit",
+"hp": 100,
+"dmg": 14,
+"speed": 5,
+"base": "bandit",
+"h": 1.7
+},
+"basilisk": {
+"name": "Basilisk",
+"hp": 150,
+"dmg": 17,
+"speed": 5,
+"base": "basilisk",
+"h": 0.9
+},
+"stalker": {
+"name": "Shadow Panther",
+"hp": 130,
+"dmg": 17,
+"speed": 7.5,
+"base": "panther",
+"h": 1
+},
+"vinehorror": {
+"name": "Giant Mantis",
+"hp": 340,
+"dmg": 26,
+"speed": 6,
+"base": "mantis",
+"h": 2
+},
+"junglespider": {
+"name": "Snapjaw",
+"hp": 160,
+"dmg": 16,
+"speed": 0.01,
+"base": "snapjaw",
+"h": 2.6
+},
+"skeleton": {
+"name": "Skeleton Knight",
+"hp": 140,
+"dmg": 17,
+"speed": 3.8,
+"base": "skknight",
+"h": 1.9
+},
+"ghost": {
+"name": "Banshee",
+"hp": 110,
+"dmg": 15,
+"speed": 4.5,
+"base": "banshee",
+"fly": 1.2,
+"h": 1.8
+},
+"crab": {
+"name": "Reef Crab",
+"hp": 160,
+"dmg": 18,
+"speed": 5,
+"base": "reefcrab",
+"h": 0.9
+},
+"shroomling": {
+"name": "Shroomfolk",
+"hp": 170,
+"dmg": 18,
+"speed": 4.5,
+"base": "shroomfolk",
+"h": 1.4
+},
+"stormwisp": {
+"name": "Cloud Jelly",
+"hp": 170,
+"dmg": 20,
+"speed": 2.5,
+"base": "jelly",
+"fly": 4,
+"h": 1.2
+},
+"cavespider": {
+"name": "Rollbug",
+"hp": 200,
+"dmg": 21,
+"speed": 4,
+"base": "rollbug",
+"h": 0.9
+},
+"griffin": {
+"name": "Griffin",
+"hp": 280,
+"dmg": 24,
+"speed": 7,
+"base": "griffin",
+"fly": 3,
+"h": 1.4
+},
+"cinderimp": {
+"name": "Ash Wraith",
+"hp": 220,
+"dmg": 23,
+"speed": 4,
+"base": "ashwraith",
+"fly": 1.4,
+"h": 1.8
+},
+"naga": {
+"name": "Naga Sentinel",
+"hp": 240,
+"dmg": 24,
+"speed": 4.5,
+"base": "naga",
+"h": 2
+},
+"lavahound": {
+"name": "Ember Wyvern",
+"hp": 300,
+"dmg": 27,
+"speed": 7.5,
+"base": "wyvern",
+"fly": 5,
+"h": 1.2
+},
+"sporebeast": {
+"name": "Myco Giant",
+"hp": 700,
+"dmg": 38,
+"speed": 2.2,
+"base": "mycogiant",
+"h": 3.6
+},
+"skyguard": {
+"name": "Gale Sentinel",
+"hp": 600,
+"dmg": 34,
+"speed": 3,
+"base": "galesentinel",
+"fly": 3,
+"h": 1.4
+},
+"seabrute": {
+"name": "Spinefish",
+"hp": 600,
+"dmg": 36,
+"speed": 3,
+"base": "spinefish",
+"fly": 1.4,
+"h": 1
+},
+"obsidiangolem": {
+"name": "Obsidian Knight",
+"hp": 1100,
+"dmg": 48,
+"speed": 3.3,
+"base": "obknight",
+"h": 2.3
+},
+"greenslime": {
+"name": "Meadow Slime",
+"hp": 55,
+"dmg": 8,
+"speed": 1.3,
+"base": "slime",
+"h": 1
+},
+"frostslime": {
+"name": "Frost Moth",
+"hp": 130,
+"dmg": 13,
+"speed": 5,
+"base": "frostmoth",
+"fly": 3,
+"h": 0.9
+},
+"duskbat": {
+"name": "Dusk Bat",
+"hp": 32,
+"dmg": 6,
+"speed": 6,
+"base": "bat",
+"fly": 2.8,
+"h": 0.6
+},
+"gravebat": {
+"name": "Gravecaller",
+"hp": 150,
+"dmg": 16,
+"speed": 3.2,
+"base": "gravecaller",
+"h": 1.9
+},
+"oakheart": {
+"name": "Oakheart",
+"hp": 420,
+"dmg": 22,
+"speed": 1.9,
+"base": "treant",
+"h": 4.2
+},
+"sandwyrm": {
+"name": "Sand Wyrm",
+"hp": 240,
+"dmg": 20,
+"speed": 6.5,
+"base": "worm",
+"h": 4
+},
+"mirebeetle": {
+"name": "Mire Beetle",
+"hp": 220,
+"dmg": 17,
+"speed": 3.4,
+"base": "beetle",
+"h": 1.2
+},
+"shellback": {
+"name": "Canyon Vulture",
+"hp": 260,
+"dmg": 22,
+"speed": 6,
+"base": "vulture",
+"fly": 6,
+"h": 0.9
+},
+"crystalbeetle": {
+"name": "Resonator",
+"hp": 420,
+"dmg": 26,
+"speed": 2.5,
+"base": "resonator",
+"h": 2.6
+},
+"emberelem": {
+"name": "Ember Elemental",
+"hp": 190,
+"dmg": 18,
+"speed": 3.4,
+"base": "elemental",
+"fly": 2.2,
+"h": 1.2,
+"ranged": 1
+},
+"stormelem": {
+"name": "Storm Sprite",
+"hp": 400,
+"dmg": 30,
+"speed": 7,
+"base": "stormsprite",
+"fly": 1.5,
+"h": 1.2
+},
+"sentinel": {
+"name": "Seraph Sentinel",
+"hp": 700,
+"dmg": 40,
+"speed": 4.5,
+"base": "sentinel",
+"fly": 2.2,
+"h": 2.2
+},
+"g_rimefang": {
+"name": "Rimefang",
+"hp": 2100,
+"dmg": 22,
+"speed": 6.84,
+"base": "wolf",
+"fly": 0,
+"scale": 3,
+"h": 3.3000000000000003
+},
+"g_pyraxis": {
+"name": "Pyraxis",
+"hp": 2394,
+"dmg": 24,
+"speed": 5.699999999999999,
+"base": "salamander",
+"fly": 0,
+"scale": 3.2,
+"h": 2.5600000000000005
+},
+"g_sekhmara": {
+"name": "Sekhmara",
+"hp": 2100,
+"dmg": 33,
+"speed": 6.175,
+"base": "worm",
+"fly": 0,
+"scale": 2.1,
+"h": 8.4
+},
+"g_mothermire": {
+"name": "Mother Mire",
+"hp": 2100,
+"dmg": 38,
+"speed": 4.2749999999999995,
+"base": "gator",
+"fly": 0,
+"scale": 2.8,
+"h": 2.2399999999999998
+},
+"g_prismwarden": {
+"name": "The Prism Warden",
+"hp": 4284,
+"dmg": 50,
+"speed": 1.9,
+"base": "shardback",
+"fly": 0,
+"scale": 2.2,
+"h": 3.5200000000000005
+},
+"g_kharr": {
+"name": "Kharr",
+"hp": 3444,
+"dmg": 27,
+"speed": 4.75,
+"base": "bandit",
+"fly": 0,
+"scale": 2.2,
+"h": 3.74
+},
+"g_thornwood": {
+"name": "Elder Thornwood",
+"hp": 3444,
+"dmg": 30,
+"speed": 0.0095,
+"base": "snapjaw",
+"fly": 0,
+"scale": 2.2,
+"h": 5.720000000000001
+},
+"g_bonetyrant": {
+"name": "The Bone Tyrant",
+"hp": 3444,
+"dmg": 31,
+"speed": 3.61,
+"base": "skknight",
+"fly": 0,
+"scale": 2.6,
+"h": 4.9399999999999995
+},
+"g_stormbeak": {
+"name": "Stormbeak",
+"hp": 5754,
+"dmg": 44,
+"speed": 6.6499999999999995,
+"base": "griffin",
+"fly": 4.800000000000001,
+"scale": 2.2,
+"h": 3.08
+},
+"g_ashmaw": {
+"name": "Ashmaw",
+"hp": 6874,
+"dmg": 49,
+"speed": 7.125,
+"base": "wyvern",
+"fly": 8,
+"scale": 2.4,
+"h": 2.88
+},
+"g_kragmaw": {
+"name": "Kragmaw",
+"hp": 6300,
+"dmg": 36,
+"speed": 4.75,
+"base": "reefcrab",
+"fly": 0,
+"scale": 2.9,
+"h": 2.61
+},
+"g_sporemother": {
+"name": "The Sporemother",
+"hp": 5754,
+"dmg": 63,
+"speed": 2.09,
+"base": "mycogiant",
+"fly": 0,
+"scale": 2,
+"h": 7.2
+},
+"g_seraph": {
+"name": "The Tempest Seraph",
+"hp": 8106,
+"dmg": 68,
+"speed": 4.2749999999999995,
+"base": "sentinel",
+"fly": 3.5200000000000005,
+"scale": 1.8,
+"h": 3.9600000000000004
+}
+},
+"items": {
+"gold": {
+"name": "Gold"
+},
+"potion": {
+"name": "Health Potion",
+"desc": "Tastes of copper and mint. Heals 50. Press H to drink."
+},
+"bigpotion": {
+"name": "Greater Potion",
+"desc": "Thick as honey. Puts you back together completely."
+},
+"tome": {
+"name": "Tome of Insight",
+"desc": "Someone else's notes, in better handwriting than yours. Read it for a skill point."
+},
+"silk": {
+"name": "Spider Silk",
+"desc": "Spider thread that never quite stops being sticky."
+},
+"horn": {
+"name": "Imp Horn",
+"desc": "Imp horns grow back. The imps are still annoyed about it."
+},
+"tusk": {
+"name": "Ogre Tusk",
+"desc": "Yellowed, chipped, and heavier than it has any right to be."
+},
+"essence": {
+"name": "Wisp Essence",
+"desc": "A cold purple light. If you hold it to your ear it hums a note just out of tune."
+},
+"core": {
+"name": "Golem Core",
+"desc": "The stone a golem thinks with. Still warm."
+},
+"fletch": {
+"name": "Goblin Arrows",
+"desc": "Goblin arrows. Half of them are crooked; the other half are worse."
+},
+"pelt": {
+"name": "Wolf Pelt",
+"desc": "Frost wolf fur. Snow slides straight off it."
+},
+"frostcore": {
+"name": "Frost Core",
+"desc": "Ice from deep in a Yeti's chest. It doesn't melt; it sulks."
+},
+"stinger": {
+"name": "Scorpion Stinger",
+"desc": "Hold it by the thick end."
+},
+"wraps": {
+"name": "Ancient Wraps",
+"desc": "Mummy linen, older than any kingdom on the map."
+},
+"ember": {
+"name": "Living Ember",
+"desc": "A coal that refuses to go out, no matter what you drown it in."
+},
+"bogmoss": {
+"name": "Bog Moss",
+"desc": "Wet, glowing, and it smells exactly like you'd expect."
+},
+"candle": {
+"name": "Scholar's Candle",
+"desc": "Burn it while you study and the hours slip by twice as fast."
+},
+"shard": {
+"name": "Crown Shard",
+"desc": "A piece of the Hollow King's crown. Cold, even in the sun."
+},
+"dust": {
+"name": "Arcane Dust",
+"desc": "What's left when magic settles. Every spell needs some. Merchants sell it, and smashing buildings shakes it loose."
+},
+"sunleaf": {
+"name": "Sunleaf",
+"desc": "Picked in the meadow at midday; warm for hours after."
+},
+"moonpetal": {
+"name": "Moonpetal",
+"desc": "Only opens after dark. Its blue fades a little every time you look away."
+},
+"feather": {
+"name": "Gale Feather",
+"desc": "Weighs nothing. It drifts upward if you let go."
+},
+"frostbloom": {
+"name": "Frostbloom",
+"desc": "Grows in the snow, and wilts if you carry it too close to a fire."
+},
+"icecrystal": {
+"name": "Ice Crystal",
+"desc": "Clear as water, colder than snow."
+},
+"fireopal": {
+"name": "Fire Opal",
+"desc": "There's a flame inside that moves when you aren't watching."
+},
+"sulfur": {
+"name": "Sulfur",
+"desc": "Yellow, crumbly, and you'll be smelling it on your gloves for days."
+},
+"sandrose": {
+"name": "Sand Rose",
+"desc": "A flower made of crystal, grown by the desert wind."
+},
+"sunstone": {
+"name": "Sunstone",
+"desc": "Holds the heat of noon long after dark."
+},
+"glowcap": {
+"name": "Glowcap",
+"desc": "A toadstool that glows. Don't eat it."
+},
+"stormglass": {
+"name": "Stormglass",
+"desc": "Sand fused where lightning struck the peaks. It still crackles."
+},
+"prism": {
+"name": "Prism Shard",
+"desc": "Splits light into colours you don't have names for."
+},
+"ironore": {
+"name": "Iron Ore",
+"desc": "Red-brown rock from the canyon walls. Heavy."
+},
+"vineheart": {
+"name": "Vineheart",
+"desc": "The core of a jungle vine. It beats, slowly."
+},
+"orchid": {
+"name": "Ghost Orchid",
+"desc": "A pale pink flower that grows where nothing else will."
+},
+"gravedust": {
+"name": "Grave Dust",
+"desc": "Grey dust from the Gloamwood. It never settles quite where you put it."
+},
+"livecrystal": {
+"name": "Living Crystal",
+"desc": "Hums when a storm is coming."
+},
+"scale": {
+"name": "Basilisk Scale",
+"desc": "A basilisk scale. Hard as stone, and it makes your fingers tingle."
+},
+"fang": {
+"name": "Panther Fang",
+"desc": "A shadow panther's fang. Long, curved, and black to the root."
+},
+"vineroot": {
+"name": "Vine Root",
+"desc": "Still twitching."
+},
+"bone": {
+"name": "Knight's Bone",
+"desc": "From a skeleton knight that finally stayed down."
+},
+"ecto": {
+"name": "Ectoplasm",
+"desc": "Cold, wobbly, and it whispers if you squeeze it."
+},
+"talon": {
+"name": "Griffin Talon",
+"desc": "A griffin talon, flecked with gold."
+},
+"obsidian": {
+"name": "Obsidian Shard",
+"desc": "Volcanic glass, still warm from the caldera."
+},
+"shell": {
+"name": "Coral Shell",
+"desc": "A reef crab's shell, pink and ridged."
+},
+"pearl": {
+"name": "Sea Pearl",
+"desc": "A sea pearl. Merchants pay well and ask no questions."
+},
+"spore": {
+"name": "Spore Sac",
+"desc": "A soft pouch of glowing spores. Keep it sealed."
+},
+"gel": {
+"name": "Slime Gel",
+"desc": "Slime gel. It keeps trying to get back to the rest of the slime."
+},
+"batwing": {
+"name": "Bat Wing",
+"desc": "Thin as paper and twice as tough."
+},
+"heartwood": {
+"name": "Heartwood",
+"desc": "The living centre of a treant. It's still growing."
+},
+"chitin": {
+"name": "Beetle Chitin",
+"desc": "Beetle shell, harder than iron and half the weight."
+},
+"wyrmtooth": {
+"name": "Wyrm Tooth",
+"desc": "A sand wyrm's tooth, as long as your hand."
+},
+"ecore": {
+"name": "Elemental Core",
+"desc": "A stone holding a spark of raw magic. It wants to be used."
+},
+"heart": {
+"name": "Heartstone",
+"desc": "A red stone the strongest monsters carry. The mightiest spells won't work without one."
+},
+"rfire": {
+"name": "Rune of Fire",
+"desc": "Needed to master Pyromancy."
+},
+"rfrost": {
+"name": "Rune of Frost",
+"desc": "Needed to master Cryomancy."
+},
+"rstorm": {
+"name": "Rune of Storms",
+"desc": "Needed to master Tempestry."
+},
+"rnature": {
+"name": "Rune of Growth",
+"desc": "Needed to master Verdancy."
+},
+"rpoison": {
+"name": "Rune of Venom",
+"desc": "Needed to master Venomancy."
+},
+"rearth": {
+"name": "Rune of Stone",
+"desc": "Needed to master Geomancy."
+},
+"rwind": {
+"name": "Rune of Wind",
+"desc": "Needed to master Aeromancy."
+},
+"rarcane": {
+"name": "Rune of Arcana",
+"desc": "Needed to master Arcana."
+},
+"rshadow": {
+"name": "Rune of Shadow",
+"desc": "Needed to master Umbramancy."
+},
+"rlight": {
+"name": "Rune of Light",
+"desc": "Needed to master Lumancy."
+},
+"robes": {
+"name": "Sturdy Robes"
+},
+"focus": {
+"name": "Focus Crystal"
+},
+"boots": {
+"name": "Quickstep Boots"
+},
+"sigil": {
+"name": "Swift Sigil"
+},
+"luck": {
+"name": "Lucky Coin"
+},
+"broom": {
+"name": "Flying Broom"
+}
+}
+}

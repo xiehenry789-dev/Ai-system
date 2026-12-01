@@ -18,7 +18,8 @@ local function fresh()
 		rank[i] = 0
 	end
 	rank[1] = 1 -- everyone starts knowing Fireball
-	return { rank = rank, equip = { 1, 0, 0, 0, 0 }, inv = { dust = 4 }, points = 0, study = nil }
+	return { rank = rank, equip = { 1, 0, 0, 0, 0 }, inv = { dust = 4, potion = 1 }, points = 0, study = nil,
+		quests = {}, lore = {}, ach = {}, stats = { kills = 0, chests = 0, camps = 0, guard = 0, quests = 0, flowers = 0, rift = 0, king = 0, story = 0 } }
 end
 
 function Magic.load(player, saved)
@@ -31,6 +32,12 @@ function Magic.load(player, saved)
 		st.inv = saved.inv or st.inv
 		st.points = saved.points or 0
 		st.study = saved.study
+		st.quests = saved.quests or st.quests
+		st.lore = saved.lore or st.lore
+		st.ach = saved.ach or st.ach
+		for k, v in pairs(saved.stats or {}) do
+			st.stats[k] = v
+		end
 	end
 	Magic.state[player] = st
 	Magic.push(player)
@@ -237,11 +244,7 @@ function Magic.plantReagents()
 end
 
 -- ── what monsters leave behind ──
-local DROPS = {
-	slime = { bogmoss = 0.5, stinger = 0.35, livecrystal = 0.25, ecto = 0.3, essence = 0.3, ember = 0.25 },
-	wolf = { pelt = 0.5, fang = 0.35, horn = 0.25, fletch = 0.25, tusk = 0.2, silk = 0.25, vineroot = 0.3, bone = 0.15, wraps = 0.2, core = 0.1, heart = 0.03 },
-	king = { frostcore = 1, scale = 1, bone = 1, core = 1, heart = 1, ember = 1, essence = 1, wraps = 1 },
-}
+local DROPS = Book.Drops -- shared with the Grimoire's field notes
 function Magic.drop(player, kind)
 	for id, chance in pairs(DROPS[kind] or {}) do
 		if math.random() < chance then
@@ -251,7 +254,11 @@ function Magic.drop(player, kind)
 	if math.random() < 0.6 then
 		Magic.give(player, "dust", math.random(1, 2))
 	end
-	if kind == "king" then
+	if kind == "king" or not DROPS[kind] then
+		-- the King and the Wardens leave runes and a heart behind
+		if kind ~= "king" then
+			Magic.give(player, "heart", 1)
+		end
 		for _ = 1, 3 do
 			Magic.give(player, "r" .. Book.SchoolOrder[math.random(1, #Book.SchoolOrder)], 1)
 		end

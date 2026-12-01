@@ -13,6 +13,8 @@ Config.Places = {
 	cottage = Vector3.new(-46, 0, 40),
 	ruins = Vector3.new(-60, 0, -10),
 	stones = Vector3.new(30, 0, 70),
+	eastmere = Vector3.new(330, 0, 300),
+	rift = Vector3.new(-30, 0, -520),
 	camps = {}, -- monster camps around the tower
 }
 for i = 1, 4 do
@@ -20,11 +22,79 @@ for i = 1, 4 do
 	Config.Places.camps[i] = Vector3.new(math.cos(a) * 110, 0, math.sin(a) * 110)
 end
 
--- Every creature fights differently: slimes lunge, wolves hunt in packs, the King does everything.
+-- Every creature fights differently, and wears its model from the browser game (mesh).
+-- style: melee, lunge (leaps at you), ranged (keeps its distance and shoots), tank (slams the ground).
+-- fly: how high it hovers, in studs.
+local C3 = Color3.fromRGB
 Config.Enemies = {
-	slime = { name = "Bog Slime", hp = 70, damage = 10, speed = 10, xp = 18, gold = { 1, 4 }, range = 6, aggro = 60, lunges = true },
-	wolf = { name = "Hollow Wolf", hp = 60, damage = 9, speed = 22, xp = 20, gold = { 2, 4 }, range = 6, aggro = 90 },
-	king = { name = "The Hollow King", hp = 1600, damage = 22, speed = 13, xp = 450, gold = { 80, 120 }, range = 12, aggro = 110, boss = true },
+	slime = { name = "Bog Slime", mesh = "greenslime", hp = 70, damage = 10, speed = 10, range = 6, aggro = 60, style = "lunge", color = C3(100, 200, 80) },
+	wolf = { name = "Frost Wolf", mesh = "frostwolf", hp = 60, damage = 9, speed = 22, range = 6, aggro = 90, style = "lunge", color = C3(230, 236, 245) },
+	wisp = { name = "Hollow Wisp", mesh = "wisp", hp = 36, damage = 7, speed = 14, range = 34, aggro = 80, style = "ranged", fly = 7, color = C3(170, 110, 255) },
+	archer = { name = "Goblin Archer", mesh = "archer", hp = 40, damage = 6, speed = 13, range = 40, aggro = 85, style = "ranged", color = C3(150, 120, 70) },
+	spider = { name = "Cave Spider", mesh = "spider", hp = 27, damage = 5, speed = 19, range = 5, aggro = 70, style = "lunge", color = C3(40, 30, 40) },
+	brute = { name = "Ogre Brute", mesh = "brute", hp = 152, damage = 12, speed = 10, range = 8, aggro = 70, style = "tank", color = C3(130, 150, 100) },
+	stalker = { name = "Shadow Panther", mesh = "stalker", hp = 104, damage = 10, speed = 22, range = 7, aggro = 90, style = "lunge", color = C3(30, 28, 40) },
+	oakheart = { name = "Oakheart", mesh = "oakheart", hp = 336, damage = 13, speed = 6, range = 12, aggro = 60, style = "tank", color = C3(80, 130, 60) },
+	shroomling = { name = "Shroomfolk", mesh = "shroomling", hp = 136, damage = 11, speed = 13, range = 6, aggro = 65, style = "melee", color = C3(150, 90, 200) },
+	junglespider = { name = "Jungle Spider", mesh = "junglespider", hp = 110, damage = 10, speed = 15, range = 9, aggro = 75, style = "lunge", color = C3(80, 160, 70) },
+	bog = { name = "Mire Gator", mesh = "bog", hp = 224, damage = 14, speed = 13, range = 10, aggro = 65, style = "tank", color = C3(70, 140, 70) },
+	crab = { name = "Reef Crab", mesh = "crab", hp = 128, damage = 11, speed = 15, range = 8, aggro = 60, style = "melee", color = C3(240, 120, 60) },
+	mirebeetle = { name = "Mire Beetle", mesh = "mirebeetle", hp = 120, damage = 10, speed = 12, range = 8, aggro = 60, style = "melee", color = C3(60, 90, 50) },
+	skeleton = { name = "Skeleton Knight", mesh = "skeleton", hp = 112, damage = 10, speed = 11, range = 7, aggro = 75, style = "melee", color = C3(230, 226, 210) },
+	ghost = { name = "Banshee", mesh = "ghost", hp = 88, damage = 9, speed = 13, range = 30, aggro = 80, style = "ranged", fly = 4, color = C3(220, 240, 255) },
+	golem = { name = "Stone Golem", mesh = "golem", hp = 240, damage = 16, speed = 7, range = 10, aggro = 60, style = "tank", color = C3(140, 130, 120) },
+	gravebat = { name = "Grave Bat", mesh = "gravebat", hp = 60, damage = 7, speed = 18, range = 6, aggro = 85, style = "lunge", fly = 6, color = C3(60, 40, 70) },
+	king = { name = "The Hollow King", mesh = "boss", hp = 1600, damage = 22, speed = 13, range = 12, aggro = 110, style = "tank", boss = true, color = C3(58, 54, 70) },
+}
+for kind, e in pairs(Config.Enemies) do
+	e.kind = kind
+	e.xp = e.xp or math.floor(e.hp * 0.22 + 6)
+	e.gold = e.gold or { math.max(1, math.floor(e.hp / 60)), math.max(2, math.floor(e.hp / 30)) }
+end
+Config.Enemies.king.xp = 450
+Config.Enemies.king.gold = { 80, 120 }
+
+-- the Wardens: three of the browser game's land guardians, each holding one ward stone dark
+Config.Guardians = {
+	{ id = "rimefang", name = "Rimefang", title = "Alpha of the Endless Winter", mesh = "frostwolf", scale = 3, hp = 1200, damage = 18, speed = 18, ward = 1,
+		abilities = { "charge", "nova", "summon" }, adds = { "wolf", "wolf" }, color = C3(143, 227, 255) },
+	{ id = "mothermire", name = "Mother Mire", title = "The Swamp That Hungers", mesh = "bog", scale = 2.8, hp = 1500, damage = 20, speed = 10, ward = 2,
+		abilities = { "pools", "charge", "summon" }, adds = { "mirebeetle", "slime" }, color = C3(122, 255, 90) },
+	{ id = "bonetyrant", name = "The Bone Tyrant", title = "Lord of the Gloamwood", mesh = "skeleton", scale = 2.6, hp = 1400, damage = 20, speed = 11, ward = 3,
+		abilities = { "rain", "nova", "summon" }, adds = { "skeleton", "skeleton" }, color = C3(230, 226, 210) },
+}
+for _, g in ipairs(Config.Guardians) do
+	g.boss = true
+	g.range = 14
+	g.aggro = 100
+	g.xp = 300
+	g.gold = { 50, 80 }
+end
+
+-- Each village's elder has a chain of jobs, offered one at a time (names from the browser game).
+-- goal: kill (a monster kind, n), item (bring n of something), camp (clear a camp of that kind), talk
+Config.Elders = {
+	Brookhollow = { name = "Elder Maren", chain = { "village", "silk", "slimes", "wolves", "crypt", "king" } },
+	Eastmere = { name = "Elder Tobin", chain = { "ogres", "wisps", "gators", "spores", "oak" } },
+}
+Config.Quests = {
+	village = { name = "Find the Villages", desc = "Speak to the elders of Brookhollow and Eastmere. You just did the first part.", goal = { type = "talk" }, reward = { xp = 40, items = { moonpetal = 2, sunleaf = 2 } } },
+	silk = { name = "Webs in the Meadow", desc = "Bring 5 Spider Silk. Cave spiders hunt in the meadow round the tower.", goal = { type = "item", what = "silk", n = 5 }, reward = { xp = 150, gold = 40, items = { potion = 2 } } },
+	slimes = { name = "Slime Season", desc = "Defeat 6 Bog Slimes. They gather by the tower and the lake.", goal = { type = "kill", what = "slime", n = 6 }, reward = { xp = 120, gold = 30, items = { dust = 3 } } },
+	wolves = { name = "The Wolf Den", desc = "Clear out a pack of Frost Wolves in the woods.", goal = { type = "camp", what = "wolf" }, reward = { xp = 220, gold = 60, items = { bigpotion = 1 } } },
+	crypt = { name = "Bones in the Hollow", desc = "Defeat 5 Skeleton Knights on the edge of Crown Hollow.", goal = { type = "kill", what = "skeleton", n = 5 }, reward = { xp = 300, gold = 80, items = { rshadow = 1 } } },
+	king = { name = "The Crown", desc = "End the Hollow King.", goal = { type = "kill", what = "king", n = 1 }, reward = { xp = 500, gold = 150, items = { heart = 1 } } },
+	ogres = { name = "Ogre Trouble", desc = "Defeat 3 Ogre Brutes in the woods to the south-east.", goal = { type = "kill", what = "brute", n = 3 }, reward = { xp = 200, gold = 50, items = { tusk = 2 } } },
+	wisps = { name = "Lights in the Meadow", desc = "Defeat 6 Hollow Wisps that drift round the tower.", goal = { type = "kill", what = "wisp", n = 6 }, reward = { xp = 150, gold = 40, items = { essence = 3 } } },
+	gators = { name = "Gator Hunt", desc = "Defeat 2 Mire Gators on the lake shore.", goal = { type = "kill", what = "bog", n = 2 }, reward = { xp = 220, gold = 60, items = { scale = 3 } } },
+	spores = { name = "Spores", desc = "Bring 6 Bog Moss. Slimes and shroomfolk carry it.", goal = { type = "item", what = "bogmoss", n = 6 }, reward = { xp = 180, gold = 50, items = { potion = 2 } } },
+	oak = { name = "The Oakheart", desc = "Fell the Oakheart in the southern woods.", goal = { type = "kill", what = "oakheart", n = 1 }, reward = { xp = 350, gold = 100, items = { vineroot = 3 } } },
+}
+-- what merchants sell (prices from the browser game where it had them)
+Config.Shop = {
+	common = { { id = "potion", price = 25 }, { id = "bigpotion", price = 70 }, { id = "dust", price = 8 } },
+	Brookhollow = { { id = "sunleaf", price = 12 }, { id = "moonpetal", price = 14 }, { id = "rarcane", price = 140 } },
+	Eastmere = { { id = "feather", price = 12 }, { id = "ironore", price = 14 }, { id = "rwind", price = 140 } },
 }
 
 function Config.xpToNext(level)
@@ -37,9 +107,9 @@ Config.Story = {
 		intro = { "Long ago, the wards of Meadowvale kept the dark out.", "Then, one by one, they went quiet.", "And things came up out of the ground.", "Beneath the Old Tower, a young wizard slept through all of it.", "Until a fairy named Pip decided that was enough sleeping." } },
 	{ id = "hollow", title = "Crown Hollow", objective = "Defeat the Hollow King in the south",
 		intro = { "To the south lies a hollow where nothing grows.", "Something waits there, wearing a crown." } },
-	{ id = "wards", title = "The Wards", objective = "Relight the three ward stones",
-		intro = { "The King is gone, but the wards are still dark.", "Three stones. Three lights. Then the meadow can sleep." } },
-	{ id = "free", title = "Meadowvale", objective = "The wards are lit. The meadow is yours to wander.",
+	{ id = "wards", title = "The Wardens", objective = "Free the three Wardens and relight their ward stones",
+		intro = { "The King is gone, but the wards are still dark.", "Each stone is held by a Warden gone wild. Free them, and the stones will remember how to burn." } },
+	{ id = "free", title = "Meadowvale", objective = "The wards are lit. The Rift has opened behind Crown Hollow.",
 		intro = { "One by one, the old stones remembered how to burn.", "And for the first time in a long time, Meadowvale slept soundly." } },
 }
 
@@ -78,6 +148,8 @@ Config.PipTips = {
 	"Press K to open your Grimoire. A hundred spells, ten schools. Study one when you have what its page asks for.",
 	"Glowing plants are reagents: walk over them to pick them. Monsters drop parts, and cleared camps leave runes.",
 	"Up to five spells go on your bar. Press 1 to 5, Q, or scroll the wheel to switch.",
+	"Each village has an elder with jobs and a merchant with potions. Press H to drink one when you're hurt.",
+	"Every monster camp keeps a chest. Clear the camp and it opens. Signposts show you the way if you read them.",
 	"When a prompt appears, press E: doors, beds, people, wells, all sorts.",
 	"Our first job: reach level 3. The slimes and wolves around the tower will help with that. Unwillingly.",
 }
