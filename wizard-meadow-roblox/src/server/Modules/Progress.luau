@@ -33,6 +33,8 @@ function Progress.load(player)
 	player:SetAttribute("Chapter", data.chapter or 1)
 	player:SetAttribute("Wards", data.wards or 0)
 	player:SetAttribute("Wardens", data.wardens or 0)
+	player:SetAttribute("Ways", math.max(1, data.ways or 1))
+	player:SetAttribute("Guardians", data.guardians or 0)
 	player:SetAttribute("SeenIntro", data.seenIntro or false)
 	Magic.load(player, data.magic)
 	local ls = Instance.new("Folder")
@@ -60,6 +62,8 @@ function Progress.reset(player)
 	player:SetAttribute("Chapter", 1)
 	player:SetAttribute("Wards", 0)
 	player:SetAttribute("Wardens", 0)
+	player:SetAttribute("Ways", 1)
+	player:SetAttribute("Guardians", 0)
 	player:SetAttribute("SeenIntro", false)
 	Magic.reset(player)
 	local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
@@ -80,6 +84,8 @@ function Progress.save(player)
 		chapter = player:GetAttribute("Chapter"),
 		wards = player:GetAttribute("Wards"),
 		wardens = player:GetAttribute("Wardens"),
+		ways = player:GetAttribute("Ways"),
+		guardians = player:GetAttribute("Guardians"),
 		seenIntro = player:GetAttribute("SeenIntro"),
 		magic = Magic.save(player),
 	}

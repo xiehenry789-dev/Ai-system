@@ -23,7 +23,7 @@ local BLANKETS = { C(150, 58, 46), C(58, 90, 138), C(90, 122, 58), C(138, 106, 4
 -- furniture inside; here it gets invisible walls, a door that opens, solid furniture and its prompts
 local HOUSE_NAMES = { "House1", "House2", "House3", "House4" }
 local function buildFromMesh(cf, folder, opts)
-	local name = HOUSE_NAMES[math.random(1, #HOUSE_NAMES)]
+	local name = opts.model or HOUSE_NAMES[math.random(1, #HOUSE_NAMES)]
 	local meta = Models.Houses[name]
 	if not meta then
 		return nil

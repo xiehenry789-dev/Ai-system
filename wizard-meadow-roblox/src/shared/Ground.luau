@@ -1,0 +1,165 @@
+-- The shape of the land, exactly as the browser game works it out (its rawH and groundH):
+-- the flat meadow in the middle, four biomes round it, four in the corners and four wild lands
+-- in the outer ring, each with its own hills; then villages, camps and the lake flattened in.
+-- Takes and returns studs (the browser game works in metres; 1 m = 3 studs).
+local W = require(script.Parent:WaitForChild("WorldData"))
+
+local Ground = {}
+local K = W.consts
+local sin, cos, abs, sqrt, floor, max, pi = math.sin, math.cos, math.abs, math.sqrt, math.floor, math.max, math.pi
+local function smooth(a, b, x)
+	local t = math.clamp((x - a) / (b - a), 0, 1)
+	return t * t * (3 - 2 * t)
+end
+local function lerp(a, b, t)
+	return a + (b - a) * t
+end
+
+local VOLC = { x = W.places.volc.pos.X / 3, z = W.places.volc.pos.Z / 3, r = W.places.volc.r / 3 }
+local LAKE = { x = W.places.lake.pos.X / 3, z = W.places.lake.pos.Z / 3, r = W.places.lake.r / 3 }
+local PADS = {}
+for i, p in ipairs(W.pads) do
+	PADS[i] = { p[1] / 3, p[2] / 3, p[3] / 3, p[4] / 3 }
+end
+local A = {}
+for i, b in ipairs(W.biomes) do
+	A[i] = b.a
+end
+
+local H = {
+	function(x, z) -- snow
+		return (sin(x * 0.013 + 0.4) * cos(z * 0.011) + 1) * 13 + abs(sin(x * 0.031 + z * 0.017)) * 7 + sin(x * 0.07) * cos(z * 0.08) * 1.2
+	end,
+	function(x, z) -- lava
+		return sin(x * 0.04) * cos(z * 0.035) * 4.5 + abs(sin(x * 0.09 + z * 0.07)) * 2.2 + 2
+	end,
+	function(x, z) -- desert
+		return sin(x * 0.05 + sin(z * 0.02) * 2) * 2.4 + sin(z * 0.012 + 0.7) * 3.5 + sin(x * 0.013) * 2 + 1.5
+	end,
+	function(x, z) -- swamp
+		return -1.25 + sin(x * 0.07 + 1) * cos(z * 0.06) * 1.0 + sin(x * 0.021 + z * 0.017) * 0.7
+	end,
+	function(x, z) -- crystal
+		return (sin(x * 0.011 + 1.1) * cos(z * 0.013) + 1) * 15 + abs(sin(x * 0.027 - z * 0.021)) * 11 + abs(sin(x * 0.09 + z * 0.05)) * 1.5
+	end,
+	function(x, z) -- canyon
+		local b = sin(x * 0.018 + 1) * cos(z * 0.015) * 14 + sin(x * 0.05) * 2.2 + 8
+		local f = b / 5 - floor(b / 5)
+		return floor(b / 5) * 5 + smooth(0.72, 1, f) * 5
+	end,
+	function(x, z) -- jungle
+		return sin(x * 0.03) * cos(z * 0.028) * 5 + sin(x * 0.011 + z * 0.009) * 6 + 3
+	end,
+	function(x, z) -- haunted
+		return sin(x * 0.06) * cos(z * 0.05) * 1.2 + sin(x * 0.013) * 2 + 1
+	end,
+	function(x, z) -- sky
+		return (sin(x * 0.012 + 0.7) * cos(z * 0.014) + 1) * 9 + abs(sin(x * 0.035 + z * 0.02)) * 6 + sin(x * 0.08) * cos(z * 0.07) * 1.2 + 14
+	end,
+	function(x, z) -- caldera
+		local d = sqrt((x - VOLC.x) ^ 2 + (z - VOLC.z) ^ 2)
+		local u = max(0, 1 - d / VOLC.r)
+		return sin(x * 0.03) * cos(z * 0.033) * 3 + abs(sin(x * 0.07 + z * 0.05)) * 2 + 3 + (u > 0 and 96 * u ^ 1.7 or 0) - 42 * (1 - smooth(22, 56, d))
+	end,
+	function(x, z) -- coast
+		local r = sqrt(x * x + z * z)
+		return 2.4 + sin(x * 0.02) * cos(z * 0.025) * 1.2 + sin(x * 0.07 + z * 0.05) * 0.5 - smooth(1380, 1540, r) * 5.2 + max(0, sin(x * 0.021 + 1) * sin(z * 0.019 + 2) - 0.55) * 14 * smooth(1440, 1520, r)
+	end,
+	function(x, z) -- fungal
+		return sin(x * 0.025) * cos(z * 0.03) * 4 + abs(sin(x * 0.06 - z * 0.045)) * 3 + sin(x * 0.09 + 1) * cos(z * 0.08) * 1.0 + 4.5
+	end,
+}
+
+-- how much of each biome is at (x, z), in metres; fills w[1..12] and returns the total
+local function biomeW(x, z, w)
+	local r = sqrt(x * x + z * z)
+	local o, o2, o3 = smooth(K.RING0, K.RING1, r), smooth(K.OUT0, K.OUT1, r), smooth(K.OUT2, K.OUT3, r)
+	local k = 1 - o3
+	local th = math.atan2(z, x)
+	for i = 1, 8 do
+		local d = th - A[i]
+		local c, c2 = cos(d), cos(2 * d)
+		local e = (c > 0 and c2 > 0) and c2 * c2 or 0
+		if i <= 4 then
+			w[i] = o * ((1 - o2) * (c > 0 and c * c or 0) + o2 * e) * k
+		else
+			w[i] = o * o2 * e * k
+		end
+	end
+	for i = 9, 12 do
+		local c = cos(th - A[i])
+		w[i] = c > 0 and o * o3 * c * c or 0
+	end
+	return o
+end
+
+local bw = table.create(12, 0)
+local function rawH(x, z)
+	local r = sqrt(x * x + z * z)
+	local m = 0
+	if r >= K.FLAT0 then
+		local a, b = smooth(K.FLAT0, K.FLAT1, r), smooth(140, 240, r)
+		m = (sin(x * 0.043 + 0.5) * cos(z * 0.037) * 1.7 + sin(x * 0.011 + z * 0.093 + 1.7) * 1.0) * a + sin(x * 0.017 + 1.3) * cos(z * 0.021 + 0.4) * 4.5 * b
+	end
+	local o = biomeW(x, z, bw)
+	local h = m * (1 - o)
+	if o > 0 then
+		for i = 1, 12 do
+			if bw[i] > 0 then
+				h = h + bw[i] * H[i](x, z)
+			end
+		end
+	end
+	local f = smooth(1690, 1840, r)
+	return h + f * f * 80
+end
+
+local function groundH(x, z)
+	local h = rawH(x, z)
+	for _, p in ipairs(PADS) do
+		local dx, dz = x - p[1], z - p[2]
+		if abs(dx) < p[3] * 1.7 and abs(dz) < p[3] * 1.7 then
+			local d = sqrt(dx * dx + dz * dz)
+			if d < p[3] * 1.7 then
+				h = lerp(h, p[4], 1 - smooth(p[3], p[3] * 1.7, d))
+			end
+		end
+	end
+	local dl = sqrt((x - LAKE.x) ^ 2 + (z - LAKE.z) ^ 2)
+	if dl < LAKE.r * 1.12 then
+		h = h - 2.3 * (1 - smooth(LAKE.r * 0.45, LAKE.r * 1.12, dl))
+	end
+	return h
+end
+
+-- the height of the ground at (x, z), in studs
+function Ground.h(x, z)
+	return groundH(x / 3, z / 3) * 3
+end
+
+-- the same point on the ground
+function Ground.at(v)
+	return Vector3.new(v.X, Ground.h(v.X, v.Z), v.Z)
+end
+
+-- which biome (1-12) is strongest at (x, z), and how strong; 0 in the meadow
+local wb = table.create(12, 0)
+function Ground.biome(x, z)
+	local o = biomeW(x / 3, z / 3, wb)
+	local best, bi = 0, 0
+	for i = 1, 12 do
+		if wb[i] > best then
+			best, bi = wb[i], i
+		end
+	end
+	return bi, best, o
+end
+
+-- water levels, in studs
+Ground.WATER_Y = K.WATER_Y * 3
+Ground.SWAMP_Y = K.SWAMP_Y * 3
+Ground.SEA_Y = K.SEA_Y * 3
+Ground.LAKE = Vector3.new(LAKE.x * 3, Ground.WATER_Y, LAKE.z * 3)
+Ground.RADIUS = K.PLAY_R * 3
+
+return Ground

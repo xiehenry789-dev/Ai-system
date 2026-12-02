@@ -9,6 +9,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Util = require(script.Parent.Util)
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
 local Models = require(ReplicatedStorage.Shared:WaitForChild("Models"))
+local Ground = require(ReplicatedStorage.Shared:WaitForChild("Ground"))
 
 local Enemies = { all = {}, onKilled = nil, onCampCleared = nil, onGuardianDefeated = nil }
 local C = Color3.fromRGB
@@ -413,48 +414,103 @@ local function think(e, dt)
 end
 
 -- camps refill a while after they are cleared
-function Enemies.camp(kind, center, count, radius)
-	local camp = { alive = {}, kind = kind, center = center }
-	local function fill()
-		for i = 1, count do
-			local a = i / count * math.pi * 2
-			local p = center + Vector3.new(math.cos(a) * radius, 0, math.sin(a) * radius)
-			camp.alive[#camp.alive + 1] = Enemies.spawn(kind, p, center)
+-- a camp: its crew stands round the centre. Camps sleep until a player comes near (so the whole
+-- world's camps do not all run at once), refill a while after they are cleared, and go back to
+-- sleep when everyone has left. opts.crew: a list of kinds (else `count` of `kind`); opts.name.
+local WAKE, SLEEP = 520, 760
+local function playerNear(pos, r)
+	for _, p in ipairs(Players:GetPlayers()) do
+		local root = Util.alive(p)
+		if root and (root.Position - pos).Magnitude < r then
+			return true
 		end
 	end
-	fill()
+	return false
+end
+function Enemies.camp(kind, center, count, radius, opts)
+	opts = opts or {}
+	local crew = opts.crew
+	if not crew then
+		crew = {}
+		for i = 1, count do
+			crew[i] = kind
+		end
+	end
+	local camp = { alive = {}, kind = kind, center = center, name = opts.name, crew = crew, awake = false }
+	local function fill()
+		for i, k in ipairs(crew) do
+			if Config.Enemies[k] then
+				local a = i / #crew * math.pi * 2
+				local p = center + Vector3.new(math.cos(a) * radius, 0, math.sin(a) * radius)
+				p = Vector3.new(p.X, Ground.h(p.X, p.Z), p.Z)
+				camp.alive[#camp.alive + 1] = Enemies.spawn(k, p, center)
+			end
+		end
+	end
+	local function clear()
+		for _, e in ipairs(camp.alive) do
+			if not e.dead and e.model then
+				Enemies.all[e.model] = nil
+				e.dead = true
+				e.model:Destroy()
+			end
+		end
+		camp.alive = {}
+	end
 	task.spawn(function()
 		while true do
-			task.wait(5)
-			local n = 0
-			for _, e in ipairs(camp.alive) do
-				if not e.dead then
-					n = n + 1
+			task.wait(2 + math.random())
+			if not camp.awake then
+				if playerNear(center, WAKE) then
+					camp.awake = true
+					fill()
 				end
-			end
-			if n == 0 then
-				local last = camp.alive[#camp.alive]
-				if Enemies.onCampCleared and last and last.lastHit then
-					Enemies.onCampCleared(camp, last.lastHit)
+			else
+				local n = 0
+				for _, e in ipairs(camp.alive) do
+					if not e.dead then
+						n = n + 1
+					end
 				end
-				task.wait(kind == "king" and 240 or 75)
-				camp.alive = {}
-				fill()
+				if n == 0 then
+					local last = camp.alive[#camp.alive]
+					if Enemies.onCampCleared and last and last.lastHit then
+						Enemies.onCampCleared(camp, last.lastHit)
+					end
+					task.wait(kind == "king" and 240 or 75)
+					camp.alive = {}
+					camp.awake = false
+				elseif not playerNear(center, SLEEP) then
+					-- everyone has gone: the camp settles down again (wounds and all forgotten)
+					clear()
+					camp.awake = false
+				end
 			end
 		end
 	end)
 	return camp
 end
 
--- a Warden waits by its ward stone; when beaten it comes back after a while for anyone else
 function Enemies.guardianLair(def, pos)
 	task.spawn(function()
 		while true do
-			local e = Enemies.spawn(def.id, pos, pos, def)
-			while not e.dead do
-				task.wait(2)
+			task.wait(3)
+			if playerNear(pos, WAKE) then
+				local e = Enemies.spawn(def.id, pos, pos, def)
+				while not e.dead do
+					task.wait(2)
+					if not playerNear(pos, SLEEP + 200) and not e.dead then
+						-- nobody about: the guardian goes back to its lair, whole again
+						Enemies.all[e.model] = nil
+						e.dead = true
+						e.model:Destroy()
+						e.reset = true
+					end
+				end
+				if not e.reset then
+					task.wait(300)
+				end
 			end
-			task.wait(300)
 		end
 	end)
 end

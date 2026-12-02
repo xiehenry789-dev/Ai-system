@@ -7,7 +7,7 @@ local C = Color3.fromRGB
 
 -- the loading screen reads these to show what is being built
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local STEPS, done = 13, 0
+local STEPS, done = 16, 0
 ReplicatedStorage:SetAttribute("WorldReady", false)
 local function step(name, fn)
 	ReplicatedStorage:SetAttribute("LoadStage", name)
@@ -21,7 +21,7 @@ local function step(name, fn)
 	return ok
 end
 
-local Net, Util, World, Houses, NPC, Enemies, Progress, Spells, Story, Scenery, Magic, Village, Living, Lore, Rift, Quests
+local Net, Util, World, Houses, NPC, Enemies, Progress, Spells, Story, Scenery, Magic, Village, Living, Lore, Rift, Quests, Land, Config, WD
 step("Loading modules", function()
 	Net = require(Modules.Net)
 	Magic = require(Modules.Magic)
@@ -39,11 +39,14 @@ step("Loading modules", function()
 	Lore = require(Modules.Lore)
 	Rift = require(Modules.Rift)
 	Quests = require(Modules.Quests)
+	Land = require(Modules.Land)
+	Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
+	WD = Config.World
 end)
 
 -- a monster camp with a chest beside it
-local function camp(kind, center, n, r)
-	local c = Enemies.camp(kind, center, n, r)
+local function camp(kind, center, n, r, opts)
+	local c = Enemies.camp(kind, center, n, r, opts)
 	if kind ~= "king" and Living then
 		Living.addChest(c)
 	end
@@ -66,15 +69,35 @@ end)
 step("World", function()
 	World.build()
 end)
+step("The land round the tower", function()
+	-- the meadow first, so there is ground under everyone straight away; the rest fills in below
+	Land.buildNear(World.TOWER, 600)
+end)
+step("Buildings", function()
+	World.buildBlocks()
+end)
 step("Scenery", function()
 	Scenery.build()
 end)
 
 step("Houses", function()
 	-- your own cottage by the tower, then Brookhollow's houses round the square, doors facing the well
-	Houses.build(CFrame.lookAt(World.COTTAGE, World.TOWER) * CFrame.Angles(0, math.pi, 0), Util.folder("Cottage", workspace), { noResident = true })
-	Village.build("Brookhollow", World.VILLAGE, { houses = 7 })
-	Village.build("Eastmere", World.EASTMERE, { houses = 6, radius = 46, villagers = 4, lanterns = true })
+	local cot = WD.places.cot
+	Houses.build(CFrame.new(cot.pos) * CFrame.Angles(0, cot.yaw or 0, 0), Util.folder("Cottage", workspace), { noResident = true })
+	-- every village of the browser game's, with its own houses where they stand there
+	for _, v in ipairs(WD.villages) do
+		local ok, err = pcall(Village.build, v.name, v.pos, { radius = v.r * 1.9 })
+		if not ok then
+			warn("[Wizard Meadow] village " .. v.name .. " failed: " .. tostring(err))
+		end
+	end
+	-- the farmhouses and homesteads between the villages
+	for _, h in ipairs(WD.houses) do
+		if not h.used then
+			h.used = true
+			pcall(Houses.build, CFrame.new(h.pos) * CFrame.Angles(0, h.yaw, 0), Util.folder("Homesteads", workspace), {})
+		end
+	end
 	Houses.watch()
 end)
 
@@ -99,36 +122,31 @@ step("Well and windmill", function()
 end)
 
 step("Monsters", function()
-	-- the meadow round the tower
-	local meadow = { "slime", "archer", "spider", "wisp" }
-	for i, p in ipairs(World.CAMPS) do
-		camp(meadow[(i - 1) % #meadow + 1], p, 3, 6)
+	-- every camp of the browser game's, where it has them, with the same crews
+	for _, c in ipairs(WD.camps) do
+		local crew = {}
+		for _, t in ipairs(c.crew) do
+			table.insert(crew, Config.kindOf(t))
+		end
+		local ok, err = pcall(camp, crew[1], c.pos, #crew, math.min(c.r * 0.6, 18), { crew = crew, name = c.name })
+		if not ok then
+			warn("[Wizard Meadow] camp " .. c.name .. " failed: " .. tostring(err))
+		end
 	end
-	-- the lake shore
-	local L = World.LAKE
-	camp("bog", L + Vector3.new(80, 0, -20), 2, 8)
-	camp("crab", L + Vector3.new(-10, 0, -85), 3, 8)
-	camp("mirebeetle", L + Vector3.new(-90, 0, 10), 3, 8)
-	camp("slime", L + Vector3.new(30, 0, 85), 3, 6)
-	-- the woods at the edge of the meadow
-	camp("wolf", Vector3.new(-320, 0, -200), 4, 10)
-	camp("brute", Vector3.new(330, 0, -260), 2, 9)
-	camp("stalker", Vector3.new(-400, 0, 150), 2, 8)
-	camp("oakheart", Vector3.new(30, 0, 440), 1, 0)
-	camp("shroomling", Vector3.new(-440, 0, -40), 3, 8)
-	camp("junglespider", Vector3.new(190, 0, -400), 2, 8)
-	camp("wolf", Vector3.new(440, 0, 120), 3, 9)
-	-- round Crown Hollow, and the King himself
-	local H = World.HOLLOW
-	camp("skeleton", H + Vector3.new(125, 0, 0), 3, 7)
-	camp("ghost", H + Vector3.new(-125, 0, 0), 2, 7)
-	camp("golem", H + Vector3.new(0, 0, 135), 1, 0)
-	camp("gravebat", H + Vector3.new(80, 0, -110), 3, 6)
-	camp("king", H + Vector3.new(0, 0, -20), 1, 0)
+	-- small bands roaming the meadow
+	for _, r in ipairs(WD.roamers) do
+		local crew = {}
+		for _, t in ipairs(r.crew) do
+			table.insert(crew, Config.kindOf(t))
+		end
+		pcall(camp, crew[1], r.pos, #crew, 8, { crew = crew, name = "Roaming band" })
+	end
+	-- the Hollow King on his throne in Crown Hollow
+	camp("king", World.HOLLOW + Vector3.new(0, 0, -20), 1, 0)
 	-- a Warden at each ward stone
-	local Config = require(game:GetService("ReplicatedStorage").Shared.Config)
+	-- the land guardians, each in its lair (the first three are the Wardens of the ward stones)
 	for _, g in ipairs(Config.Guardians) do
-		Enemies.guardianLair(g, World.WARDS[g.ward] + Vector3.new(0, 0, 34))
+		Enemies.guardianLair(g, g.pos)
 	end
 	Enemies.onGuardianDefeated = function(def, pos)
 		Story.wardenFreed(def, pos)
@@ -169,8 +187,23 @@ end)
 step("Rift", function()
 	Rift.build()
 end)
+step("Waystones", function()
+	local Waystones = require(Modules.Waystones)
+	Waystones.build()
+	Waystones.start()
+end)
 step("Story", function()
 	Story.start()
 end)
 ReplicatedStorage:SetAttribute("WorldReady", true)
 print("[Wizard Meadow] ready")
+-- the rest of the land, out to the mountains at the edge of the world, fills in while you play
+task.spawn(function()
+	local ok, err = pcall(Land.build, function(f)
+		ReplicatedStorage:SetAttribute("LandProgress", f)
+	end)
+	if not ok then
+		warn("[Wizard Meadow] land failed: " .. tostring(err))
+	end
+	print("[Wizard Meadow] the whole land is built")
+end)

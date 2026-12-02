@@ -12,6 +12,17 @@ If something goes wrong, open **View > Output**. Each part of the game starts on
 
 To keep progress between visits in a published game, turn on **Game Settings > Security > Enable Studio Access to API Services**. Saving to DataStore is wrapped so it fails quietly when that is off.
 
+## The whole world of the browser game
+
+The Roblox world is now the browser game's world, at the same places and the same size (its metres x 3 = studs, so it is about 10,000 studs across):
+
+- **The land** (`src/shared/Ground.luau`, `src/server/Modules/Land.luau`): the same height formula as the browser game, so the meadow, the twelve biomes round it (Frostpeak Tundra, Ember Wastes, Sunscorch Desert, Mirefen Swamp, Prism Peaks, Redrock Canyon, Verdant Wilds, Gloamwood, Skyreach Highlands, Obsidian Caldera with Mount Cinder, Coral Coast, Fungal Deep), the lake, the swamp's pools, the sea and the mountains at the edge all match. The meadow is built before you spawn; the rest fills in while you play.
+- **Buildings** (`src/server/Modules/Blocks.luau`): every block the browser game builds its houses, keeps, temples, forts, camps and ruins from, as parts you cannot walk through.
+- **Scenery** (`src/shared/Looks/Land*.luau`, `src/client/Modules/LandView.luau`): every other static thing (trees, rocks, cacti, crystals, giant mushrooms, stalls, fences, lairs and so on), baked into large meshes that each player's game builds, nearest first.
+- **Places** (`src/shared/WorldData.luau`): 10 villages, 42 houses, 39 monster camps with their crews, 12 land guardians, 24 waystones, 58 lanterns, 517 reagent spots, lore, lava pools and the paths.
+
+To update after changing the browser game, splice `tools/export_world.js` into a copy of `wizard-meadow/index.html` before `window.__wm={`, save the string from `window.__exportWorld()` as `assets/world.json`, and run `python3 tools/gen_world.py`.
+
 ## Your game's own models, built in
 
 The browser game's real models are packed inside the place file (`src/shared/Looks/`), so there is nothing to import. When you play, each player's game builds them with Roblox's EditableMesh: the Old Tower, the windmill and its turning sails, the well, the ruins, the standing stones, the village houses (with their own furniture inside), the trees, the lanterns, the slime, wolf and Hollow King, the villagers and residents, Pip and the staff in your hand.
@@ -28,25 +39,26 @@ To update the models after changing the browser game: splice `tools/export_model
 
 | | |
 |---|---|
-| **World** | Meadow terrain inside a ring of hills, a lake, dirt paths, the Old Tower (spawn point), three ward stones, about 170 trees, Crown Hollow with its throne and dead trees, a day and night cycle (20 minutes), and lanterns that light at dusk. |
-| **Brookhollow** | Seven houses around a well, and a windmill whose sails you can push. |
+| **World** | The browser game's whole map: the meadow with the Old Tower, the lake, the windmill and Crown Hollow, and the twelve biomes round it, each with its own ground, scenery, camps and village. Walking into a new land shows its name and changes the colour of the air. A day and night cycle (20 minutes), and lanterns that light at dusk. |
+| **World map (M)** | The whole land drawn from its heights and biomes, with every village, camp (and its level), guardian, waystone and landmark, and you. Scroll to zoom, drag to move. |
+| **Waystones** | 24 of them, where the browser game has them. Touch one to attune; then click it on the map to travel there. |
+| **Villages** | Brookhollow, Eastmere, Hearthmoor, Sandhaven, Redrock, Verdance, Highwatch, Cinderholm, Saltmere and Sporewick, each with its own houses, villagers and a merchant; Brookhollow and Eastmere have elders with jobs. |
 | **Houses** | A hinged door that swings open with E, windows, a plank floor, a bed (sleep until morning, or nap), a hearth with a real fire you can put out, a table with two stools you can sit on, drawers to search once a day, a barrel and a rug. |
 | **People** | Five villagers who wander the square and gossip. About two in three houses have a resident who sits at the table, warms up by the fire, looks out the window, goes to bed at night, greets you when you walk in and talks when you press E. |
 | **Grimoire (K)** | The same book as the browser game: a leather-bound Grimoire of 124 pages that turn, with an endpaper, a title page, contents, "On Learning Spells", and for each of the ten schools a chapter page with its lore, ten spell pages and a page of field notes. Each spell page shows its tier, rank, description, school effect, recharge and power, and what it costs, with Study, Rank up and Equip buttons. |
 | **Spells** | All 100 spells from the browser game (exported from it by `tools/gen_spellbook.py`), in 26 forms: bolts, volleys, seekers, thrown spells, beams, chains, breath, novas, auras, summoned spirits and golems, wards, healing, blessings, dashes, leaps, glides, and rune spells (bursts, storms, fields, walls, vortexes, comets, spikes). Each school does its own thing to what it hits: fire burns, frost freezes (frozen foes take 50% more), storms stun, nature roots, poison eats away, earth launches, wind blows back, arcane hits harder, shadow drains life to you, light heals you. Up to five go on your bar; 1 to 5, Q or the wheel switch. |
 | **Learning** | You start with Fireball. Glowing reagents grow around the meadow, lake, woods, ward stones and Crown Hollow (walk over them to pick them); monsters drop parts and arcane dust; cleared camps leave runes. Study takes real time while you play. Each level gives a skill point to rank a spell up, to rank 5. |
-| **Monsters** | Slimes that lunge, wolves in packs, and the Hollow King, who slams the ground, summons wolves and throws a spread of fire. Camps refill after they are cleared. |
 | **Progress** | Levels, XP, gold and the story chapter, saved with DataStore. |
-| **Monsters** | 17 kinds from the browser game, each wearing its own model and fighting its own way: bog slimes, frost wolves, hollow wisps, goblin archers and cave spiders round the tower; mire gators, reef crabs and mire beetles by the lake; ogre brutes, shadow panthers, shroomfolk, jungle spiders and the Oakheart in the woods; skeleton knights, banshees, stone golems and grave bats round Crown Hollow; and the Hollow King. They lunge, shoot from a distance, hover, or slam the ground. |
-| **Wardens** | Three of the browser game's land guardians hold the ward stones: Rimefang, Mother Mire and the Bone Tyrant, each a giant of its kind with its own moves (charges, ground rings, falling bones, poison pools, summoned helpers). |
-| **Villages** | Brookhollow and Eastmere, each with houses, villagers, an elder with a chain of jobs (names and voices from the browser game) and a merchant who sells potions, dust, reagents and runes. Press H to drink a potion. Every monster camp has a chest that opens once the camp is cleared. |
+| **Monsters** | 44 kinds from the browser game, each wearing its own model and fighting its own way, in all 39 of its camps with the same crews (frost wolves and ice golems at Frost Keep, mummies and scorpions at the Sunken Temple, magma golems at the Ember Forge, bandits and basilisks at the Bandit Fort, griffins at the Griffon Roost, nagas and sea brutes at the Sunken Wreck, and so on), plus bands roaming the meadow. No imps: other monsters take their places. Camps wake when you come near and refill after they are cleared; every camp has a chest. |
+| **Guardians** | All twelve of the browser game's land guardians, one per biome, in their lairs. Rimefang, Mother Mire and the Bone Tyrant are the three Wardens of the story, each holding a ward stone dark; the other nine (Pyraxis, Sekhmara, the Prism Warden, Kharr, Elder Thornwood, Stormbeak, Ashmaw, Kragmaw and the Sporemother) are there to be found. |
+| **Merchants** | Potions, dust, reagents and runes. Press H to drink a potion. |
 | **Living world** | Weather comes and goes: clear, cloudy, rain and storms with lightning. Read signposts to set a waypoint. Light or put out lanterns. Shake trees (sometimes an apple falls). Pick flowers and give them to villagers. |
-| **Story and endgame** | The Waking, Crown Hollow, The Wardens (free them and relight their stones) and Meadowvale. 16 notes of the browser game's hidden story lie around the world and fill the Journal in your Grimoire. 22 achievements. After the story, the Rift opens behind Crown Hollow: waves of monsters, more each time, with rewards and your best wave saved. |
+| **Story and endgame** | The Waking, Crown Hollow, The Wardens (free them and relight their stones) and Meadowvale. 16 notes of the browser game's hidden story lie around the world and fill the Journal in your Grimoire. 23 achievements. After the story, the Rift opens behind Crown Hollow: waves of monsters, more each time, with rewards and your best wave saved. |
 | **Story** | The Waking (reach level 3), Crown Hollow (defeat the King), The Wards (hold E at each of the three stones) and an ending. Each chapter has a cutscene with the camera flying over the world. |
 | **Loading** | A custom loading screen: a night sky with twinkling stars, the tower's lit window on the horizon, a turning gold rune, a progress bar that follows the server as it builds the world, lines like "Building Brookhollow, door by door..." and rotating tips. |
-| **Look** | Future lighting (set on the place), soft warm shadows, gentle depth of field, meadow-green terrain, clear reflective water, and a mix of round oaks and tall pines. |
+| **Look** | Future lighting (set on the place), soft warm shadows, gentle depth of field, each biome's own ground colour, clear reflective water, and the browser game's own trees and scenery. |
 | **Feel** | A title screen with New game and Continue, forced first person, the browser game's own staff held low on the right, with its bob, turn sway, wind-up, thrust and recoil when you cast, and an orb that pulses and flares in the colour of the chosen spell; the browser game's movement (walk 4.3 m/s, Shift to run, its jump height and gravity, head bob, a dip when you land and a kick when you cast); hold the mouse to keep casting; a ring on the ground shows where area spells land, a crosshair, a turning round minimap, Pip floating in view, red "[E] ..." prompts, and an opening cutscene where a ward's light dies, imps crawl out, and your eyes open. |
-| **Detail** | Ruins and a ring of standing stones by the tower, your cottage and a fenced farm, flower patches, rocks, bushes, signposts, a market stall, crates and barrels, clouds and animated grass. |
+| **Detail** | Ruins and a ring of standing stones by the tower, your cottage, flower patches, signposts, clouds and animated grass; everything else the browser game has. |
 | **Screen** | Health, XP and gold, the spell bar with cooldowns, the current objective, banners and a message feed, cutscene letterboxing, and Pip, a fairy at your shoulder who teaches the controls. |
 
 ## Files
@@ -54,7 +66,12 @@ To update the models after changing the browser game: splice `tools/export_model
 - `src/shared/Spellbook.luau`: the 100 spells, ten schools, items and book pages, generated from the browser game by `tools/gen_spellbook.py` (data in `tools/data/spells.json`).
 - `src/shared/Config.luau`: spells, monsters, the story, dialogue and where things are.
 - `src/server/Main.server.luau`: starts everything.
-- `src/server/Modules/`: `World`, `Houses`, `NPC`, `Enemies`, `Spells` (all 26 spell forms), `Magic` (your Grimoire, reagents and drops), `Progress`, `Story`, `Net` (remote events) and `Util`.
+- `src/shared/WorldData.luau`, `WorldPieces.luau`, `Ground.luau`: the browser game's world (see above).
+- `src/server/Modules/`: `World`, `Land` (terrain), `Blocks` (buildings), `Waystones`, `Houses`, `NPC`, `Enemies`, `Spells` (all 26 spell forms), `Magic` (your Grimoire, reagents and drops), `Progress`, `Story`, `Net` (remote events) and `Util`.
 - `src/first/Loading.client.luau`: the loading screen (ReplicatedFirst).
 - `src/client/Client.client.luau`: controls, spells, Pip, speech bubbles and the story on your screen.
-- `src/client/Modules/`: `HUD` (the screen), `Grimoire` (the book), `Cutscene`, `Title`, `Movement` (walking, running, jumping and the camera bob), `Viewmodel` (the staff), `Fairy` (Pip), `Minimap` and `Prompts`.
+- `src/client/Modules/`: `HUD` (the screen), `Grimoire` (the book), `Cutscene`, `Title`, `Movement` (walking, running, jumping and the camera bob), `LandView` (the scenery), `WorldMap` (M), `Biomes` (land names and air), `Viewmodel` (the staff), `Fairy` (Pip), `Minimap` and `Prompts`.
+
+## Testing without Studio
+
+`tools/sim/` is a small Lua interpreter with a stand-in for Roblox (instances checked against Roblox's API list, remotes, tweens, terrain, EditableMesh and so on). `node tools/sim/drive.js` boots the place like a server with one player, presses New game, casts, uses every prompt in the world, opens the map and travels, wakes every camp and guardian, fights, dies and respawns, and prints every error with its line. It needs `tools/sim/api.json` (Roblox's API dump: `curl -o tools/sim/api.json https://raw.githubusercontent.com/MaximumADHD/Roblox-Client-Tracker/roblox/Mini-API-Dump.json`) and the `luaparse` npm package. It cannot pause long loops the way Roblox does, so loops that wait forever are cut short; everything else runs as written.

@@ -166,7 +166,10 @@ window.__exportModels = function () {
   for (const e of made) { const k = enemies.indexOf(e); if (k >= 0) { scene.remove(e.m.g, e.bar.bg, e.bar.fill); if (e.blob) scene.remove(e.blob); if (e.badge) scene.remove(e.badge); enemies.splice(k, 1); } }
   files.AllMonsters = MO;
   // the ones the Roblox game uses right now, in a small file that imports quickly
-  const USED = ['greenslime', 'frostwolf', 'boss', 'wisp', 'archer', 'spider', 'brute', 'stalker', 'oakheart', 'shroomling', 'junglespider', 'bog', 'crab', 'mirebeetle', 'skeleton', 'ghost', 'golem', 'gravebat'];
+  // every monster the world uses (the imps are left out: Roblox uses other monsters in their place)
+  const USED = ['archer', 'basilisk', 'bog', 'boss', 'brute', 'cavespider', 'crab', 'crystalbeetle', 'crystalgolem', 'duskbat', 'emberbat', 'emberelem', 'frostslime', 'frostwolf', 'ghost', 'golem', 'gravebat', 'greenslime',
+    'griffin', 'icegolem', 'junglespider', 'lavahound', 'magmagolem', 'magmaslime', 'mirebeetle', 'mummy', 'naga', 'oakheart', 'obsidiangolem', 'raider', 'sandwyrm', 'scorpion', 'seabrute', 'shardwisp', 'shellback',
+    'shroomling', 'skeleton', 'skyguard', 'spider', 'sporebeast', 'stalker', 'stormwisp', 'swampwisp', 'vinehorror', 'wisp'];
   files.Monsters = { nodes: MO.nodes.filter(n => USED.includes(n.name.replace(/_\d+$/, ''))), palette: MO.palette, colors: MO.colors };
 
   // people, Pip and the staff

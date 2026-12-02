@@ -13,7 +13,8 @@ folder.Parent = ReplicatedStorage
 -- Begin: client -> server (fresh) when the player leaves the title screen
 -- BookState: server -> client (the whole Grimoire); Move: server -> client (dash, leap, glide)
 -- Dialog, Shop, Note, Waypoint: server -> client windows; UsePotion: client -> server
-for _, name in ipairs({ "Cast", "Notify", "Bubble", "Fade", "Story", "Begin", "BookState", "Move", "Dialog", "Shop", "Note", "Waypoint", "UsePotion" }) do
+-- Travel: client -> server (waystone index) from the world map
+for _, name in ipairs({ "Cast", "Notify", "Bubble", "Fade", "Story", "Begin", "BookState", "Move", "Dialog", "Shop", "Note", "Waypoint", "UsePotion", "Travel" }) do
 	if not folder:FindFirstChild(name) then
 		local r = Instance.new("RemoteEvent")
 		r.Name = name

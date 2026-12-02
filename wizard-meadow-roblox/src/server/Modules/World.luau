@@ -1,11 +1,15 @@
--- Builds Meadowvale: the meadow, the lake, the Old Tower, the ward stones, the woods,
--- Brookhollow village, the windmill and well, and Crown Hollow to the south.
+-- Builds Meadowvale's working parts on top of the browser game's own world (Land, Blocks and
+-- each player's Land meshes): the Old Tower, the ward stones, the well, the windmill and its
+-- turning sails, the lanterns that light at dusk, and the day going by.
 local Lighting = game:GetService("Lighting")
 local RunService = game:GetService("RunService")
 local Util = require(script.Parent.Util)
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Models = require(Shared:WaitForChild("Models"))
 local Places = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Config")).Places
+local WD = require(Shared:WaitForChild("WorldData"))
+local Ground = require(Shared:WaitForChild("Ground"))
+local Blocks = require(script.Parent.Blocks)
 
 local World = {}
 World.TOWER = Places.tower
@@ -25,62 +29,6 @@ World.trees = {}
 
 local C = Color3.fromRGB
 local M = Enum.Material
-
-local function terrain()
-	local T = workspace.Terrain
-	T:Clear()
-	T:FillBlock(CFrame.new(0, -8, 0), Vector3.new(1700, 16, 1700), M.Grass)
-	-- a ring of rolling hills closes the meadow in
-	for i = 1, 46 do
-		local a = i / 46 * math.pi * 2 + math.random() * 0.1
-		local r = 560 + math.random() * 160
-		T:FillBall(Vector3.new(math.cos(a) * r, -30 + math.random() * 20, math.sin(a) * r), 60 + math.random() * 50, M.Grass)
-	end
-	-- a few gentle swells inside
-	local keep = { World.TOWER, World.VILLAGE, World.HOLLOW, World.LAKE, World.WARDS[1], World.WARDS[2], World.WARDS[3], World.EASTMERE, World.RIFT }
-	for i = 1, 12 do
-		local a, r = math.random() * math.pi * 2, 140 + math.random() * 300
-		local p = Vector3.new(math.cos(a) * r, -34, math.sin(a) * r)
-		local clear = true
-		for _, q in ipairs(keep) do
-			if (Vector3.new(q.X, -34, q.Z) - p).Magnitude < 130 then
-				clear = false
-			end
-		end
-		if clear then
-			T:FillBall(p, 40, M.Grass)
-		end
-	end
-	-- the lake: sand shore, a bowl, water
-	local L = World.LAKE
-	T:FillCylinder(CFrame.new(L.X, -2, L.Z), 4, 70, M.Sand)
-	T:FillCylinder(CFrame.new(L.X, -7, L.Z), 14, 62, M.Air)
-	T:FillCylinder(CFrame.new(L.X, -16, L.Z), 6, 64, M.Mud)
-	T:FillCylinder(CFrame.new(L.X, -8, L.Z), 12, 62, M.Water)
-	-- Crown Hollow: dead ground where nothing grows
-	local H = World.HOLLOW
-	T:FillCylinder(CFrame.new(H.X, -4, H.Z), 8, 95, M.Ground)
-	T:FillCylinder(CFrame.new(H.X, -3, H.Z), 6, 70, M.Slate)
-	-- the dead ground where the Rift will open
-	local R = World.RIFT
-	T:FillCylinder(CFrame.new(R.X, -3, R.Z), 6, 48, M.Basalt)
-	-- paths between the places that matter
-	local function path(a, b)
-		local d = (b - a)
-		local n = math.ceil(d.Magnitude / 10)
-		for k = 0, n do
-			local p = a + d * (k / n)
-			T:FillBlock(CFrame.new(p.X, -2, p.Z) * CFrame.Angles(0, math.atan2(d.X, d.Z), 0), Vector3.new(9, 4, 14), M.Ground)
-		end
-	end
-	path(World.TOWER + Vector3.new(0, 0, 20), World.VILLAGE)
-	path(World.VILLAGE, World.EASTMERE)
-	path(World.HOLLOW, World.RIFT)
-	path(World.TOWER, World.HOLLOW + Vector3.new(0, 0, 90))
-	for _, w in ipairs(World.WARDS) do
-		path(World.TOWER, w)
-	end
-end
 
 local function tower()
 	local f = Util.folder("OldTower", workspace)
@@ -103,7 +51,7 @@ local function tower()
 	local spawn = Instance.new("SpawnLocation")
 	spawn.Anchored = true
 	spawn.Size = Vector3.new(8, 1, 8)
-	spawn.Position = base + Vector3.new(0, 0.5, 24)
+	spawn.Position = Places.start + Vector3.new(0, 0.5, 0)
 	spawn.Transparency = 1
 	spawn.CanCollide = false
 	spawn.Neutral = true
@@ -141,62 +89,6 @@ function World.lightWard(i)
 	w.light.Brightness = 3
 	local beam = Util.part({ Size = Vector3.new(2, 220, 2), Position = w.stone.Position + Vector3.new(0, 110, 0), Material = M.Neon, Color = C(255, 230, 170), Transparency = 0.4, CanCollide = false, Parent = w.stone })
 	beam.CastShadow = false
-end
-
-local OAK = { C(96, 160, 66), C(78, 142, 56), C(116, 176, 78), C(132, 186, 86) }
-local PINE = { C(46, 98, 62), C(56, 112, 70), C(40, 88, 58) }
-local TREES = { "Tree1", "Tree2", "Tree3", "Tree4" }
-local function tree(pos, scale, folder)
-	local s = scale
-	local trunk = Util.cylinder(pos - Vector3.new(0, 1, 0), 9 * s, 1.1 * s, { Material = M.Wood, Color = C(104, 72, 46), Parent = folder })
-	for k = 1, 5 do
-		local o = Vector3.new((math.random() - 0.5) * 6 * s, (8.5 + math.random() * 4) * s, (math.random() - 0.5) * 6 * s)
-		Util.ball(pos + o, (2.8 + math.random() * 1.8) * s, { Material = M.SmoothPlastic, Color = OAK[math.random(1, #OAK)], CanCollide = false, Parent = trunk })
-	end
-	Util.mark("World", TREES[math.random(1, #TREES)], CFrame.new(pos) * CFrame.Angles(0, math.random() * 6.28, 0), folder, { scale = s * 0.85, standIns = { trunk } })
-	World.trees[#World.trees + 1] = { trunk = trunk, pos = pos, scale = s }
-	do
-		return trunk
-	end
-	if math.random() < 0.3 then
-		-- a pine: a straight trunk and tiers that narrow to a point
-		local trunk = Util.cylinder(pos - Vector3.new(0, 1, 0), 16 * s, 0.8 * s, { Material = M.Wood, Color = C(92, 62, 40), Parent = folder })
-		for k = 0, 4 do
-			Util.cylinder(pos + Vector3.new(0, (5 + k * 2.6) * s, 0), 2.4 * s, (5.2 - k * 0.95) * s, { Material = M.SmoothPlastic, Color = PINE[k % 3 + 1], CanCollide = false, Parent = trunk })
-		end
-		return trunk
-	end
-	local trunk = Util.cylinder(pos - Vector3.new(0, 1, 0), 9 * s, 1.1 * s, { Material = M.Wood, Color = C(104, 72, 46), Parent = folder })
-	-- a couple of branches, then a soft cluster of round crowns
-	for b = 1, 2 do
-		Util.part({ Size = Vector3.new(0.5 * s, 4 * s, 0.5 * s), CFrame = CFrame.new(pos + Vector3.new(0, 6.5 * s, 0)) * CFrame.Angles(0, b * 2.6, 0.7) * CFrame.new(0, 1.8 * s, 0),
-			Material = M.Wood, Color = C(96, 66, 42), Parent = trunk })
-	end
-	for k = 1, 5 do
-		local o = Vector3.new((math.random() - 0.5) * 6 * s, (8.5 + math.random() * 4) * s, (math.random() - 0.5) * 6 * s)
-		Util.ball(pos + o, (2.8 + math.random() * 1.8) * s, { Material = M.SmoothPlastic, Color = OAK[math.random(1, #OAK)], CanCollide = false, Parent = trunk })
-	end
-	return trunk
-end
-
-local function woods()
-	local f = Util.folder("Trees", workspace)
-	local avoid = { World.TOWER, World.VILLAGE, World.HOLLOW, World.LAKE, World.WARDS[1], World.WARDS[2], World.WARDS[3], World.COTTAGE, World.RUINS, World.STONES, World.COTTAGE + Vector3.new(-40, 0, 10), World.EASTMERE, World.RIFT }
-	local placed = 0
-	while placed < 170 do
-		local a, r = math.random() * math.pi * 2, 60 + math.random() * 470
-		local p = Vector3.new(math.cos(a) * r, 0, math.sin(a) * r)
-		local ok = true
-		for _, q in ipairs(avoid) do
-			if (Vector3.new(q.X, 0, q.Z) - p).Magnitude < 75 then
-				ok = false
-			end
-		end
-		if ok then
-			tree(p, 0.8 + math.random() * 0.7, f)
-			placed = placed + 1
-		end
-	end
 end
 
 local function well(pos, f)
@@ -251,36 +143,6 @@ local function lantern(pos, f)
 	l.Parent = glass
 	World.lanterns[#World.lanterns + 1] = { glass = glass, light = l }
 	Util.mark("World", "Lantern", CFrame.new(pos), f, { standIns = { post } })
-end
-
-local function hollow()
-	local f = Util.folder("CrownHollow", workspace)
-	local H = World.HOLLOW
-	for k = 1, 10 do
-		local a = k / 10 * math.pi * 2
-		local h = 12 + math.random() * 14
-		Util.part({ Size = Vector3.new(4, h, 4), CFrame = CFrame.new(H + Vector3.new(math.cos(a) * 52, h / 2 - 1, math.sin(a) * 52)) * CFrame.Angles((math.random() - 0.5) * 0.3, a, (math.random() - 0.5) * 0.3),
-			Material = M.Slate, Color = C(70, 66, 76), Parent = f })
-	end
-	-- the throne
-	Util.part({ Size = Vector3.new(14, 3, 10), Position = H + Vector3.new(0, 1.5, -30), Material = M.Slate, Color = C(50, 46, 58), Parent = f })
-	Util.part({ Size = Vector3.new(10, 16, 2), Position = H + Vector3.new(0, 11, -34), Material = M.Slate, Color = C(44, 40, 52), Parent = f })
-	-- dead trees
-	for k = 1, 14 do
-		local a, r = math.random() * math.pi * 2, 66 + math.random() * 26
-		local p = H + Vector3.new(math.cos(a) * r, 0, math.sin(a) * r)
-		local t = Util.cylinder(p - Vector3.new(0, 1, 0), 12, 0.9, { Material = M.Wood, Color = C(50, 40, 36), Parent = f })
-		for b = 1, 2 do
-			Util.part({ Size = Vector3.new(0.6, 6, 0.6), CFrame = CFrame.new(p + Vector3.new(0, 7 + b * 2, 0)) * CFrame.Angles(0, math.random() * 6, 0.9) * CFrame.new(0, 3, 0),
-				Material = M.Wood, Color = C(50, 40, 36), Parent = t })
-		end
-	end
-	local glow = Util.part({ Size = Vector3.new(1, 1, 1), Position = H + Vector3.new(0, 6, -30), Transparency = 1, CanCollide = false, Parent = f })
-	local l = Instance.new("PointLight")
-	l.Color = C(180, 110, 255)
-	l.Range = 50
-	l.Brightness = 2
-	l.Parent = glow
 end
 
 local function atmosphere()
@@ -343,8 +205,15 @@ function World.isNight()
 	return t < 6.2 or t > 19.2
 end
 
+-- the buildings and the trees' trunks, from the browser game's own blocks
+function World.buildBlocks()
+	Blocks.build()
+	World.trees = Blocks.trees
+end
+
 function World.build()
 	atmosphere()
+	workspace.Terrain:Clear()
 	pcall(function()
 		workspace.Terrain.Decoration = true
 	end)
@@ -353,20 +222,15 @@ function World.build()
 	clouds.Density = 0.55
 	clouds.Color = C(255, 255, 255)
 	clouds.Parent = workspace.Terrain
-	terrain()
 	tower()
 	wards()
-	woods()
-	hollow()
-	local vf = Util.folder("Brookhollow", workspace)
-	World.wellPart = well(World.VILLAGE, vf)
-	World.millHub = windmill(World.VILLAGE + Vector3.new(70, 0, -55), vf)
-	for i = 1, 8 do
-		local a = i / 8 * math.pi * 2
-		lantern(World.VILLAGE + Vector3.new(math.cos(a) * 24, 0, math.sin(a) * 24), vf)
-	end
-	for i = 1, 6 do
-		lantern(World.VILLAGE:Lerp(World.TOWER, i / 7) + Vector3.new(7, 0, 0), vf)
+	local vf = Util.folder("Meadow", workspace)
+	World.wellPart = well(Places.well, vf)
+	World.millHub = windmill(Places.mill, vf)
+	-- the browser game's lanterns, every one of them
+	local lf = Util.folder("Lanterns", workspace)
+	for _, p in ipairs(WD.lamps) do
+		lantern(Vector3.new(p.X, Ground.h(p.X, p.Z), p.Z), lf)
 	end
 
 	-- a slow day: a full cycle every 20 minutes; lanterns light at dusk; the mill turns

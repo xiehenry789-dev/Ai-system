@@ -175,6 +175,10 @@ local function plant(id, pos, folder)
 	light.Brightness = 1.2
 	light.Parent = head
 	nodes[#nodes + 1] = { id = id, pos = pos, stem = stem, head = head, light = light, up = true }
+	if #nodes % 3 ~= 0 then
+		-- hundreds of lights are too many: only some of them glow on the ground round them
+		light.Enabled = false
+	end
 end
 
 local function scatter(id, center, r0, r1, count, folder)
@@ -186,6 +190,18 @@ end
 
 function Magic.plantReagents()
 	local f = Util.folder("Reagents", workspace)
+	-- the browser game's own reagent spots, all over the world, where they grow there
+	local W = require(ReplicatedStorage.Shared:WaitForChild("WorldData"))
+	local planted = 0
+	for _, n in ipairs(W.nodes) do
+		if Book.Items[n.id] then
+			plant(n.id, n.pos, f)
+			planted = planted + 1
+		end
+	end
+	if planted > 0 then
+		return
+	end
 	local T, L, H = Places.tower, Places.lake, Places.hollow
 	scatter("sunleaf", T, 40, 220, 16, f)
 	scatter("feather", T, 150, 360, 10, f)

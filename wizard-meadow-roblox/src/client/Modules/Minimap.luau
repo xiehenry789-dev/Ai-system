@@ -28,8 +28,15 @@ function Minimap.build(parent, new)
 	end
 	mark(P.lake, C(60, 120, 170), 34, true)
 	mark(P.hollow, C(70, 50, 90), 30, true)
-	mark(P.village, C(200, 120, 80), 12, false)
-	mark(P.eastmere, C(200, 120, 80), 12, false)
+	for _, v in ipairs(Config.World.villages) do
+		mark(v.pos, C(200, 120, 80), 12, false)
+	end
+	for _, w in ipairs(Config.World.ways) do
+		mark(w.pos, C(106, 180, 255), 7, false).Rotation = 45
+	end
+	for _, g in ipairs(Config.Guardians) do
+		mark(g.pos, C(255, 138, 58), 9, true)
+	end
 	mark(P.rift, C(150, 80, 255), 10, true)
 	mark(P.tower, C(70, 84, 130), 10, true)
 	mark(P.cottage, C(170, 70, 50), 7, false)

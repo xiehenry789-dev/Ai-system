@@ -21,6 +21,9 @@ Looks.start()
 local Movement = require(Modules:WaitForChild("Movement"))
 local Panels = require(Modules:WaitForChild("Panels"))
 local Weather = require(Modules:WaitForChild("Weather"))
+local LandView = require(Modules:WaitForChild("LandView"))
+local Biomes = require(Modules:WaitForChild("Biomes"))
+local WorldMap = require(Modules:WaitForChild("WorldMap"))
 local Book = require(ReplicatedStorage.Shared:WaitForChild("Spellbook"))
 local RemoteFolder = ReplicatedStorage:WaitForChild("Remotes")
 local Remotes = {}
@@ -35,8 +38,11 @@ local C = Color3.fromRGB
 HUD.build()
 Minimap.build(HUD.play, HUD.new)
 Prompts.start(HUD)
+Biomes.start(HUD)
+WorldMap.start(HUD)
 Movement.start()
 Viewmodel.start()
+LandView.start()
 Fairy.start()
 Fairy.visible = false
 
@@ -191,7 +197,7 @@ end
 local playing = false
 local holding = false
 local function cast(screenPos, isTouch)
-	if not playing or Cutscene.playing or Grimoire.open or Panels.open then
+	if not playing or Cutscene.playing or Grimoire.open or Panels.open or WorldMap.open then
 		return
 	end
 	local idx = slotSpell(selected)
@@ -228,6 +234,17 @@ UserInputService.InputBegan:Connect(function(input, processed)
 	if input.KeyCode == Enum.KeyCode.K and playing and not Cutscene.playing then
 		Panels.close()
 		Grimoire.toggle()
+		return
+	end
+	if (input.KeyCode == Enum.KeyCode.M or input.KeyCode == Enum.KeyCode.ButtonSelect) and playing and not Cutscene.playing then
+		Panels.close()
+		if Grimoire.open then
+			Grimoire.toggle()
+		end
+		WorldMap.toggle()
+		return
+	end
+	if WorldMap.open then
 		return
 	end
 	if input.KeyCode == Enum.KeyCode.H and playing then

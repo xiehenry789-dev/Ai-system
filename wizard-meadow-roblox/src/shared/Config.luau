@@ -3,23 +3,48 @@
 
 local Config = {}
 
--- Where things are (the server builds them here; cutscenes on the client fly to them)
+-- Where things are: the browser game's own map, in studs (its metres x 3). See WorldData/Ground.
+local W = require(script.Parent:WaitForChild("WorldData"))
+Config.World = W
+local function village(name)
+	for _, v in ipairs(W.villages) do
+		if v.name == name then
+			return v.pos
+		end
+	end
+end
+local function guard(id)
+	for _, g in ipairs(W.guards) do
+		if g.id == id then
+			return g
+		end
+	end
+end
+-- a ward stone stands on the near side of each of the three Wardens' lairs
+local Ground = require(script.Parent:WaitForChild("Ground"))
+local function wardOf(id)
+	local g = guard(id)
+	local toward = (Vector3.new(0, g.pos.Y, 0) - g.pos).Unit
+	return Ground.at(g.pos + toward * (g.r + 30))
+end
 Config.Places = {
-	tower = Vector3.new(0, 0, 0),
-	village = Vector3.new(240, 0, 60),
-	hollow = Vector3.new(-30, 0, -420),
-	lake = Vector3.new(-200, 0, 150),
-	wards = { Vector3.new(90, 0, -110), Vector3.new(-160, 0, -40), Vector3.new(120, 0, 230) },
-	cottage = Vector3.new(-46, 0, 40),
-	ruins = Vector3.new(-60, 0, -10),
-	stones = Vector3.new(30, 0, 70),
-	eastmere = Vector3.new(330, 0, 300),
-	rift = Vector3.new(-30, 0, -520),
-	camps = {}, -- monster camps around the tower
+	tower = W.places.tower.pos,
+	village = village("Brookhollow"),
+	eastmere = village("Eastmere"),
+	hollow = W.places.crown.pos,
+	lake = W.places.lake.pos,
+	wards = { wardOf("rimefang"), wardOf("mothermire"), wardOf("bonetyrant") },
+	cottage = W.places.cot.pos,
+	ruins = W.places.ruin.pos,
+	stones = W.places.stones.pos,
+	well = W.places.well.pos,
+	mill = W.places.mill.pos,
+	start = W.places.start.pos,
+	rift = W.places.rift.pos,
+	camps = {},
 }
-for i = 1, 4 do
-	local a = i / 4 * math.pi * 2 + 0.6
-	Config.Places.camps[i] = Vector3.new(math.cos(a) * 110, 0, math.sin(a) * 110)
+for _, c in ipairs(W.camps) do
+	table.insert(Config.Places.camps, c.pos)
 end
 
 -- Every creature fights differently, and wears its model from the browser game (mesh).
@@ -46,7 +71,29 @@ Config.Enemies = {
 	gravebat = { name = "Grave Bat", mesh = "gravebat", hp = 60, damage = 7, speed = 18, range = 6, aggro = 85, style = "lunge", fly = 6, color = C3(60, 40, 70) },
 	king = { name = "The Hollow King", mesh = "boss", hp = 1600, damage = 22, speed = 13, range = 12, aggro = 110, style = "tank", boss = true, color = C3(58, 54, 70) },
 }
+-- every other creature of the browser game, from its own numbers (speeds and sizes x3, a little
+-- gentler on health and damage, as above). The imps are gone: other monsters stand in for them.
+Config.Alias = { greenslime = "slime", frostwolf = "wolf", boss = "king", imp = "archer", fireimp = "emberelem", cinderimp = "emberelem" }
+local RANGED = { wisp = true, archer = true, swampwisp = true, shardwisp = true, stormwisp = true, ghost = true, raider = true, naga = true, mummy = true, skyguard = true, emberelem = true }
+for key, t in pairs(W.etypes) do
+	local kind = Config.Alias[key] or key
+	if not Config.Enemies[kind] and not Config.Alias[key] then
+		local style = (RANGED[key] or t.ranged) and "ranged" or ((t.mass or 1) >= 3 or (t.r or 0.5) >= 0.9) and "tank" or (t.speed or 4) >= 6 and "lunge" or "melee"
+		Config.Enemies[kind] = {
+			name = t.name, mesh = key, hp = math.floor((t.hp or 60) * 0.8), damage = math.max(4, math.floor((t.dmg or 10) * 0.75)), speed = (t.speed or 4) * 3,
+			range = style == "ranged" and 34 or math.max(6, (t.reach or 1.5) * 3 + 2), aggro = (t.aggro or 20) * 3.6, style = style,
+			fly = t.fly and t.fly * 3 or nil, color = C3(150, 150, 150),
+		}
+	end
+end
+-- which Roblox kind stands in for one of the browser game's monster types (a crew entry may end in * for its leader)
+function Config.kindOf(webType)
+	webType = string.gsub(webType, "%*", "")
+	return Config.Alias[webType] or webType
+end
 for kind, e in pairs(Config.Enemies) do
+	local lv = W.levels[e.mesh] or W.levels[kind]
+	e.level = e.level or lv or 1
 	e.kind = kind
 	e.xp = e.xp or math.floor(e.hp * 0.22 + 6)
 	e.gold = e.gold or { math.max(1, math.floor(e.hp / 60)), math.max(2, math.floor(e.hp / 30)) }
@@ -54,15 +101,30 @@ end
 Config.Enemies.king.xp = 450
 Config.Enemies.king.gold = { 80, 120 }
 
--- the Wardens: three of the browser game's land guardians, each holding one ward stone dark
-Config.Guardians = {
-	{ id = "rimefang", name = "Rimefang", title = "Alpha of the Endless Winter", mesh = "frostwolf", scale = 3, hp = 1200, damage = 18, speed = 18, ward = 1,
-		abilities = { "charge", "nova", "summon" }, adds = { "wolf", "wolf" }, color = C3(143, 227, 255) },
-	{ id = "mothermire", name = "Mother Mire", title = "The Swamp That Hungers", mesh = "bog", scale = 2.8, hp = 1500, damage = 20, speed = 10, ward = 2,
-		abilities = { "pools", "charge", "summon" }, adds = { "mirebeetle", "slime" }, color = C3(122, 255, 90) },
-	{ id = "bonetyrant", name = "The Bone Tyrant", title = "Lord of the Gloamwood", mesh = "skeleton", scale = 2.6, hp = 1400, damage = 20, speed = 11, ward = 3,
-		abilities = { "rain", "nova", "summon" }, adds = { "skeleton", "skeleton" }, color = C3(230, 226, 210) },
-}
+-- the land guardians, one in each biome where the browser game has them. The first three are the
+-- Wardens of the story, each holding a ward stone dark; the rest are there to be found.
+local SUPPORTED = { charge = true, nova = true, rain = true, pools = true, summon = true }
+Config.Guardians = {}
+for _, id in ipairs({ "rimefang", "mothermire", "bonetyrant", "pyraxis", "sekhmara", "prismwarden", "kharr", "thornwood", "stormbeak", "ashmaw", "kragmaw", "sporemother" }) do
+	local g = guard(id)
+	if g then
+		local base = Config.Enemies[Config.kindOf(g.base)]
+		local abilities, adds = {}, {}
+		for _, m in ipairs(g.moves) do
+			if SUPPORTED[m] then
+				table.insert(abilities, m)
+			end
+		end
+		for _, m in ipairs(g.minions) do
+			table.insert(adds, Config.kindOf(m))
+		end
+		table.insert(Config.Guardians, {
+			id = g.id, name = g.name, title = g.title, mesh = base and base.mesh or "golem", scale = g.scale, ward = #Config.Guardians < 3 and #Config.Guardians + 1 or nil,
+			hp = 900 + g.lv * 60, damage = 12 + g.lv, speed = base and math.min(20, base.speed * 0.9) or 12, abilities = abilities, adds = adds, color = g.color,
+			pos = g.pos, level = g.lv, weak = g.weak,
+		})
+	end
+end
 for _, g in ipairs(Config.Guardians) do
 	g.boss = true
 	g.range = 14

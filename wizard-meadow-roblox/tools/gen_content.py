@@ -39,9 +39,10 @@ ach = []
 for a in d['ach']:
     if a[0] in KEEP:
         ach.append({'id': a[0], 'name': a[1], 'desc': a[2], 'stat': a[3], 'n': a[4]})
-ach.append({'id': 'guard3', 'name': 'Warden of the Lands', 'desc': 'Free all three Wardens', 'stat': 'guard', 'n': 3})
+ach.append({'id': 'guard3', 'name': 'Warden of the Lands', 'desc': 'Free all three Wardens', 'stat': 'warden', 'n': 3})
 ach.append({'id': 'loreall', 'name': 'Archivist', 'desc': 'Find every piece of the hidden story', 'stat': 'lore', 'n': len(lore)})
 ach.append({'id': 'quests5', 'name': 'Good Neighbour', 'desc': 'Finish 5 quests for the villages', 'stat': 'quests', 'n': 5})
+ach.append({'id': 'guard12', 'name': 'Guardian of Meadowvale', 'desc': 'Defeat every land guardian', 'stat': 'guard', 'n': 12})
 ach.append({'id': 'flowers', 'name': 'For You', 'desc': 'Give flowers to 5 villagers', 'stat': 'flowers', 'n': 5})
 for a in ach:
     if a['id'] == 'lv25':

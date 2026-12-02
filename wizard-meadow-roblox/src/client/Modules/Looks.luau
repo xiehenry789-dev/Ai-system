@@ -114,6 +114,17 @@ function Looks.get(group, name)
 	return t and t:Clone() or nil
 end
 
+-- the model itself rather than a copy (for things built once, like the land), and the names in a group
+function Looks.take(group, name)
+	local t = build(group, name)
+	cache[group .. "/" .. name] = nil
+	return t or nil
+end
+function Looks.entries(group)
+	entry(group, "")
+	return data[group] or {}
+end
+
 function Looks.size(group, name)
 	local e = entry(group, name)
 	return e and e.size

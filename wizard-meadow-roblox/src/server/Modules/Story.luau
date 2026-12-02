@@ -111,13 +111,26 @@ function Story.wardenFreed(def, position)
 	end
 	for _, player in ipairs(Players:GetPlayers()) do
 		local root = Util.alive(player)
-		if root and index and (root.Position - position).Magnitude < 200 then
-			local mask = player:GetAttribute("Wardens") or 0
-			if not bit(mask, index) then
-				player:SetAttribute("Wardens", mask + 2 ^ (index - 1))
-				Net.notify(player, def.name .. " is free", def.color, "banner")
-				Net.notify(player, "The wildness goes out of them like a held breath. Their ward stone can be relit.", C(242, 230, 202), "banner2")
-				Ach.bump(player, "guard")
+		if root and index and (root.Position - position).Magnitude < 260 then
+			if def.ward then
+				-- one of the three Wardens: its ward stone can be relit now
+				local mask = player:GetAttribute("Wardens") or 0
+				if not bit(mask, def.ward) then
+					player:SetAttribute("Wardens", mask + 2 ^ (def.ward - 1))
+					Net.notify(player, def.name .. " is free", def.color, "banner")
+					Net.notify(player, "The wildness goes out of them like a held breath. Their ward stone can be relit.", C(242, 230, 202), "banner2")
+					Ach.bump(player, "warden")
+					Ach.bump(player, "guard")
+				end
+			else
+				-- a guardian of the far lands
+				local mask = player:GetAttribute("Guardians") or 0
+				if not bit(mask, index) then
+					player:SetAttribute("Guardians", mask + 2 ^ (index - 1))
+					Ach.bump(player, "guard")
+				end
+				Net.notify(player, def.name .. " is defeated", def.color, "banner")
+				Net.notify(player, def.title .. ". The land is quiet again, for now.", C(242, 230, 202), "banner2")
 			end
 		end
 	end

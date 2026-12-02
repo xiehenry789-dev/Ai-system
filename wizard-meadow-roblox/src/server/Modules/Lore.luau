@@ -8,14 +8,15 @@ local Ach = require(script.Parent.Ach)
 local Content = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Content"))
 local Config = require(ReplicatedStorage.Shared:WaitForChild("Config"))
 
+local Ground = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Ground"))
 local Lore = {}
 local C = Color3.fromRGB
 local M = Enum.Material
 local P = Config.Places
 
 local function placeOf(key)
-	local map = { tower = P.tower, village = P.village, eastmere = P.eastmere, lake = P.lake, woods = Vector3.zero, hollow = P.hollow,
-		cottage = P.cottage, ruins = P.ruins, stones = P.stones, mill = P.village + Vector3.new(70, 0, -55),
+	local map = { tower = P.tower, village = P.village, eastmere = P.eastmere, lake = P.lake, woods = Config.World.places.dark.pos, hollow = P.hollow,
+		cottage = P.cottage, ruins = P.ruins, stones = P.stones, mill = P.mill,
 		ward1 = P.wards[1], ward2 = P.wards[2], ward3 = P.wards[3] }
 	return map[key] or P.tower
 end
@@ -41,7 +42,7 @@ function Lore.build()
 	local f = Util.folder("Notes", workspace)
 	for _, note in ipairs(Content.Lore) do
 		local o = note.offset
-		local pos = placeOf(note.place) + Vector3.new(o[1], 0, o[3])
+		local pos = Ground.at(placeOf(note.place) + Vector3.new(o[1], 0, o[3]))
 		local scroll = Util.part({ Shape = Enum.PartType.Cylinder, Size = Vector3.new(1.6, 0.6, 0.6), CFrame = CFrame.new(pos + Vector3.new(0, 1.4, 0)) * CFrame.Angles(0, math.random() * 6, 0.2),
 			Material = M.SmoothPlastic, Color = C(240, 228, 196), CanCollide = false, Parent = f })
 		local glow = Instance.new("PointLight")

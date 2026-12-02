@@ -38,9 +38,10 @@ Content.Achievements = {
 	{ id = "rift30", name = "Rift Legend", desc = "Survive 30 waves in the Rift", stat = "rift", n = 30 },
 	{ id = "story", name = "The End", desc = "Finish the main story", stat = "story", n = 1 },
 	{ id = "lore10", name = "Curious", desc = "Find 10 pieces of the hidden story", stat = "lore", n = 10 },
-	{ id = "guard3", name = "Warden of the Lands", desc = "Free all three Wardens", stat = "guard", n = 3 },
+	{ id = "guard3", name = "Warden of the Lands", desc = "Free all three Wardens", stat = "warden", n = 3 },
 	{ id = "loreall", name = "Archivist", desc = "Find every piece of the hidden story", stat = "lore", n = 16 },
 	{ id = "quests5", name = "Good Neighbour", desc = "Finish 5 quests for the villages", stat = "quests", n = 5 },
+	{ id = "guard12", name = "Guardian of Meadowvale", desc = "Defeat every land guardian", stat = "guard", n = 12 },
 	{ id = "flowers", name = "For You", desc = "Give flowers to 5 villagers", stat = "flowers", n = 5 },
 }
 return Content

@@ -3,7 +3,6 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Util = require(script.Parent.Util)
 local Net = require(script.Parent.Net)
-local World = require(script.Parent.World)
 local Houses = require(script.Parent.Houses)
 local NPC = require(script.Parent.NPC)
 local Magic = require(script.Parent.Magic)
@@ -14,21 +13,6 @@ local Book = require(ReplicatedStorage.Shared:WaitForChild("Spellbook"))
 local Village = {}
 local C = Color3.fromRGB
 local M = Enum.Material
-
-local function stall(cf, folder)
-	for _, x in ipairs({ -4, 4 }) do
-		for _, z in ipairs({ -2.5, 2.5 }) do
-			Util.part({ Size = Vector3.new(0.5, 7, 0.5), CFrame = cf * CFrame.new(x, 3.5, z), Material = M.Wood, Color = C(100, 70, 44), Parent = folder })
-		end
-	end
-	Util.part({ Size = Vector3.new(9, 0.6, 5.6), CFrame = cf * CFrame.new(0, 3, 0), Material = M.WoodPlanks, Color = C(150, 110, 70), Parent = folder })
-	for k = 0, 4 do
-		Util.part({ Size = Vector3.new(1.8, 0.3, 6.4), CFrame = cf * CFrame.new(-3.6 + k * 1.8, 7.2, 0) * CFrame.Angles(0.12, 0, 0), Material = M.Fabric, Color = k % 2 == 0 and C(190, 60, 50) or C(240, 230, 210), Parent = folder })
-	end
-	for k = 1, 6 do
-		Util.ball((cf * CFrame.new(-3 + k, 3.6, math.random() * 2 - 1)).Position, 0.45, { Material = M.SmoothPlastic, Color = k % 2 == 0 and C(220, 60, 40) or C(240, 170, 40), Parent = folder })
-	end
-end
 
 local function openShop(player, village)
 	local items = {}
@@ -41,35 +25,47 @@ local function openShop(player, village)
 	Net.get("Shop"):FireClient(player, { village = village, items = items })
 end
 
--- build a village; opts.houses (how many), opts.radius
+-- the house model of the browser game's that is closest in size to one of its houses
+local function closestModel(Wd, Dd)
+	local Models = require(ReplicatedStorage.Shared:WaitForChild("Models"))
+	local best, bd = nil, math.huge
+	for name, meta in pairs(Models.Houses or {}) do
+		local d = math.abs(meta.W - Wd) + math.abs(meta.D - Dd)
+		if d < bd then
+			best, bd = name, d
+		end
+	end
+	return best
+end
+
+-- build a village where the browser game has it: its own houses, villagers, and (in the two
+-- villages with jobs) an elder; every village has a merchant
 function Village.build(name, center, opts)
 	opts = opts or {}
 	local folder = Util.folder(name, workspace)
-	local n, r = opts.houses or 7, opts.radius or 52
-	for i = 1, n do
-		local a = i / n * math.pi * 2 + 0.3
-		local p = center + Vector3.new(math.cos(a) * r, 0, math.sin(a) * r)
-		Houses.build(CFrame.lookAt(p, Vector3.new(center.X, 0, center.Z)) * CFrame.Angles(0, math.pi, 0), folder)
-	end
-	for _ = 1, opts.villagers or 5 do
-		NPC.villager(center, 30)
-	end
-	-- the elder stands by the square; the merchant keeps a stall
-	local elderPos = center + Vector3.new(14, 0, -10)
-	NPC.standing(elderPos, center, Config.Elders[name].name, "Elder", "Talk", function(player)
-		Quests.open(player, name)
-	end)
-	local stallCF = CFrame.lookAt(center + Vector3.new(-20, 0, 16), center)
-	stall(stallCF, folder)
-	NPC.standing((stallCF * CFrame.new(0, 0, 4.5)).Position, center, "Merchant", "Merchant", "Trade", function(player)
-		openShop(player, name)
-	end)
-	if opts.lanterns then
-		for i = 1, 8 do
-			local a = i / 8 * math.pi * 2
-			World.addLantern(center + Vector3.new(math.cos(a) * 26, 0, math.sin(a) * 26), folder)
+	local W = Config.World
+	local r = opts.radius or 80
+	local count = 0
+	for _, h in ipairs(W.houses) do
+		local d = Vector3.new(h.pos.X - center.X, 0, h.pos.Z - center.Z).Magnitude
+		if d < r and not h.used then
+			h.used = true
+			count = count + 1
+			Houses.build(CFrame.new(h.pos) * CFrame.Angles(0, h.yaw, 0), folder, { model = closestModel(h.W, h.D) })
 		end
 	end
+	for _ = 1, opts.villagers or math.max(2, count) do
+		NPC.villager(center, 30)
+	end
+	if Config.Elders[name] then
+		NPC.standing(center + Vector3.new(14, 0, -10), center, Config.Elders[name].name, "Elder", "Talk", function(player)
+			Quests.open(player, name)
+		end)
+	end
+	local stallPos = center + Vector3.new(-16, 0, 14)
+	NPC.standing(stallPos, center, "Merchant", "Merchant", "Trade", function(player)
+		openShop(player, name)
+	end)
 end
 
 function Village.start()
