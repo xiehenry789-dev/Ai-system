@@ -2,6 +2,7 @@
 -- the one you are on), and Accept or Hand in. Progress is kept in each player's Grimoire state.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Net = require(script.Parent.Net)
+local Util = require(script.Parent.Util)
 local Magic = require(script.Parent.Magic)
 local Ach = require(script.Parent.Ach)
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
@@ -106,7 +107,10 @@ local function dialogFor(player, village)
 	return d
 end
 
+local talking = {}
 function Quests.open(player, village)
+	local root = Util.alive(player)
+	talking[player] = { village = village, at = root and root.Position, t = os.clock() }
 	Net.get("Dialog"):FireClient(player, dialogFor(player, village))
 end
 
@@ -188,7 +192,17 @@ function Quests.onCamp(player, kind)
 end
 
 function Quests.start()
+	game:GetService("Players").PlayerRemoving:Connect(function(p)
+		talking[p] = nil
+	end)
 	Net.get("QuestAction").OnServerInvoke = function(player, action, village)
+		-- only with the elder you are standing by
+		local tk = talking[player]
+		local root = Util.alive(player)
+		if type(action) ~= "string" or not tk or tk.village ~= village or not root or not tk.at or (root.Position - tk.at).Magnitude > 30 or os.clock() - tk.t > 600 then
+			Net.notify(player, "Talk to the elder first.", C(240, 180, 150))
+			return nil
+		end
 		return act(player, action, village)
 	end
 end

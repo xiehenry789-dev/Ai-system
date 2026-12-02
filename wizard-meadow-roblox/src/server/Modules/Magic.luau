@@ -153,6 +153,9 @@ local function equip(player, i, slot)
 		end
 	end
 	slot = slot or 5
+	if type(slot) ~= "number" or slot ~= math.floor(slot) or slot < 1 or slot > 5 then
+		return false, "There are only five slots."
+	end
 	st.equip[slot] = i
 	Magic.push(player)
 	return true, Book.Spells[i].name .. " is in slot " .. slot .. "."
@@ -199,9 +202,14 @@ function Magic.plantReagents()
 			planted = planted + 1
 		end
 	end
-	if planted > 0 then
-		return
+	if planted == 0 then
+		Magic.scatterReagents(f)
 	end
+	Magic.startPicking()
+end
+
+-- the old hand-placed reagents, only if the world has none of its own
+function Magic.scatterReagents(f)
 	local T, L, H = Places.tower, Places.lake, Places.hollow
 	scatter("sunleaf", T, 40, 220, 16, f)
 	scatter("feather", T, 150, 360, 10, f)
@@ -221,7 +229,10 @@ function Magic.plantReagents()
 		scatter(id, Vector3.zero, 320, 470, 8, f)
 	end
 	scatter("ironore", Vector3.zero, 470, 530, 7, f)
-	-- picking: walk close; they grow back after a while
+end
+
+-- picking: walk close; they grow back after a while
+function Magic.startPicking()
 	task.spawn(function()
 		while true do
 			task.wait(0.25)
@@ -229,7 +240,8 @@ function Magic.plantReagents()
 				local root = Util.alive(player)
 				if root then
 					for _, n in ipairs(nodes) do
-						if n.up and (Vector3.new(root.Position.X, 0, root.Position.Z) - n.pos).Magnitude < 5 then
+						local dx, dz = root.Position.X - n.pos.X, root.Position.Z - n.pos.Z
+						if n.up and dx * dx + dz * dz < 25 and math.abs(root.Position.Y - n.pos.Y) < 12 then
 							n.up = false
 							n.stem.Transparency = 1
 							n.head.Transparency = 1
@@ -292,7 +304,20 @@ end
 
 function Magic.start()
 	local fn = Net.get("BookAction")
+	local lastAsk = {}
+	game:GetService("Players").PlayerRemoving:Connect(function(p)
+		lastAsk[p] = nil
+	end)
 	fn.OnServerInvoke = function(player, action, i, slot)
+		-- a few asks a second at most, and only spell numbers that exist
+		local now = os.clock()
+		if lastAsk[player] and now - lastAsk[player] < 0.15 then
+			return false, "One thing at a time."
+		end
+		lastAsk[player] = now
+		if action ~= "get" and (type(i) ~= "number" or i ~= math.floor(i) or not Book.Spells[i]) then
+			return false, "?"
+		end
 		if action == "study" then
 			return study(player, i)
 		elseif action == "equip" then

@@ -573,8 +573,14 @@ function Spells.start()
 	Net.get("Cast").OnServerEvent:Connect(function(player, slot, aim, origin)
 		local st = Magic.state[player]
 		local root = Util.alive(player)
-		if not st or not root or typeof(aim) ~= "Vector3" or type(slot) ~= "number" then
+		local function finite(v)
+			return typeof(v) == "Vector3" and v.X == v.X and v.Y == v.Y and v.Z == v.Z and math.abs(v.X) < 1e6 and math.abs(v.Y) < 1e6 and math.abs(v.Z) < 1e6
+		end
+		if not st or not root or not finite(aim) or type(slot) ~= "number" then
 			return
+		end
+		if not finite(origin) then
+			origin = nil
 		end
 		local i = st.equip[slot]
 		local spell = i and Book.Spells[i]

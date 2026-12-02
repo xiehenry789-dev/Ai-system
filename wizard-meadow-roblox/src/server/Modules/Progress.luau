@@ -16,15 +16,31 @@ local function stat(player, name)
 	return player:FindFirstChild("leaderstats") and player.leaderstats:FindFirstChild(name)
 end
 
+-- players whose save could not be read: never written over, so a DataStore outage cannot wipe them
+local loadFailed, saving = {}, {}
 function Progress.load(player)
 	local data
 	if store then
-		local ok, res = pcall(function()
-			return store:GetAsync("p" .. player.UserId)
-		end)
+		local ok, res
+		for attempt = 1, 4 do
+			ok, res = pcall(function()
+				return store:GetAsync("p" .. player.UserId)
+			end)
+			if ok then
+				break
+			end
+			task.wait(attempt * 1.5)
+		end
 		if ok then
 			data = res
+		else
+			loadFailed[player] = true
+			warn("[Wizard Meadow] could not load " .. player.Name .. "'s save; it will not be written over this visit: " .. tostring(res))
+			Net.notify(player, "Your saved progress could not be loaded right now, so this visit will not be saved. Rejoin later to carry on.", C(255, 160, 130), "banner2")
 		end
+	end
+	if player.Parent == nil then
+		return
 	end
 	data = data or {}
 	-- attributes first, so the title screen can trust them as soon as leaderstats appears
@@ -74,7 +90,7 @@ function Progress.reset(player)
 end
 
 function Progress.save(player)
-	if not store or not stat(player, "Level") then
+	if not store or not stat(player, "Level") or loadFailed[player] or saving[player] then
 		return
 	end
 	local data = {
@@ -89,9 +105,21 @@ function Progress.save(player)
 		seenIntro = player:GetAttribute("SeenIntro"),
 		magic = Magic.save(player),
 	}
-	pcall(function()
-		store:SetAsync("p" .. player.UserId, data)
-	end)
+	data.version = 2
+	saving[player] = true
+	for attempt = 1, 3 do
+		local ok, err = pcall(function()
+			store:UpdateAsync("p" .. player.UserId, function()
+				return data
+			end)
+		end)
+		if ok then
+			break
+		end
+		warn("[Wizard Meadow] save failed for " .. player.Name .. " (try " .. attempt .. "): " .. tostring(err))
+		task.wait(attempt)
+	end
+	saving[player] = nil
 end
 
 function Progress.addGold(player, n)
@@ -145,10 +173,33 @@ function Progress.start()
 	for _, p in ipairs(Players:GetPlayers()) do
 		joined(p)
 	end
-	Players.PlayerRemoving:Connect(Progress.save)
-	game:BindToClose(function()
-		for _, p in ipairs(Players:GetPlayers()) do
+	local savedOnLeave = {}
+	Players.PlayerRemoving:Connect(function(p)
+		if not savedOnLeave[p] then
+			savedOnLeave[p] = true
 			Progress.save(p)
+		end
+		loadFailed[p] = nil
+		task.delay(30, function()
+			savedOnLeave[p] = nil
+		end)
+	end)
+	game:BindToClose(function()
+		-- every player at once, and wait for them all, so the server does not close mid-save
+		local left = 0
+		for _, p in ipairs(Players:GetPlayers()) do
+			if not savedOnLeave[p] then
+				savedOnLeave[p] = true
+				left = left + 1
+				task.spawn(function()
+					Progress.save(p)
+					left = left - 1
+				end)
+			end
+		end
+		local t0 = os.clock()
+		while left > 0 and os.clock() - t0 < 25 do
+			task.wait(0.2)
 		end
 	end)
 	-- a save every few minutes, in case

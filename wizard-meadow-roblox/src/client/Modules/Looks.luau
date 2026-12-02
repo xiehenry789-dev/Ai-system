@@ -141,6 +141,7 @@ local folder = Instance.new("Folder")
 folder.Name = "OriginalLooks"
 folder.Parent = workspace
 local hidden, live, dynamic = {}, {}, {}
+local standIns = {}
 
 local function hideStandIn(p)
 	if p:IsA("BasePart") then
@@ -182,8 +183,8 @@ local function place(marker)
 		-- the stand-in for this spot is no longer needed
 		local id = marker:GetAttribute("Id")
 		hidden[id] = true
-		for _, p in ipairs(CollectionService:GetTagged("WMStandIn")) do
-			if p:GetAttribute("StandIn") == id then
+		for _, p in ipairs(standIns[id] or {}) do
+			if p.Parent then
 				hideStandIn(p)
 			end
 		end
@@ -197,16 +198,42 @@ local function place(marker)
 	end)
 end
 
+-- the stand-in parts for each id, so finding them never means searching every tagged part
+local function addStandIn(p)
+	local id = p:GetAttribute("StandIn")
+	if id == nil then
+		return
+	end
+	local list = standIns[id]
+	if not list then
+		list = {}
+		standIns[id] = list
+	end
+	table.insert(list, p)
+	if hidden[id] then
+		hideStandIn(p)
+	end
+end
+local function removeStandIn(p)
+	local list = standIns[p:GetAttribute("StandIn")]
+	if list then
+		local k = table.find(list, p)
+		if k then
+			table.remove(list, k)
+		end
+	end
+end
+
 function Looks.start()
+	for _, p in ipairs(CollectionService:GetTagged("WMStandIn")) do
+		addStandIn(p)
+	end
+	CollectionService:GetInstanceAddedSignal("WMStandIn"):Connect(addStandIn)
+	CollectionService:GetInstanceRemovedSignal("WMStandIn"):Connect(removeStandIn)
 	for _, m in ipairs(CollectionService:GetTagged("WMLook")) do
 		place(m)
 	end
 	CollectionService:GetInstanceAddedSignal("WMLook"):Connect(place)
-	CollectionService:GetInstanceAddedSignal("WMStandIn"):Connect(function(p)
-		if hidden[p:GetAttribute("StandIn")] then
-			hideStandIn(p)
-		end
-	end)
 	-- things that move (monsters, people, the windmill's sails) are followed every frame
 	RunService.RenderStepped:Connect(function()
 		for marker, d in pairs(dynamic) do

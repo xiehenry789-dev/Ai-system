@@ -70,6 +70,10 @@ function Waystones.start()
 		cooldown[player] = os.clock() + 4
 		Net.get("Fade"):FireClient(player, 1.2)
 		task.wait(0.6)
+		local Land = require(script.Parent.Land)
+		if not Land.done then
+			Land.buildNear(W.ways[i].pos, 200)
+		end
 		root = Util.alive(player)
 		if root then
 			local w = W.ways[i]

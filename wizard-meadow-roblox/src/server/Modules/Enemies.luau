@@ -438,6 +438,9 @@ function Enemies.camp(kind, center, count, radius, opts)
 	end
 	local camp = { alive = {}, kind = kind, center = center, name = opts.name, crew = crew, awake = false }
 	local function fill()
+		if Enemies.ensureGround then
+			Enemies.ensureGround(center)
+		end
 		for i, k in ipairs(crew) do
 			if Config.Enemies[k] then
 				local a = i / #crew * math.pi * 2
@@ -496,6 +499,9 @@ function Enemies.guardianLair(def, pos)
 		while true do
 			task.wait(3)
 			if playerNear(pos, WAKE) then
+				if Enemies.ensureGround then
+					Enemies.ensureGround(pos)
+				end
 				local e = Enemies.spawn(def.id, pos, pos, def)
 				while not e.dead do
 					task.wait(2)
@@ -522,8 +528,12 @@ function Enemies.start()
 		if acc < 0.15 then
 			return
 		end
-		for _, e in pairs(Enemies.all) do
-			if not e.dead then
+		for model, e in pairs(Enemies.all) do
+			if not model.Parent or not e.root.Parent then
+				-- fell out of the world or was removed: it no longer counts as alive
+				e.dead = true
+				Enemies.all[model] = nil
+			elseif not e.dead then
 				local ok, err = pcall(think, e, acc)
 				if not ok then
 					warn("[Wizard Meadow] monster " .. e.cfg.name .. ": " .. tostring(err))

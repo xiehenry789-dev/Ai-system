@@ -7,7 +7,7 @@ local C = Color3.fromRGB
 
 -- the loading screen reads these to show what is being built
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local STEPS, done = 16, 0
+local STEPS, done = 20, 0
 ReplicatedStorage:SetAttribute("WorldReady", false)
 local function step(name, fn)
 	ReplicatedStorage:SetAttribute("LoadStage", name)
@@ -148,6 +148,12 @@ step("Monsters", function()
 	for _, g in ipairs(Config.Guardians) do
 		Enemies.guardianLair(g, g.pos)
 	end
+	-- far camps can wake before the land under them is built: build it first
+	Enemies.ensureGround = function(pos)
+		if not Land.done then
+			Land.buildNear(pos, 160)
+		end
+	end
 	Enemies.onGuardianDefeated = function(def, pos)
 		Story.wardenFreed(def, pos)
 	end
@@ -171,11 +177,19 @@ step("Monsters", function()
 	Enemies.start()
 end)
 
-step("Spells", function()
+step("Grimoire", function()
 	Magic.start()
+end)
+step("Reagents", function()
 	Magic.plantReagents()
+end)
+step("Spells", function()
 	Spells.start()
+end)
+step("Merchants", function()
 	Village.start()
+end)
+step("Jobs", function()
 	Quests.start()
 end)
 step("Living world", function()

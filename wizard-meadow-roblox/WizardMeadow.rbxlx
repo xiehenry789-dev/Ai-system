@@ -4191,6 +4191,7 @@ local folder = Instance.new("Folder")
 folder.Name = "OriginalLooks"
 folder.Parent = workspace
 local hidden, live, dynamic = {}, {}, {}
+local standIns = {}
 
 local function hideStandIn(p)
 	if p:IsA("BasePart") then
@@ -4232,8 +4233,8 @@ local function place(marker)
 		-- the stand-in for this spot is no longer needed
 		local id = marker:GetAttribute("Id")
 		hidden[id] = true
-		for _, p in ipairs(CollectionService:GetTagged("WMStandIn")) do
-			if p:GetAttribute("StandIn") == id then
+		for _, p in ipairs(standIns[id] or {}) do
+			if p.Parent then
 				hideStandIn(p)
 			end
 		end
@@ -4247,16 +4248,42 @@ local function place(marker)
 	end)
 end
 
+-- the stand-in parts for each id, so finding them never means searching every tagged part
+local function addStandIn(p)
+	local id = p:GetAttribute("StandIn")
+	if id == nil then
+		return
+	end
+	local list = standIns[id]
+	if not list then
+		list = {}
+		standIns[id] = list
+	end
+	table.insert(list, p)
+	if hidden[id] then
+		hideStandIn(p)
+	end
+end
+local function removeStandIn(p)
+	local list = standIns[p:GetAttribute("StandIn")]
+	if list then
+		local k = table.find(list, p)
+		if k then
+			table.remove(list, k)
+		end
+	end
+end
+
 function Looks.start()
+	for _, p in ipairs(CollectionService:GetTagged("WMStandIn")) do
+		addStandIn(p)
+	end
+	CollectionService:GetInstanceAddedSignal("WMStandIn"):Connect(addStandIn)
+	CollectionService:GetInstanceRemovedSignal("WMStandIn"):Connect(removeStandIn)
 	for _, m in ipairs(CollectionService:GetTagged("WMLook")) do
 		place(m)
 	end
 	CollectionService:GetInstanceAddedSignal("WMLook"):Connect(place)
-	CollectionService:GetInstanceAddedSignal("WMStandIn"):Connect(function(p)
-		if hidden[p:GetAttribute("StandIn")] then
-			hideStandIn(p)
-		end
-	end)
 	-- things that move (monsters, people, the windmill's sails) are followed every frame
 	RunService.RenderStepped:Connect(function()
 		for marker, d in pairs(dynamic) do
@@ -5299,7 +5326,7 @@ local C = Color3.fromRGB
 
 -- the loading screen reads these to show what is being built
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local STEPS, done = 16, 0
+local STEPS, done = 20, 0
 ReplicatedStorage:SetAttribute("WorldReady", false)
 local function step(name, fn)
 	ReplicatedStorage:SetAttribute("LoadStage", name)
@@ -5440,6 +5467,12 @@ step("Monsters", function()
 	for _, g in ipairs(Config.Guardians) do
 		Enemies.guardianLair(g, g.pos)
 	end
+	-- far camps can wake before the land under them is built: build it first
+	Enemies.ensureGround = function(pos)
+		if not Land.done then
+			Land.buildNear(pos, 160)
+		end
+	end
 	Enemies.onGuardianDefeated = function(def, pos)
 		Story.wardenFreed(def, pos)
 	end
@@ -5463,11 +5496,19 @@ step("Monsters", function()
 	Enemies.start()
 end)
 
-step("Spells", function()
+step("Grimoire", function()
 	Magic.start()
+end)
+step("Reagents", function()
 	Magic.plantReagents()
+end)
+step("Spells", function()
 	Spells.start()
+end)
+step("Merchants", function()
 	Village.start()
+end)
+step("Jobs", function()
 	Quests.start()
 end)
 step("Living world", function()
@@ -6100,6 +6141,9 @@ function Enemies.camp(kind, center, count, radius, opts)
 	end
 	local camp = { alive = {}, kind = kind, center = center, name = opts.name, crew = crew, awake = false }
 	local function fill()
+		if Enemies.ensureGround then
+			Enemies.ensureGround(center)
+		end
 		for i, k in ipairs(crew) do
 			if Config.Enemies[k] then
 				local a = i / #crew * math.pi * 2
@@ -6158,6 +6202,9 @@ function Enemies.guardianLair(def, pos)
 		while true do
 			task.wait(3)
 			if playerNear(pos, WAKE) then
+				if Enemies.ensureGround then
+					Enemies.ensureGround(pos)
+				end
 				local e = Enemies.spawn(def.id, pos, pos, def)
 				while not e.dead do
 					task.wait(2)
@@ -6184,8 +6231,12 @@ function Enemies.start()
 		if acc < 0.15 then
 			return
 		end
-		for _, e in pairs(Enemies.all) do
-			if not e.dead then
+		for model, e in pairs(Enemies.all) do
+			if not model.Parent or not e.root.Parent then
+				-- fell out of the world or was removed: it no longer counts as alive
+				e.dead = true
+				Enemies.all[model] = nil
+			elseif not e.dead then
 				local ok, err = pcall(think, e, acc)
 				if not ok then
 					warn("[Wizard Meadow] monster " .. e.cfg.name .. ": " .. tostring(err))
@@ -6300,7 +6351,7 @@ local function buildFromMesh(cf, folder, opts)
 	glow.Color = C(255, 160, 80)
 	glow.Range = 18
 	glow.Brightness = 1.6
-	glow.Shadows = true
+	glow.Shadows = false
 	glow.Parent = logs
 	local firePrompt = Util.prompt(logs, "Put out", "Fire", 0, 7)
 	firePrompt.Triggered:Connect(function()
@@ -6412,7 +6463,7 @@ function Houses.build(cf, folder, opts)
 	glow.Color = C(255, 160, 80)
 	glow.Range = 26
 	glow.Brightness = 1.6
-	glow.Shadows = true
+	glow.Shadows = false
 	glow.Parent = logs
 	local firePrompt = Util.prompt(logs, "Put out", "Fire", 0, 8)
 	firePrompt.Triggered:Connect(function()
@@ -6877,7 +6928,8 @@ local function flowers()
 				p.Transparency = 1
 			end
 			Magic.give(player, "flower", 1, true)
-			Net.notify(player, "Flowers (" .. (Magic.state[player].inv.flower or 0) .. "). Someone in a village might like these.", C(255, 200, 224))
+			local st = Magic.state[player]
+			Net.notify(player, "Flowers (" .. (st and st.inv.flower or 0) .. "). Someone in a village might like these.", C(255, 200, 224))
 			task.delay(120, function()
 				for _, p in ipairs(patch.parts) do
 					p.Transparency = 0
@@ -7200,6 +7252,9 @@ local function equip(player, i, slot)
 		end
 	end
 	slot = slot or 5
+	if type(slot) ~= "number" or slot ~= math.floor(slot) or slot < 1 or slot > 5 then
+		return false, "There are only five slots."
+	end
 	st.equip[slot] = i
 	Magic.push(player)
 	return true, Book.Spells[i].name .. " is in slot " .. slot .. "."
@@ -7246,9 +7301,14 @@ function Magic.plantReagents()
 			planted = planted + 1
 		end
 	end
-	if planted > 0 then
-		return
+	if planted == 0 then
+		Magic.scatterReagents(f)
 	end
+	Magic.startPicking()
+end
+
+-- the old hand-placed reagents, only if the world has none of its own
+function Magic.scatterReagents(f)
 	local T, L, H = Places.tower, Places.lake, Places.hollow
 	scatter("sunleaf", T, 40, 220, 16, f)
 	scatter("feather", T, 150, 360, 10, f)
@@ -7268,7 +7328,10 @@ function Magic.plantReagents()
 		scatter(id, Vector3.zero, 320, 470, 8, f)
 	end
 	scatter("ironore", Vector3.zero, 470, 530, 7, f)
-	-- picking: walk close; they grow back after a while
+end
+
+-- picking: walk close; they grow back after a while
+function Magic.startPicking()
 	task.spawn(function()
 		while true do
 			task.wait(0.25)
@@ -7276,7 +7339,8 @@ function Magic.plantReagents()
 				local root = Util.alive(player)
 				if root then
 					for _, n in ipairs(nodes) do
-						if n.up and (Vector3.new(root.Position.X, 0, root.Position.Z) - n.pos).Magnitude < 5 then
+						local dx, dz = root.Position.X - n.pos.X, root.Position.Z - n.pos.Z
+						if n.up and dx * dx + dz * dz < 25 and math.abs(root.Position.Y - n.pos.Y) < 12 then
 							n.up = false
 							n.stem.Transparency = 1
 							n.head.Transparency = 1
@@ -7339,7 +7403,20 @@ end
 
 function Magic.start()
 	local fn = Net.get("BookAction")
+	local lastAsk = {}
+	game:GetService("Players").PlayerRemoving:Connect(function(p)
+		lastAsk[p] = nil
+	end)
 	fn.OnServerInvoke = function(player, action, i, slot)
+		-- a few asks a second at most, and only spell numbers that exist
+		local now = os.clock()
+		if lastAsk[player] and now - lastAsk[player] < 0.15 then
+			return false, "One thing at a time."
+		end
+		lastAsk[player] = now
+		if action ~= "get" and (type(i) ~= "number" or i ~= math.floor(i) or not Book.Spells[i]) then
+			return false, "?"
+		end
 		if action == "study" then
 			return study(player, i)
 		elseif action == "equip" then
@@ -7682,15 +7759,31 @@ local function stat(player, name)
 	return player:FindFirstChild("leaderstats") and player.leaderstats:FindFirstChild(name)
 end
 
+-- players whose save could not be read: never written over, so a DataStore outage cannot wipe them
+local loadFailed, saving = {}, {}
 function Progress.load(player)
 	local data
 	if store then
-		local ok, res = pcall(function()
-			return store:GetAsync("p" .. player.UserId)
-		end)
+		local ok, res
+		for attempt = 1, 4 do
+			ok, res = pcall(function()
+				return store:GetAsync("p" .. player.UserId)
+			end)
+			if ok then
+				break
+			end
+			task.wait(attempt * 1.5)
+		end
 		if ok then
 			data = res
+		else
+			loadFailed[player] = true
+			warn("[Wizard Meadow] could not load " .. player.Name .. "'s save; it will not be written over this visit: " .. tostring(res))
+			Net.notify(player, "Your saved progress could not be loaded right now, so this visit will not be saved. Rejoin later to carry on.", C(255, 160, 130), "banner2")
 		end
+	end
+	if player.Parent == nil then
+		return
 	end
 	data = data or {}
 	-- attributes first, so the title screen can trust them as soon as leaderstats appears
@@ -7740,7 +7833,7 @@ function Progress.reset(player)
 end
 
 function Progress.save(player)
-	if not store or not stat(player, "Level") then
+	if not store or not stat(player, "Level") or loadFailed[player] or saving[player] then
 		return
 	end
 	local data = {
@@ -7755,9 +7848,21 @@ function Progress.save(player)
 		seenIntro = player:GetAttribute("SeenIntro"),
 		magic = Magic.save(player),
 	}
-	pcall(function()
-		store:SetAsync("p" .. player.UserId, data)
-	end)
+	data.version = 2
+	saving[player] = true
+	for attempt = 1, 3 do
+		local ok, err = pcall(function()
+			store:UpdateAsync("p" .. player.UserId, function()
+				return data
+			end)
+		end)
+		if ok then
+			break
+		end
+		warn("[Wizard Meadow] save failed for " .. player.Name .. " (try " .. attempt .. "): " .. tostring(err))
+		task.wait(attempt)
+	end
+	saving[player] = nil
 end
 
 function Progress.addGold(player, n)
@@ -7811,10 +7916,33 @@ function Progress.start()
 	for _, p in ipairs(Players:GetPlayers()) do
 		joined(p)
 	end
-	Players.PlayerRemoving:Connect(Progress.save)
-	game:BindToClose(function()
-		for _, p in ipairs(Players:GetPlayers()) do
+	local savedOnLeave = {}
+	Players.PlayerRemoving:Connect(function(p)
+		if not savedOnLeave[p] then
+			savedOnLeave[p] = true
 			Progress.save(p)
+		end
+		loadFailed[p] = nil
+		task.delay(30, function()
+			savedOnLeave[p] = nil
+		end)
+	end)
+	game:BindToClose(function()
+		-- every player at once, and wait for them all, so the server does not close mid-save
+		local left = 0
+		for _, p in ipairs(Players:GetPlayers()) do
+			if not savedOnLeave[p] then
+				savedOnLeave[p] = true
+				left = left + 1
+				task.spawn(function()
+					Progress.save(p)
+					left = left - 1
+				end)
+			end
+		end
+		local t0 = os.clock()
+		while left > 0 and os.clock() - t0 < 25 do
+			task.wait(0.2)
 		end
 	end)
 	-- a save every few minutes, in case
@@ -7833,6 +7961,7 @@ return Progress
 -- the one you are on), and Accept or Hand in. Progress is kept in each player's Grimoire state.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Net = require(script.Parent.Net)
+local Util = require(script.Parent.Util)
 local Magic = require(script.Parent.Magic)
 local Ach = require(script.Parent.Ach)
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
@@ -7937,7 +8066,10 @@ local function dialogFor(player, village)
 	return d
 end
 
+local talking = {}
 function Quests.open(player, village)
+	local root = Util.alive(player)
+	talking[player] = { village = village, at = root and root.Position, t = os.clock() }
 	Net.get("Dialog"):FireClient(player, dialogFor(player, village))
 end
 
@@ -8019,7 +8151,17 @@ function Quests.onCamp(player, kind)
 end
 
 function Quests.start()
+	game:GetService("Players").PlayerRemoving:Connect(function(p)
+		talking[p] = nil
+	end)
 	Net.get("QuestAction").OnServerInvoke = function(player, action, village)
+		-- only with the elder you are standing by
+		local tk = talking[player]
+		local root = Util.alive(player)
+		if type(action) ~= "string" or not tk or tk.village ~= village or not root or not tk.at or (root.Position - tk.at).Magnitude > 30 or os.clock() - tk.t > 600 then
+			Net.notify(player, "Talk to the elder first.", C(240, 180, 150))
+			return nil
+		end
 		return act(player, action, village)
 	end
 end
@@ -8870,8 +9012,14 @@ function Spells.start()
 	Net.get("Cast").OnServerEvent:Connect(function(player, slot, aim, origin)
 		local st = Magic.state[player]
 		local root = Util.alive(player)
-		if not st or not root or typeof(aim) ~= "Vector3" or type(slot) ~= "number" then
+		local function finite(v)
+			return typeof(v) == "Vector3" and v.X == v.X and v.Y == v.Y and v.Z == v.Z and math.abs(v.X) < 1e6 and math.abs(v.Y) < 1e6 and math.abs(v.Z) < 1e6
+		end
+		if not st or not root or not finite(aim) or type(slot) ~= "number" then
 			return
+		end
+		if not finite(origin) then
+			origin = nil
 		end
 		local i = st.equip[slot]
 		local spell = i and Book.Spells[i]
@@ -9213,7 +9361,11 @@ local Village = {}
 local C = Color3.fromRGB
 local M = Enum.Material
 
+-- who each player is trading with, and where: Buy only works there, from that village's goods
+local trading = {}
 local function openShop(player, village)
+	local root = Util.alive(player)
+	trading[player] = { village = village, at = root and root.Position, t = os.clock() }
 	local items = {}
 	for _, list in ipairs({ Config.Shop.common, Config.Shop[village] or {} }) do
 		for _, s in ipairs(list) do
@@ -9268,9 +9420,21 @@ function Village.build(name, center, opts)
 end
 
 function Village.start()
+	game:GetService("Players").PlayerRemoving:Connect(function(p)
+		trading[p] = nil
+	end)
 	Net.get("Buy").OnServerInvoke = function(player, id)
+		local tr = trading[player]
+		local root = Util.alive(player)
+		if not tr or not root or not tr.at or (root.Position - tr.at).Magnitude > 30 or os.clock() - tr.t > 600 then
+			return false, "Find a merchant first."
+		end
+		if tr.last and os.clock() - tr.last < 0.15 then
+			return false, "One at a time."
+		end
+		tr.last = os.clock()
 		local price
-		for _, list in pairs(Config.Shop) do
+		for _, list in ipairs({ Config.Shop.common, Config.Shop[tr.village] or {} }) do
 			for _, s in ipairs(list) do
 				if s.id == id then
 					price = s.price
@@ -9381,6 +9545,10 @@ function Waystones.start()
 		cooldown[player] = os.clock() + 4
 		Net.get("Fade"):FireClient(player, 1.2)
 		task.wait(0.6)
+		local Land = require(script.Parent.Land)
+		if not Land.done then
+			Land.buildNear(W.ways[i].pos, 200)
+		end
 		root = Util.alive(player)
 		if root then
 			local w = W.ways[i]

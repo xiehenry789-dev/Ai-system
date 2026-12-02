@@ -14,7 +14,11 @@ local Village = {}
 local C = Color3.fromRGB
 local M = Enum.Material
 
+-- who each player is trading with, and where: Buy only works there, from that village's goods
+local trading = {}
 local function openShop(player, village)
+	local root = Util.alive(player)
+	trading[player] = { village = village, at = root and root.Position, t = os.clock() }
 	local items = {}
 	for _, list in ipairs({ Config.Shop.common, Config.Shop[village] or {} }) do
 		for _, s in ipairs(list) do
@@ -69,9 +73,21 @@ function Village.build(name, center, opts)
 end
 
 function Village.start()
+	game:GetService("Players").PlayerRemoving:Connect(function(p)
+		trading[p] = nil
+	end)
 	Net.get("Buy").OnServerInvoke = function(player, id)
+		local tr = trading[player]
+		local root = Util.alive(player)
+		if not tr or not root or not tr.at or (root.Position - tr.at).Magnitude > 30 or os.clock() - tr.t > 600 then
+			return false, "Find a merchant first."
+		end
+		if tr.last and os.clock() - tr.last < 0.15 then
+			return false, "One at a time."
+		end
+		tr.last = os.clock()
 		local price
-		for _, list in pairs(Config.Shop) do
+		for _, list in ipairs({ Config.Shop.common, Config.Shop[tr.village] or {} }) do
 			for _, s in ipairs(list) do
 				if s.id == id then
 					price = s.price

@@ -124,7 +124,8 @@ local function flowers()
 				p.Transparency = 1
 			end
 			Magic.give(player, "flower", 1, true)
-			Net.notify(player, "Flowers (" .. (Magic.state[player].inv.flower or 0) .. "). Someone in a village might like these.", C(255, 200, 224))
+			local st = Magic.state[player]
+			Net.notify(player, "Flowers (" .. (st and st.inv.flower or 0) .. "). Someone in a village might like these.", C(255, 200, 224))
 			task.delay(120, function()
 				for _, p in ipairs(patch.parts) do
 					p.Transparency = 0

@@ -101,7 +101,7 @@ local function buildFromMesh(cf, folder, opts)
 	glow.Color = C(255, 160, 80)
 	glow.Range = 18
 	glow.Brightness = 1.6
-	glow.Shadows = true
+	glow.Shadows = false
 	glow.Parent = logs
 	local firePrompt = Util.prompt(logs, "Put out", "Fire", 0, 7)
 	firePrompt.Triggered:Connect(function()
@@ -213,7 +213,7 @@ function Houses.build(cf, folder, opts)
 	glow.Color = C(255, 160, 80)
 	glow.Range = 26
 	glow.Brightness = 1.6
-	glow.Shadows = true
+	glow.Shadows = false
 	glow.Parent = logs
 	local firePrompt = Util.prompt(logs, "Put out", "Fire", 0, 8)
 	firePrompt.Triggered:Connect(function()
