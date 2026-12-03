@@ -132,9 +132,57 @@ local function groundH(x, z)
 	return h
 end
 
--- the height of the ground at (x, z), in studs
-function Ground.h(x, z)
+-- ── the realms ──
+-- The meadow is the hub; each biome has been torn off into a realm of its own far away (see
+-- WorldData.realms): a point in a realm is the browser game's point plus that realm's offset.
+local REALMS = W.realms
+Ground.realms = REALMS
+-- which realm (1 = the meadow, 2-13 the biomes in order) a point in the Roblox world is in, if any
+function Ground.realmAt(x, z)
+	for i, r in ipairs(REALMS) do
+		local o, b = r.offset, r.bbox
+		if x >= b[1] + o.X and x <= b[2] + o.X and z >= b[3] + o.Z and z <= b[4] + o.Z then
+			return i, r
+		end
+	end
+	return nil
+end
+-- the browser game's own point (in studs) for a point in the Roblox world
+function Ground.toOriginal(x, z)
+	local i, r = Ground.realmAt(x, z)
+	if r then
+		return x - r.offset.X, z - r.offset.Z, i, r.offset
+	end
+	return x, z, nil, Vector3.zero
+end
+-- which realm a point of the browser game's world (in metres) belongs to, and by how much it wins
+local aw = table.create(12, 0)
+function Ground.assign(xm, zm)
+	local o = biomeW(xm, zm, aw)
+	local best, second, bi = 1 - o, -1, 1
+	for i = 1, 12 do
+		local v = aw[i]
+		if v > best then
+			second, best, bi = best, v, i + 1
+		elseif v > second then
+			second = v
+		end
+	end
+	if bi ~= 1 and 1 - o > second then
+		second = 1 - o
+	end
+	return bi, best - second
+end
+
+-- the height of the ground in the browser game's own world, in studs
+function Ground.hOriginal(x, z)
 	return groundH(x / 3, z / 3) * 3
+end
+
+-- the height of the ground at (x, z) of the Roblox world, in studs
+function Ground.h(x, z)
+	local ox, oz, _, off = Ground.toOriginal(x, z)
+	return groundH(ox / 3, oz / 3) * 3 + off.Y
 end
 
 -- the same point on the ground
@@ -144,7 +192,7 @@ end
 
 -- which biome (1-12) is strongest at (x, z), and how strong; 0 in the meadow
 local wb = table.create(12, 0)
-function Ground.biome(x, z)
+function Ground.biomeOriginal(x, z)
 	local o = biomeW(x / 3, z / 3, wb)
 	local best, bi = 0, 0
 	for i = 1, 12 do
@@ -153,6 +201,11 @@ function Ground.biome(x, z)
 		end
 	end
 	return bi, best, o
+end
+-- the same for a point of the Roblox world
+function Ground.biome(x, z)
+	local ox, oz = Ground.toOriginal(x, z)
+	return Ground.biomeOriginal(ox, oz)
 end
 
 -- water levels, in studs

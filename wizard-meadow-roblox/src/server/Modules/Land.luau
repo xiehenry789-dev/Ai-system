@@ -1,8 +1,10 @@
--- The land itself: the browser game's whole world as Roblox terrain, from the same height
--- formula (Shared/Ground): the meadow, the twelve biomes round it, the lake, the swamp's pools,
--- the sea beyond the Coral Coast and the mountain wall at the edge. Each biome gets its own
--- ground, steep slopes turn to rock, and the paths are worn into the grass.
--- Built in chunks, nearest the tower first, so the meadow is ready while the far lands fill in.
+-- The land itself, from the browser game's own height formula (Shared/Ground), torn into realms:
+-- the meadow is a floating island in the middle of everything, and each biome is a realm of its
+-- own far away, reached through the portals round the meadow's rim. Most realms float in their
+-- own sky with ragged rock beneath them; Prism Peaks and the Skyreach Highlands drift high above
+-- the clouds; the Fungal Deep and the Gloamwood lie in great caverns under a ceiling of stone.
+-- Each realm keeps its own ground, its water, its lava and its worn paths.
+-- Built in chunks, the meadow first, so there is ground to stand on while the realms fill in.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Ground = require(Shared:WaitForChild("Ground"))
@@ -24,7 +26,6 @@ local COLORS = {
 local RES = 4 -- voxel size
 local STEP = 8 -- heights are worked out every 8 studs and blended between
 local CHUNK = 128 -- studs per chunk side
-local R = Ground.RADIUS + 360 -- out past the edge, where the mountains close the world in
 
 -- the worn paths, as segments in studs
 local SEG = {}
@@ -53,7 +54,7 @@ local function waterAt(x, z, h)
 	if (x - LAKE.X) ^ 2 + (z - LAKE.Z) ^ 2 < LAKE_R * LAKE_R and h < Ground.WATER_Y then
 		return Ground.WATER_Y
 	end
-	local bi, w = Ground.biome(x, z)
+	local bi, w = Ground.biomeOriginal(x, z)
 	if bi == 4 and w > 0.35 and h < Ground.SWAMP_Y then
 		return Ground.SWAMP_Y
 	end
@@ -75,18 +76,26 @@ local function lavaAt(x, z)
 	return false
 end
 
-local function buildChunk(T, cx, cz)
-	-- heights on a coarse grid, one cell of margin all round for slopes
+-- one chunk of one realm
+local function buildChunk(T, cx, cz, ri)
+	local realm = Ground.realms[ri]
+	if not realm then
+		return
+	end
+	local off = realm.offset
+	local under = realm.kind == "under"
+	local ox0, oz0 = cx - off.X, cz - off.Z
+	-- heights of the browser game's world on a coarse grid, one cell of margin all round
 	local n = CHUNK / STEP
 	local hs = {}
 	for i = -1, n + 1 do
 		hs[i] = {}
 		for k = -1, n + 1 do
-			hs[i][k] = Ground.h(cx + i * STEP, cz + k * STEP)
+			hs[i][k] = Ground.hOriginal(ox0 + i * STEP, oz0 + k * STEP)
 		end
 	end
 	local function hAt(x, z)
-		local fx, fz = (x - cx) / STEP, (z - cz) / STEP
+		local fx, fz = (x - ox0) / STEP, (z - oz0) / STEP
 		local i, k = math.floor(fx), math.floor(fz)
 		local tx, tz = fx - i, fz - k
 		i, k = math.clamp(i, -1, n), math.clamp(k, -1, n)
@@ -97,35 +106,61 @@ local function buildChunk(T, cx, cz)
 	local cols = CHUNK / RES
 	local hmin, hmax = math.huge, -math.huge
 	local col = {}
+	local any = false
+	local maxR = W.consts.PLAY_R * 3
 	for i = 1, cols do
 		col[i] = {}
 		for k = 1, cols do
-			local x, z = cx + (i - 0.5) * RES, cz + (k - 0.5) * RES
-			local h = hAt(x, z)
-			local slope = math.max(math.abs(hAt(x + RES, z) - hAt(x - RES, z)), math.abs(hAt(x, z + RES) - hAt(x, z - RES))) / (2 * RES)
-			local lo = math.min(hAt(x + RES, z), hAt(x - RES, z), hAt(x, z + RES), hAt(x, z - RES), h)
-			local bi, bw = Ground.biome(x, z)
-			local mat = (bi > 0 and bw > 0.5) and BIOME_MAT[bi] or M.Grass
-			if bi > 0 and bw <= 0.5 and bw > 0.2 then
-				-- the edge of a biome: its ground in patches
-				mat = (math.noise(x / 40, z / 40) + bw - 0.35 > 0) and BIOME_MAT[bi] or M.Grass
+			local x, z = ox0 + (i - 0.5) * RES, oz0 + (k - 0.5) * RES
+			local who, margin = Ground.assign(x / 3, z / 3)
+			local inside = who == ri and margin >= 0.06 and x * x + z * z < maxR * maxR
+			local c = nil
+			if inside then
+				local h = hAt(x, z)
+				local slope = math.max(math.abs(hAt(x + RES, z) - hAt(x - RES, z)), math.abs(hAt(x, z + RES) - hAt(x, z - RES))) / (2 * RES)
+				local bi, bw = Ground.biomeOriginal(x, z)
+				local mat = (bi > 0 and bw > 0.5) and BIOME_MAT[bi] or M.Grass
+				if bi > 0 and bw <= 0.5 and bw > 0.2 then
+					mat = (math.noise(x / 40, z / 40) + bw - 0.35 > 0) and BIOME_MAT[bi] or M.Grass
+				end
+				if slope > 0.9 then
+					mat = (bi == 1) and M.Glacier or M.Rock
+				elseif nearPath(x, z) then
+					mat = (bi == 1 and bw > 0.5) and M.Snow or (bi == 3 and bw > 0.5) and M.Sandstone or M.Ground
+				end
+				if lavaAt(x, z) then
+					mat = M.CrackedLava
+				end
+				local water = waterAt(x, z, h)
+				if water and (mat == M.Grass or mat == M.LeafyGrass) then
+					mat = M.Mud
+				end
+				-- the island's edge falls away, and rock hangs underneath, deeper towards the middle
+				local e = math.clamp((margin - 0.06) / 0.14, 0, 1)
+				local top = h - (1 - e) ^ 2 * (under and 6 or 36)
+				local depth = under and 12 or (10 + 70 * e + math.noise(x / 60, z / 60) * 14)
+				c = { h = top + off.Y, lo = top - depth + off.Y, mat = mat, water = water and (water + off.Y), rock = top - 8 + off.Y }
+				if under then
+					-- the cavern roof, high and uneven, with a wall where the realm ends
+					local ceil = h + 80 + math.noise(x / 110, z / 110) * 55 + (1 - e) * -40
+					c.ceil = ceil + off.Y
+					c.ceilTop = ceil + 26 + off.Y
+				end
+			elseif under and ((who == ri and margin > -0.02) or (who ~= ri and margin < 0.08)) and x * x + z * z < (maxR + 90) ^ 2 then
+				-- just outside a cavern: solid rock from below the floor to above the roof
+				local h = hAt(x, z)
+				c = { wall = true, lo = h - 30 + off.Y, h = h + 140 + off.Y }
 			end
-			if slope > 0.9 then
-				mat = (bi == 1) and M.Glacier or M.Rock
-			elseif nearPath(x, z) then
-				mat = (bi == 1 and bw > 0.5) and M.Snow or (bi == 3 and bw > 0.5) and M.Sandstone or M.Ground
+			col[i][k] = c
+			if c then
+				any = true
+				hmin = math.min(hmin, c.lo)
+				hmax = math.max(hmax, c.ceilTop or c.h, c.water or c.h)
 			end
-			if lavaAt(x, z) then
-				mat = M.CrackedLava
-			end
-			local water = waterAt(x, z, h)
-			if water and (mat == M.Grass or mat == M.LeafyGrass) then
-				mat = M.Mud
-			end
-			col[i][k] = { h = h, lo = lo - 10, mat = mat, water = water }
-			hmin = math.min(hmin, lo - 10)
-			hmax = math.max(hmax, water or h, h)
 		end
+	end
+	if not any then
+		return
 	end
 	local y0 = math.floor(hmin / RES) * RES
 	local y1 = math.ceil((hmax + 1) / RES) * RES
@@ -139,19 +174,29 @@ local function buildChunk(T, cx, cz)
 		end
 		for k = 1, cols do
 			local c = col[i][k]
-			for j = 1, ny do
-				local yb = y0 + (j - 1) * RES
-				if yb + RES <= c.h then
-					if yb + RES > c.lo then
+			if c then
+				for j = 1, ny do
+					local yb = y0 + (j - 1) * RES
+					if c.wall then
+						if yb >= c.lo and yb < c.h then
+							mi[j][k] = M.Rock
+							oi[j][k] = 1
+						end
+					elseif yb + RES <= c.h then
+						if yb + RES > c.lo then
+							mi[j][k] = yb + RES <= c.rock and M.Rock or c.mat
+							oi[j][k] = 1
+						end
+					elseif yb < c.h then
 						mi[j][k] = c.mat
+						oi[j][k] = math.clamp((c.h - yb) / RES, 0.05, 1)
+					elseif c.water and yb < c.water then
+						mi[j][k] = M.Water
 						oi[j][k] = 1
+					elseif c.ceil and yb + RES > c.ceil and yb < c.ceilTop then
+						mi[j][k] = M.Rock
+						oi[j][k] = yb >= c.ceil and 1 or math.clamp((yb + RES - c.ceil) / RES, 0.05, 1)
 					end
-				elseif yb < c.h then
-					mi[j][k] = c.mat
-					oi[j][k] = math.clamp((c.h - yb) / RES, 0.05, 1)
-				elseif c.water and yb < c.water then
-					mi[j][k] = M.Water
-					oi[j][k] = 1
 				end
 			end
 		end
@@ -161,33 +206,48 @@ local function buildChunk(T, cx, cz)
 	T:WriteVoxels(region, RES, mats, occ)
 end
 
-function Land.build(onProgress)
-	local T = workspace.Terrain
+local function colours(T)
 	for mat, c in pairs(COLORS) do
 		pcall(function()
 			T:SetMaterialColor(mat, c)
 		end)
 	end
-	-- every chunk inside the world's edge, nearest the start first
+end
+
+-- the chunks of one realm, in the Roblox world's coordinates
+local function chunksOf(ri)
+	local r = Ground.realms[ri]
+	local b, o = r.bbox, r.offset
 	local list = {}
-	local start = W.places.start.pos
-	local half = math.ceil(R / CHUNK)
-	for i = -half, half - 1 do
-		for k = -half, half - 1 do
-			local cx, cz = i * CHUNK, k * CHUNK
-			local mx, mz = cx + CHUNK / 2, cz + CHUNK / 2
-			if mx * mx + mz * mz < (R + CHUNK) ^ 2 then
-				table.insert(list, { cx, cz, (mx - start.X) ^ 2 + (mz - start.Z) ^ 2 })
-			end
+	for i = math.floor((b[1] + o.X) / CHUNK), math.floor((b[2] + o.X) / CHUNK) do
+		for k = math.floor((b[3] + o.Z) / CHUNK), math.floor((b[4] + o.Z) / CHUNK) do
+			table.insert(list, { i * CHUNK, k * CHUNK, ri })
 		end
 	end
-	table.sort(list, function(a, b)
-		return a[3] < b[3]
+	return list
+end
+
+function Land.build(onProgress)
+	local T = workspace.Terrain
+	colours(T)
+	-- the meadow first, then each realm in the order you can reach them
+	local order = {}
+	for ri = 1, #Ground.realms do
+		table.insert(order, ri)
+	end
+	table.sort(order, function(a, b)
+		return (Ground.realms[a].unlock or 0) < (Ground.realms[b].unlock or 0)
 	end)
+	local list = {}
+	for _, ri in ipairs(order) do
+		for _, c in ipairs(chunksOf(ri)) do
+			table.insert(list, c)
+		end
+	end
 	Land.chunks = #list
 	local t0 = os.clock()
 	for idx, c in ipairs(list) do
-		local ok, err = pcall(buildChunk, T, c[1], c[2])
+		local ok, err = pcall(buildChunk, T, c[1], c[2], c[3])
 		if not ok then
 			warn("[Wizard Meadow] land chunk " .. c[1] .. "," .. c[2] .. " failed: " .. tostring(err))
 		end
@@ -203,19 +263,19 @@ function Land.build(onProgress)
 	Land.done = true
 end
 
--- the meadow round the tower, built straight away so players can stand on it at once
+-- the land round one spot, straight away (the meadow at the start; a realm when someone arrives)
 function Land.buildNear(center, radius)
 	local T = workspace.Terrain
-	for mat, c in pairs(COLORS) do
-		pcall(function()
-			T:SetMaterialColor(mat, c)
-		end)
+	colours(T)
+	local ri = Ground.realmAt(center.X, center.Z)
+	if not ri then
+		return
 	end
 	local half = math.ceil(radius / CHUNK)
 	local ci, ck = math.floor(center.X / CHUNK), math.floor(center.Z / CHUNK)
 	for i = ci - half, ci + half do
 		for k = ck - half, ck + half do
-			pcall(buildChunk, T, i * CHUNK, k * CHUNK)
+			pcall(buildChunk, T, i * CHUNK, k * CHUNK, ri)
 		end
 	end
 end

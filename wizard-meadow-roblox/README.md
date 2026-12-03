@@ -12,9 +12,19 @@ If something goes wrong, open **View > Output**. Each part of the game starts on
 
 To keep progress between visits in a published game, turn on **Game Settings > Security > Enable Studio Access to API Services**. Saving to DataStore is wrapped so it fails quietly when that is off.
 
-## The whole world of the browser game
+## The realms
 
-The Roblox world is now the browser game's world, at the same places and the same size (its metres x 3 = studs, so it is about 10,000 studs across):
+The world is the browser game's, torn into realms. Meadowvale (the tower, Brookhollow, Eastmere, the lake, Crown Hollow) is a floating island in the middle of everything. Round its rim stand twelve portal arches, each facing out towards its realm, with its name and the level it asks for. Each of the browser game's twelve biomes is a realm of its own, far away:
+
+- **Floating realms** in their own skies, with rock hanging beneath: Frostpeak Tundra (level 3), Mirefen Swamp (4), Sunscorch Desert (5), Ember Wastes (6), Verdant Wilds (8), Redrock Canyon (10), Coral Coast (13), Obsidian Caldera (16).
+- **Above the clouds**: Prism Peaks (11) and the Skyreach Highlands (14), 1,800 studs up.
+- **Beneath the world**: the Gloamwood (7) and the Fungal Deep (12), great caverns under a ceiling of rock, lit by glowing crystals.
+
+Each realm keeps the browser game's ground, scenery, villages, camps, guardian, waystones, chests and reagents. Stepping into one changes the air (its own haze and colour) and brings its weather (snow, embers, blowing sand, spores, fireflies, mist...). A portal home waits where you arrive; falling off the edge of a realm, the void throws you back. The map (M) shows every realm where it once lay, with the portals and where you are.
+
+The realms are worked out in `tools/gen_world.py` (which realm each point belongs to, and each realm's offset); `Shared/Ground` maps any point back to the browser game's own world, and `Server/Modules/Land` builds the islands and caverns.
+
+The land and everything on it come from the browser game (its metres x 3 = studs):
 
 - **The land** (`src/shared/Ground.luau`, `src/server/Modules/Land.luau`): the same height formula as the browser game, so the meadow, the twelve biomes round it (Frostpeak Tundra, Ember Wastes, Sunscorch Desert, Mirefen Swamp, Prism Peaks, Redrock Canyon, Verdant Wilds, Gloamwood, Skyreach Highlands, Obsidian Caldera with Mount Cinder, Coral Coast, Fungal Deep), the lake, the swamp's pools, the sea and the mountains at the edge all match. The meadow is built before you spawn; the rest fills in while you play.
 - **Buildings** (`src/server/Modules/Blocks.luau`): every block the browser game builds its houses, keeps, temples, forts, camps and ruins from, as parts you cannot walk through.
@@ -39,7 +49,9 @@ To update the models after changing the browser game: splice `tools/export_model
 
 | | |
 |---|---|
-| **World** | The browser game's whole map: the meadow with the Old Tower, the lake, the windmill and Crown Hollow, and the twelve biomes round it, each with its own ground, scenery, camps and village. Walking into a new land shows its name and changes the colour of the air. A day and night cycle (20 minutes), and lanterns that light at dusk. |
+| **World** | Meadowvale, a floating island, and twelve realms through the portals on its rim (see The realms above). A day and night cycle (20 minutes), and lanterns that light at dusk. |
+| **Spells** (feel) | Every shot flies dead straight and fast, drawn by your own game: glowing cores with trails and sparks, explosions with a flash, a shockwave, smoke, flying debris and scorch marks, a shake when it goes off near you, crackling lightning, beams, breath, spinning rune circles, monsters that flash white when hit with the damage popping out, and sounds. |
+| **Using things** | Look at something you can use: it is outlined and "[E] ..." appears under the crosshair; E (X on a gamepad) uses it. 107 treasure chests hidden across the realms. |
 | **World map (M)** | The whole land drawn from its heights and biomes, with every village, camp (and its level), guardian, waystone and landmark, and you. Scroll to zoom, drag to move. |
 | **Waystones** | 24 of them, where the browser game has them. Touch one to attune; then click it on the map to travel there. |
 | **Villages** | Brookhollow, Eastmere, Hearthmoor, Sandhaven, Redrock, Verdance, Highwatch, Cinderholm, Saltmere and Sporewick, each with its own houses, villagers and a merchant; Brookhollow and Eastmere have elders with jobs. |

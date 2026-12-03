@@ -40,12 +40,13 @@ Config.Places = {
 	well = W.places.well.pos,
 	mill = W.places.mill.pos,
 	start = W.places.start.pos,
-	rift = W.places.rift.pos,
+	rift = nil, -- set below, once Ground is loaded: in the meadow, behind Crown Hollow
 	camps = {},
 }
 for _, c in ipairs(W.camps) do
 	table.insert(Config.Places.camps, c.pos)
 end
+Config.Places.rift = Ground.at(W.places.crown.pos + Vector3.new(-110, 0, 120))
 
 -- Every creature fights differently, and wears its model from the browser game (mesh).
 -- style: melee, lunge (leaps at you), ranged (keeps its distance and shoots), tank (slams the ground).
@@ -169,8 +170,9 @@ Config.Story = {
 		intro = { "Long ago, the wards of Meadowvale kept the dark out.", "Then, one by one, they went quiet.", "And things came up out of the ground.", "Beneath the Old Tower, a young wizard slept through all of it.", "Until a fairy named Pip decided that was enough sleeping." } },
 	{ id = "hollow", title = "Crown Hollow", objective = "Defeat the Hollow King in the south",
 		intro = { "To the south lies a hollow where nothing grows.", "Something waits there, wearing a crown." } },
-	{ id = "wards", title = "The Wardens", objective = "Free the three Wardens and relight their ward stones",
-		intro = { "The King is gone, but the wards are still dark.", "Each stone is held by a Warden gone wild. Free them, and the stones will remember how to burn." } },
+	{ id = "wards", title = "The Wardens", objective = "Free the three Wardens and relight their ward stones (portals on the meadow's rim)",
+		intro = { "The King is gone, but the wards are still dark.", "When they failed, the lands round Meadowvale were torn away into realms of their own.", "Rimefang waits in Frostpeak Tundra, Mother Mire in the Mirefen Swamp, and the Bone Tyrant in the caverns of the Gloamwood.",
+			"The portals on the meadow's rim still open. Free the Wardens, and the stones will remember how to burn." } },
 	{ id = "free", title = "Meadowvale", objective = "The wards are lit. The Rift has opened behind Crown Hollow.",
 		intro = { "One by one, the old stones remembered how to burn.", "And for the first time in a long time, Meadowvale slept soundly." } },
 }

@@ -7,7 +7,7 @@ local C = Color3.fromRGB
 
 -- the loading screen reads these to show what is being built
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local STEPS, done = 21, 0
+local STEPS, done = 22, 0
 ReplicatedStorage:SetAttribute("WorldReady", false)
 local function step(name, fn)
 	ReplicatedStorage:SetAttribute("LoadStage", name)
@@ -205,6 +205,11 @@ step("Lore", function()
 end)
 step("Rift", function()
 	Rift.build()
+end)
+step("Portals", function()
+	local Portals = require(Modules.Portals)
+	Portals.build()
+	Portals.start()
 end)
 step("Waystones", function()
 	local Waystones = require(Modules.Waystones)

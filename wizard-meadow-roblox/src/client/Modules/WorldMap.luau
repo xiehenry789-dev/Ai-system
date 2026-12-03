@@ -35,8 +35,8 @@ end
 -- the map picture: colours worked out from the land, a few rows at a time
 local pixels, ready = nil, false
 local function colourAt(x, z)
-	local h = Ground.h(x, z)
-	local bi, w = Ground.biome(x, z)
+	local h = Ground.hOriginal(x, z)
+	local bi, w = Ground.biomeOriginal(x, z)
 	local col = bi > 0 and MEADOW:Lerp(LAND[bi], math.clamp(w * 1.6, 0, 1)) or MEADOW
 	local lake = Ground.LAKE
 	if ((x - lake.X) ^ 2 + (z - lake.Z) ^ 2 < ((W.consts.LAKE_WR + 4) * 3) ^ 2 and h < Ground.WATER_Y) or (bi == 4 and w > 0.35 and h < Ground.SWAMP_Y) or ((bi == 11 or x * x + z * z > (1380 * 3) ^ 2) and h < Ground.SEA_Y) then
@@ -48,12 +48,13 @@ local function colourAt(x, z)
 		end
 	end
 	-- light from the north-west
-	local dx = Ground.h(x + 12, z) - h
-	local dz = Ground.h(x, z + 12) - h
+	local dx = Ground.hOriginal(x + 12, z) - h
+	local dz = Ground.hOriginal(x, z + 12) - h
 	local shade = math.clamp(1 - (dx + dz) * 0.035, 0.6, 1.3)
-	-- beyond the edge of the world: dark
-	if x * x + z * z > (W.consts.PLAY_R * 3) ^ 2 then
-		shade = shade * 0.45
+	-- between the realms there is only the void
+	local who, margin = Ground.assign(x / 3, z / 3)
+	if x * x + z * z > (W.consts.PLAY_R * 3) ^ 2 or margin < 0.06 then
+		return Color3.fromRGB(14, 16, 26)
 	end
 	return Color3.new(math.clamp(col.R * shade, 0, 1), math.clamp(col.G * shade, 0, 1), math.clamp(col.B * shade, 0, 1))
 end
@@ -88,7 +89,9 @@ function WorldMap.start(HUD)
 	local drawing = new("TextLabel", { Size = UDim2.new(1, 0, 0, 40), Position = UDim2.new(0, 0, 0.5, -20), BackgroundTransparency = 1, Font = Enum.Font.Fantasy, TextSize = 26,
 		TextColor3 = C(246, 236, 214), Text = "Drawing the map...", ZIndex = 20 }, bg)
 	new("TextLabel", { Size = UDim2.new(1, 0, 0, 44), Position = UDim2.fromOffset(0, 18), BackgroundTransparency = 1, Font = Enum.Font.Fantasy, TextSize = 34, TextColor3 = C(246, 236, 214),
-		TextStrokeTransparency = 0.4, Text = "Meadowvale", ZIndex = 20 }, bg)
+		TextStrokeTransparency = 0.4, Text = "The Realms of Meadowvale", ZIndex = 20 }, bg)
+	local where = new("TextLabel", { Size = UDim2.new(1, 0, 0, 24), Position = UDim2.fromOffset(0, 62), BackgroundTransparency = 1, Font = Enum.Font.Merriweather, TextSize = 18, TextColor3 = C(232, 222, 200),
+		TextStrokeTransparency = 0.5, Text = "", ZIndex = 20 }, bg)
 	new("TextLabel", { Size = UDim2.new(1, -40, 0, 22), Position = UDim2.new(0, 20, 1, -34), BackgroundTransparency = 1, Font = Enum.Font.Merriweather, TextSize = 15,
 		TextColor3 = C(232, 222, 200), TextStrokeTransparency = 0.5, TextXAlignment = Enum.TextXAlignment.Left,
 		Text = "Scroll to zoom · drag to move · click a blue waystone to travel there · M to close", ZIndex = 20 }, bg)
@@ -129,8 +132,10 @@ function WorldMap.start(HUD)
 	end)
 
 	-- markers, placed by world position (0..1 across the map)
+	-- the map shows every realm where it once lay, so places in a realm are drawn at their old spot
 	local function at(pos)
-		return UDim2.fromScale((pos.X + EXTENT) / (EXTENT * 2), (pos.Z + EXTENT) / (EXTENT * 2))
+		local x, z = Ground.toOriginal(pos.X, pos.Z)
+		return UDim2.fromScale((x + EXTENT) / (EXTENT * 2), (z + EXTENT) / (EXTENT * 2))
 	end
 	local labels = {}
 	local function label(pos, text, opts)
@@ -160,6 +165,12 @@ function WorldMap.start(HUD)
 	end
 	for _, g in ipairs(Config.Guardians) do
 		icon(g.pos, "★", C(255, 138, 58), 18, g.name)
+	end
+	for ri = 2, #Ground.realms do
+		local r = Ground.realms[ri]
+		if r.portal then
+			icon(Vector3.new(r.portal.X, 0, r.portal.Z), "◎", C(200, 160, 255), 16, "Portal to " .. r.name .. " · Lv " .. r.unlock)
+		end
 	end
 	local P = Config.Places
 	for _, l in ipairs({ { P.tower, "Old Tower" }, { P.hollow, "Crown Hollow" }, { P.lake, "Mirror Lake" }, { P.stones, "Standing Stones" }, { P.rift, "The Rift" }, { P.start, "Start" } }) do
@@ -243,7 +254,8 @@ function WorldMap.start(HUD)
 		local char = player.Character
 		local root = char and char:FindFirstChild("HumanoidRootPart")
 		if root then
-			view.x, view.z = root.Position.X * 0.5, root.Position.Z * 0.5
+			local x, z = Ground.toOriginal(root.Position.X, root.Position.Z)
+			view.x, view.z = x * 0.5, z * 0.5
 		end
 		view.zoom = 2.4
 		apply()
@@ -254,6 +266,8 @@ function WorldMap.start(HUD)
 			local r = c and c:FindFirstChild("HumanoidRootPart")
 			if r then
 				me.Position = at(r.Position)
+				local _, realm = Ground.realmAt(r.Position.X, r.Position.Z)
+				where.Text = "You are in " .. (realm and realm.name or "the void")
 				local look = workspace.CurrentCamera.CFrame.LookVector
 				me.Rotation = math.deg(math.atan2(look.X, -look.Z))
 			end
