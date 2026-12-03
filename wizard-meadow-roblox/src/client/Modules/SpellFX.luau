@@ -345,6 +345,43 @@ function HANDLERS.cone(origin, dir, color, school)
 	Debris:AddItem(holder, 1.2)
 	shake(origin, 0.25)
 end
+-- a monster has noticed you
+function HANDLERS.alert(model, pos)
+	local holder = part({ Transparency = 1, Size = Vector3.one * 0.2, Position = pos })
+	local g = Instance.new("BillboardGui")
+	g.Size = UDim2.fromOffset(40, 60)
+	g.AlwaysOnTop = true
+	g.MaxDistance = 160
+	g.Parent = holder
+	local t = Instance.new("TextLabel")
+	t.Size = UDim2.fromScale(1, 1)
+	t.BackgroundTransparency = 1
+	t.Text = "!"
+	t.TextColor3 = C(255, 70, 50)
+	t.TextStrokeTransparency = 0
+	t.Font = Enum.Font.FredokaOne
+	t.TextScaled = true
+	t.Parent = g
+	local sc = Instance.new("UIScale")
+	sc.Scale = 0.2
+	sc.Parent = t
+	TweenService:Create(sc, TweenInfo.new(0.25, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+	TweenService:Create(t, TweenInfo.new(0.4, Enum.EasingStyle.Linear, Enum.EasingDirection.In, 0, false, 0.9), { TextTransparency = 1, TextStrokeTransparency = 1 }):Play()
+	-- it follows the monster for the moment it shows
+	local conn
+	conn = RunService.RenderStepped:Connect(function()
+		local root = model and model.Parent and model.PrimaryPart
+		if root then
+			holder.Position = root.Position + Vector3.new(0, (pos - root.Position).Y, 0)
+		end
+	end)
+	task.delay(1.4, function()
+		conn:Disconnect()
+		holder:Destroy()
+	end)
+	sound(SFX.zap, pos, 0.4, 1.6)
+end
+
 -- a monster takes a hit: it flashes, the number pops out of it
 function HANDLERS.hit(model, pos, amount, color, killed)
 	require(script.Parent:WaitForChild("MonsterRig")).hit(model)

@@ -117,12 +117,34 @@ function Enemies.spawn(kind, pos, home, guardian)
 end
 
 -- numbers that pop out of whatever you hit
+-- a monster turns on a player: a "!" over its head on everyone's screen
+function Enemies.provoke(e, player)
+	if e.dead or e.aggroOn == player then
+		return
+	end
+	local fresh = e.aggroOn == nil
+	e.aggroOn = player
+	if fresh then
+		Net.get("FX"):FireAllClients("alert", e.model, e.root.Position + Vector3.new(0, e.size.Y / 2 + 3, 0))
+	end
+end
+
 function Enemies.damage(e, amount, player, color)
 	if e.dead then
 		return
 	end
 	e.lastHit = player
-	e.aggroOn = player
+	if player then
+		-- hit one and it comes for you, and so does the rest of its camp
+		Enemies.provoke(e, player)
+		if e.camp then
+			for _, mate in ipairs(e.camp.alive) do
+				if mate ~= e and not mate.dead and not mate.aggroOn and (mate.root.Position - e.root.Position).Magnitude < 120 then
+					Enemies.provoke(mate, player)
+				end
+			end
+		end
+	end
 	if e.iced and e.frozenUntil and os.clock() < e.frozenUntil then
 		amount = amount * 1.5
 	end
@@ -315,6 +337,9 @@ function SPECIALS.summon(e)
 		local a = k / #adds * math.pi * 2
 		local add = Enemies.spawn(kind, e.root.Position + Vector3.new(math.cos(a) * 14, -e.hum.HipHeight, math.sin(a) * 14), e.home)
 		add.summoner = e
+		if e.aggroOn then
+			Enemies.provoke(add, e.aggroOn)
+		end
 	end
 end
 
@@ -353,27 +378,49 @@ local function think(e, dt)
 	e.cd = e.cd - dt
 	e.special = e.special - dt
 	local cfg = e.cfg
-	local best, bd, bhum
-	for _, player in ipairs(Players:GetPlayers()) do
-		local root, hum = Util.alive(player)
-		if root then
-			local d = (root.Position - e.root.Position).Magnitude
-			if d < (e.aggroOn == player and cfg.aggro * 1.6 or cfg.aggro) and (not bd or d < bd) then
-				best, bd, bhum = root, d, hum
+	-- monsters mind their own business until you hit one or walk right up to it; once they are
+	-- after you they chase a long way, and give up and go home if you get far enough away
+	local notice = math.max(22, (e.size.X + e.size.Z) / 2 + 16) + ((cfg.boss or e.guardian) and 20 or 0)
+	local chase = math.max(cfg.aggro * 1.4, 90)
+	if e.aggroOn then
+		local root = Util.alive(e.aggroOn)
+		if not root or (root.Position - e.root.Position).Magnitude > chase then
+			e.aggroOn = nil
+		end
+	end
+	if not e.aggroOn then
+		for _, player in ipairs(Players:GetPlayers()) do
+			local root = Util.alive(player)
+			if root and (root.Position - e.root.Position).Magnitude < notice then
+				Enemies.provoke(e, player)
+				break
 			end
 		end
 	end
+	local best, bd, bhum
+	if e.aggroOn then
+		best, bhum = Util.alive(e.aggroOn)
+		bd = best and (best.Position - e.root.Position).Magnitude
+	end
 	local fromHome = (e.root.Position - e.home).Magnitude
-	if not best or fromHome > 170 then
+	if not best or fromHome > 220 then
 		e.aggroOn = nil
-		if fromHome > 8 then
-			e.hum:MoveTo(e.home)
-		end
-		if fromHome > 170 then
+		if fromHome > 220 then
 			e.hum.Health = e.hum.MaxHealth
+		end
+		if fromHome > 14 then
+			e.hum:MoveTo(e.home)
+		elseif (e.wanderAt or 0) < os.clock() then
+			-- idle: amble about the camp
+			e.wanderAt = os.clock() + 4 + math.random() * 6
+			local a, r = math.random() * math.pi * 2, 4 + math.random() * 10
+			local p = e.home + Vector3.new(math.cos(a) * r, 0, math.sin(a) * r)
+			e.hum.WalkSpeed = cfg.speed * 0.35
+			e.hum:MoveTo(Vector3.new(p.X, Ground.h(p.X, p.Z), p.Z))
 		end
 		return
 	end
+	e.hum.WalkSpeed = cfg.speed
 	-- bosses and Wardens: a special move every few seconds
 	if (cfg.boss or e.guardian) and e.special <= 0 then
 		e.special = 4 + math.random() * 2
@@ -469,7 +516,9 @@ function Enemies.camp(kind, center, count, radius, opts)
 				local a = i / #crew * math.pi * 2
 				local p = center + Vector3.new(math.cos(a) * radius, 0, math.sin(a) * radius)
 				p = Vector3.new(p.X, Ground.h(p.X, p.Z), p.Z)
-				camp.alive[#camp.alive + 1] = Enemies.spawn(k, p, center)
+				local m = Enemies.spawn(k, p, center)
+				m.camp = camp
+				camp.alive[#camp.alive + 1] = m
 			end
 		end
 	end
