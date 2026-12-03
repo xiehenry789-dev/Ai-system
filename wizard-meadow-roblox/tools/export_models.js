@@ -152,7 +152,7 @@ window.__exportModels = function () {
   // a monster as a rig: each part the game moves (head, body, limbs, legs, wings, tail segments...)
   // becomes its own mesh around its own joint, with where that joint sits on its parent part
   report.rigs = {};
-  function rig(file, type, m) {
+  function rig(file, type, m, base, group) {
     const named = new Map();
     const add = (name, o) => { if (o && o.isObject3D && o !== m.g && !named.has(o)) named.set(o, name); };
     for (const k in m) {
@@ -195,8 +195,8 @@ window.__exportModels = function () {
     // parents before children
     const order = [], seen = new Set(['root']);
     while (order.length < rigInfo.length) { let moved = false; for (const r of rigInfo) if (!order.includes(r) && (r.parent === null || seen.has(r.parent))) { order.push(r); seen.add(r.name); moved = true; } if (!moved) { rigInfo.forEach(r => { if (!order.includes(r)) order.push(r); }); } }
-    report.rigs[type] = { base: ETYPES[type].base || type, parts: order };
-    report['Monsters/' + type] = { tris: 0, size: [mx[0] - mn[0], mx[1] - mn[1], mx[2] - mn[2]].map(v => +v.toFixed(1)), min: mn.map(v => +v.toFixed(2)) };
+    report.rigs[type] = { base: base || ETYPES[type].base || type, group: group || 'Monsters', parts: order };
+    report[(group || 'Monsters') + '/' + type] = { tris: 0, size: [mx[0] - mn[0], mx[1] - mn[1], mx[2] - mn[2]].map(v => +v.toFixed(1)), min: mn.map(v => +v.toFixed(2)) };
   }
 
   // every kind of monster, built the same way the game builds them
@@ -224,9 +224,11 @@ window.__exportModels = function () {
 
   // people, Pip and the staff
   const CH = newFile();
-  for (let k = 1; k <= 4; k++) group(CH, 'Villager' + k, buildVillager().g);
-  try { group(CH, 'Elder', buildElder().g); } catch (err) { report.elder = String(err); }
-  try { group(CH, 'Merchant', buildMerchant().g); } catch (err) { report.merchant = String(err); }
+  // people as rigs too, so they walk and wave
+  const person = (name, m) => { m.g.position.set(0, 0, 0); m.g.rotation.set(0, 0, 0); m.g.updateMatrixWorld(true); rig(CH, name, { head: m.head, limbs: m.limbs, g: m.g }, 'person', 'Characters'); };
+  for (let k = 1; k <= 4; k++) person('Villager' + k, buildVillager());
+  try { person('Elder', buildElder()); } catch (err) { report.elder = String(err); }
+  try { person('Merchant', buildMerchant()); } catch (err) { report.merchant = String(err); }
   if (FAIRY.g) group(CH, 'Pip', FAIRY.g.clone());
   try {
     // where the glowing orb sits on the staff, in the staff's own space (for the Roblox first-person view)

@@ -172,7 +172,7 @@ local function hideFor(marker)
 		end
 	end
 end
-placeRig = function(marker, name)
+placeRig = function(marker, name, group)
 	local def = Models.Rigs[name]
 	local scale = marker:GetAttribute("Scale") or 1
 	local built, any = {}, false
@@ -181,12 +181,12 @@ placeRig = function(marker, name)
 		if p.mesh then
 			for k = 1, p.count do
 				local n = p.count > 1 and (p.mesh .. "_" .. k) or p.mesh
-				local m = Looks.get("Monsters", n)
+				local m = Looks.get(group, n)
 				if m then
 					m.Size = m.Size * scale
 					m.CFrame = marker.CFrame
 					m.Parent = folder
-					table.insert(list, { part = m, offset = CFrame.new(Looks.offset("Monsters", n) * scale) })
+					table.insert(list, { part = m, offset = CFrame.new(Looks.offset(group, n) * scale) })
 					any = true
 				end
 			end
@@ -220,8 +220,8 @@ local function place(marker)
 	end
 	local group, name = string.match(spec, "^(%w+)/(.+)$")
 	live[marker] = true
-	if group == "Monsters" and Models.Rigs and Models.Rigs[name] then
-		task.spawn(placeRig, marker, name)
+	if Models.Rigs and Models.Rigs[name] and (Models.Rigs[name].group or "Monsters") == group then
+		task.spawn(placeRig, marker, name, group)
 		return
 	end
 	task.spawn(function()

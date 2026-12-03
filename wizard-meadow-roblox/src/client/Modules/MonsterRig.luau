@@ -1,28 +1,41 @@
--- Monsters that move like they do in the browser game. Each one is built from its own parts
--- (body, head, legs, arms, wings, tail segments, jaws, rings...) hung on joints (Models.Rigs),
--- and every frame those parts are swung: legs stride with the monster's speed (four-legged
--- beasts in a trot, many-legged ones in a scuttle), arms swing and rise to strike or slam,
--- wings beat, tails and worm bodies ripple, jaws open to bite, heads bob, rings and halos turn,
--- the whole body leans into a run, bobs on each step, sways, and flinches when it is hit.
+-- Monsters (and the people of the villages) that move like living things. Each is built from the
+-- browser game's own parts (body, head, legs, arms, wings, tail, jaws, rings...) hung on joints
+-- (Models.Rigs), and every frame those joints are posed and eased smoothly towards the pose:
+--   walking and running: a stride that grows with speed, four-legged beasts in a trot, many-legged
+--     ones in a scuttle, people swinging their arms; the body bobs, leans into the run, sways
+--   standing about: breathing, a look round, a tail or ear twitch, wings folded and stirring
+--   the wind-up before an attack: rearing back, arms raised, crouched to pounce, jaws wide
+--   the attack itself: a fast strike, an overhead slam, a leap, a spit
+--   a hit: a hard flinch away from it
+--   flying: hovering, banking into turns, wings beating faster when moving
+--   dying: legs buckle, it keels over, sinks and fades
+--   appearing: it fades in and rises up
 local RunService = game:GetService("RunService")
 
 local MonsterRig = {}
 local rigs = {}
-local camera = workspace.CurrentCamera
 local byModel = {}
+local camera = workspace.CurrentCamera
 
 local function category(name)
 	local word = string.match(name, "^(%a+)") or name
 	return word, tonumber(string.match(name, "(%d+)$")) or 0
 end
+local SPIN = { ring = true, rings = true, rot = true, halo = true, orbs = true, cr = true, core = true, hub = true, pr = true, roll = true }
+
+local function easeOut(x)
+	x = math.clamp(x, 0, 1)
+	return 1 - (1 - x) ^ 3
+end
 
 function MonsterRig.add(marker, def, built, scale)
 	local model = marker.Parent
-	local r = { marker = marker, def = def, built = built, scale = scale, phase = math.random() * 6, hitT = -10, actT = -10, act = nil, model = model,
-		seed = math.random() * 10, joints = {}, counts = {} }
+	local r = { marker = marker, def = def, built = built, scale = scale, phase = math.random() * 6, hitT = -10, actT = -10, act = nil, windT = 0.5, model = model,
+		seed = math.random() * 10, joints = {}, counts = {}, cur = {}, born = os.clock(), lookT = 0, look = 0, lastYaw = nil, bank = 0, person = def.base == "person" }
 	local legY, armY
 	for _, p in ipairs(def.parts) do
 		r.joints[p.name] = CFrame.new(p.joint.Position * scale) * p.joint.Rotation
+		r.cur[p.name] = Vector3.zero
 		local word = category(p.name)
 		r.counts[word] = (r.counts[word] or 0) + 1
 		if p.name == "legL" then
@@ -31,9 +44,9 @@ function MonsterRig.add(marker, def, built, scale)
 			armY = p.joint.Position.Y
 		end
 	end
-	-- four-legged when the "arms" are really hind legs at the same height as the front ones
-	r.quad = legY and armY and math.abs(legY - armY) < 0.6
-	r.heavy = def.base == "golem" or def.base == "treant" or def.base == "yeti" or def.base == "mycogiant"
+	r.quad = not r.person and legY and armY and math.abs(legY - armY) < 0.6
+	r.heavy = def.base == "golem" or def.base == "treant" or def.base == "yeti" or def.base == "mycogiant" or def.base == "obknight"
+	r.flyer = (r.counts.W or 0) > 0 or (r.counts.batw or 0) > 0
 	if model and model:IsA("Model") then
 		r.root = model:FindFirstChild("HumanoidRootPart")
 		r.hum = model:FindFirstChildOfClass("Humanoid")
@@ -41,7 +54,14 @@ function MonsterRig.add(marker, def, built, scale)
 		model:GetAttributeChangedSignal("ActN"):Connect(function()
 			r.act = model:GetAttribute("Act")
 			r.actT = os.clock()
+			r.windT = model:GetAttribute("WindT") or 0.5
 		end)
+	end
+	-- fade in
+	for _, list in pairs(built) do
+		for _, m in ipairs(list) do
+			m.part.Transparency = 1
+		end
 	end
 	rigs[marker] = r
 	return r
@@ -63,136 +83,258 @@ function MonsterRig.remove(marker)
 	end
 end
 
--- a spell landed on this monster
-function MonsterRig.hit(model)
+-- a spell landed on this monster (from where, if known)
+function MonsterRig.hit(model, from)
 	local r = model and byModel[model]
 	if r then
 		r.hitT = os.clock()
+		r.hitFrom = from
 	end
 end
 
-local function swing(r, name, word, i, side, mv, t, ph, act, k)
-	-- k: 0..1..0 over the attack
+-- the pose of one part: angles (x, y, z) it should be turned to, on top of its joint
+local function pose(r, word, i, side, mv, t, ph, st)
+	local act, k, wind, dying = st.act, st.k, st.wind, st.dying
+	if dying > 0 then
+		-- legs buckle, arms go limp, wings fold, everything droops
+		if word == "legL" or word == "legR" or word == "legs" then
+			return Vector3.new(r.quad and 0.9 or -0.9 * dying, 0, (side ~= 0 and side or 1) * 0.4 * dying) * dying
+		elseif word == "armL" or word == "armR" or word == "arms" or word == "arm" then
+			return Vector3.new(0.3, 0, (word == "armL" and -0.6 or 0.6)) * dying
+		elseif word == "W" or word == "batw" then
+			return Vector3.new(0, 0, (side ~= 0 and side or 1) * -0.8 * dying)
+		elseif word == "head" then
+			return Vector3.new(0.6 * dying, 0, 0.3 * dying)
+		end
+		return Vector3.zero
+	end
 	if word == "legL" or word == "legR" or word == "armL" or word == "armR" then
 		local sw = math.sin(ph)
 		if r.quad then
 			local s = (word == "legL" or word == "armR") and 1 or -1
-			local x = sw * 0.75 * mv * s
-			if act == "lunge" then
-				x = (word == "legL" or word == "legR") and -1.1 * k or 0.9 * k
+			local x = sw * (0.55 + 0.35 * mv) * mv * s
+			if wind > 0 then
+				-- crouched, ready to spring
+				x = (word == "legL" or word == "legR") and 0.55 * wind or -0.65 * wind
+			elseif act == "lunge" then
+				x = (word == "legL" or word == "legR") and -1.2 * k or 1.0 * k
 			end
-			return CFrame.Angles(x, 0, 0)
+			return Vector3.new(x, 0, 0)
 		end
-		if word == "legL" then
-			return CFrame.Angles(sw * 0.7 * mv, 0, 0)
-		elseif word == "legR" then
-			return CFrame.Angles(-sw * 0.7 * mv, 0, 0)
+		if word == "legL" or word == "legR" then
+			local s = word == "legL" and 1 or -1
+			local x = sw * (0.45 + 0.35 * mv) * mv * s
+			if wind > 0 and (st.windKind == "slam") then
+				x = 0.25 * wind * s
+			end
+			return Vector3.new(x, 0, 0)
 		end
-		local a = (word == "armL" and -sw or sw) * 0.6 * mv
-		if act == "slam" or act == "special" then
-			a = -2.8 * k
+		-- arms: swing opposite the legs, and do the fighting
+		local s = word == "armL" and -1 or 1
+		local a = s * math.sin(ph) * (0.35 + 0.3 * mv) * mv + math.sin(t * 1.7 + (word == "armL" and 0 or 1)) * 0.04
+		local z = s * (0.08 + (r.person and 0.04 or 0))
+		if wind > 0 then
+			-- raised high (both for a slam, the right one for a strike, drawn back for a shot)
+			if st.windKind == "slam" or st.windKind == "special" then
+				a = -2.9 * wind
+				z = s * 0.25 * wind
+			elseif st.windKind == "shoot" then
+				a = (word == "armR" and -1.6 or -0.9) * wind
+			else
+				a = word == "armR" and -2.5 * wind or -0.5 * wind
+			end
+		elseif act == "slam" or act == "special" then
+			a = -2.9 + 3.6 * k
 		elseif act == "strike" then
-			a = word == "armR" and -2.6 * k or -0.6 * k
+			a = word == "armR" and (-2.5 + 3.3 * k) or -0.5 + 0.6 * k
 		elseif act == "shoot" then
-			a = word == "armR" and -1.5 * k or -0.8 * k
+			a = (word == "armR" and -1.6 or -0.9) * (1 - k)
 		end
-		return CFrame.Angles(a, 0, (word == "armL" and -0.08 or 0.08))
+		return Vector3.new(a, 0, z)
 	elseif word == "legs" then
 		local n = r.counts.legs or 4
 		if n >= 6 then
 			local p = ph * 1.6 + (i % 2) * math.pi + (i < n / 2 and 0 or math.pi * 0.5)
-			return CFrame.Angles(math.cos(p) * 0.2 * mv, 0, math.sin(p) * 0.4 * mv * (side ~= 0 and side or 1))
+			local lift = wind > 0 and 0.4 * wind or 0
+			return Vector3.new(math.cos(p) * 0.22 * mv, 0, (math.sin(p) * 0.45 * mv + lift) * (side ~= 0 and side or 1))
 		end
-		return CFrame.Angles(math.sin(ph + (i % 2) * math.pi + (i >= 2 and math.pi * 0.5 or 0)) * 0.7 * mv, 0, 0)
+		local x = math.sin(ph + (i % 2) * math.pi + (i >= 2 and math.pi * 0.5 or 0)) * (0.5 + 0.3 * mv) * mv
+		if wind > 0 then
+			x = (i < 2 and -0.5 or 0.5) * wind
+		end
+		return Vector3.new(x, 0, 0)
 	elseif word == "arms" or word == "arm" then
 		local a = math.sin(ph + i * math.pi) * 0.4 * mv + math.sin(t * 2 + i) * 0.08
-		if act then
-			a = a - 2.2 * k
+		if wind > 0 then
+			a = -2.4 * wind
+		elseif act then
+			a = -2.4 + 3 * k
 		end
-		return CFrame.Angles(a, 0, 0)
+		return Vector3.new(a, 0, 0)
 	elseif word == "W" or word == "batw" or word == "wings" then
 		local s = side ~= 0 and side or ((i % 2 == 0) and -1 or 1)
-		local beat = math.sin(t * (r.counts.W and 7 or 10) + r.seed)
-		return CFrame.Angles(0, 0, s * (0.15 + beat * 0.65))
+		local rate = (r.flyer and 9 or 6) + mv * 5 + (wind > 0 and 6 or 0)
+		local beat = math.sin(t * rate + r.seed + i)
+		local spread = r.flyer and 0.25 or -0.35
+		return Vector3.new(0, 0, s * (spread + beat * (r.flyer and 0.75 or 0.15) + (wind > 0 and 0.4 * wind or 0)))
 	elseif word == "tail" or word == "segs" or word == "coil" or word == "strands" or word == "sp" or word == "strips" or word == "F" or word == "spikes" then
-		local w = math.sin(t * 3.2 - i * 0.7 + r.seed) * (0.18 + 0.2 * mv)
+		local amp = 0.16 + 0.22 * mv + (wind > 0 and 0.2 * wind or 0)
+		local w = math.sin(t * (2.6 + 2 * mv) - i * 0.75 + r.seed) * amp
 		if word == "segs" then
-			return CFrame.Angles(math.sin(t * 2.4 - i * 0.8) * 0.12, w, 0)
+			return Vector3.new(math.sin(t * 2.4 - i * 0.8) * 0.12 - (wind > 0 and 0.25 * wind or 0), w, 0)
 		end
-		return CFrame.Angles(word == "strands" and w * 0.6 or 0, w, 0)
+		if word == "strands" then
+			return Vector3.new(w * 0.6, w * 0.3, 0)
+		end
+		return Vector3.new(word == "tail" and (wind > 0 and -0.4 * wind or 0) or 0, w, 0)
 	elseif word == "head" then
-		local x = math.sin(ph * 2) * 0.06 * mv + math.sin(t * 1.3 + r.seed) * 0.04
-		if act then
-			x = x + (act == "lunge" and -0.35 or 0.3) * k
+		-- looks round now and then when idle; snaps to you when it attacks
+		local x = math.sin(ph * 2) * 0.06 * mv + math.sin(t * 1.1 + r.seed) * 0.05
+		local y = r.look * (1 - mv)
+		if wind > 0 then
+			x = x - 0.3 * wind
+			y = 0
+		elseif act then
+			x = x + (act == "lunge" and -0.3 or 0.35) * k
 		end
-		return CFrame.Angles(x, math.sin(t * 0.7 + r.seed) * 0.12, math.sin(ph * 0.5) * 0.08)
+		return Vector3.new(x, y, math.sin(ph * 0.5) * 0.08 * mv)
 	elseif word == "up" or word == "mouth" or word == "tongue" or word == "jaw" then
-		return CFrame.Angles(-(0.05 + math.sin(t * 2) * 0.04 + (act and 0.6 * k or 0)), 0, 0)
+		local open = 0.05 + math.sin(t * 2 + r.seed) * 0.04
+		if wind > 0 then
+			open = 0.75 * wind
+		elseif act then
+			open = 0.75 * (1 - k)
+		end
+		return Vector3.new(-open, 0, 0)
 	elseif word == "lo" then
-		return CFrame.Angles(act and 0.45 * k or 0.04, 0, 0)
-	elseif word == "ring" or word == "rings" or word == "rot" or word == "halo" or word == "orbs" or word == "cr" or word == "core" or word == "hub" or word == "pr" then
-		local dir = (i % 2 == 0) and 1 or -1
-		return CFrame.Angles(0, t * 1.8 * dir + i, word == "rings" and math.sin(t + i) * 0.4 or 0)
-	elseif word == "roll" then
-		return CFrame.Angles(t * 4 * mv, 0, 0)
+		return Vector3.new(wind > 0 and 0.5 * wind or (act and 0.5 * (1 - k) or 0.04), 0, 0)
 	end
-	return nil
+	return Vector3.zero
 end
 
 RunService.RenderStepped:Connect(function(dt)
 	local now = os.clock()
 	local camPos = camera.CFrame.Position
+	local ease = 1 - math.exp(-dt * 16)
 	for marker, r in pairs(rigs) do
 		if not marker.Parent then
 			MonsterRig.remove(marker)
 		else
-			local base = marker.CFrame
-			local near = (base.Position - camPos).Magnitude < 320
-			local speed = 0
-			if r.root and r.root.Parent then
-				local v = r.root.AssemblyLinearVelocity
-				speed = Vector3.new(v.X, 0, v.Z).Magnitude
+			MonsterRig.step(r, marker, now, dt, camPos, ease)
+		end
+	end
+end)
+
+function MonsterRig.step(r, marker, now, dt, camPos, ease)
+	do
+		local base = marker.CFrame
+		local near = (base.Position - camPos).Magnitude < 340
+		-- speed, and how fast it is turning (for banking)
+		local speed = 0
+		if r.root and r.root.Parent then
+			local v = r.root.AssemblyLinearVelocity
+			speed = Vector3.new(v.X, 0, v.Z).Magnitude
+		end
+		local maxSpeed = (r.hum and r.hum.WalkSpeed > 1) and r.hum.WalkSpeed or 12
+		local mv = math.clamp(speed / math.max(maxSpeed, 6), 0, 1)
+		local yaw = math.atan2(base.LookVector.X, base.LookVector.Z)
+		local turn = 0
+		if r.lastYaw and dt > 0 then
+			turn = math.atan2(math.sin(yaw - r.lastYaw), math.cos(yaw - r.lastYaw)) / dt
+		end
+		r.lastYaw = yaw
+		r.bank = r.bank + (math.clamp(-turn * 0.12, -0.5, 0.5) - r.bank) * math.min(1, dt * 5)
+		r.phase = r.phase + dt * ((speed / 3) * (r.heavy and 2.2 or (r.person and 2.8 or 3.4)) + 0.4)
+		local ph, t = r.phase, now + r.seed
+		-- the state: winding up, attacking, hit, dying
+		local at = now - r.actT
+		local st = { act = nil, k = 0, wind = 0, windKind = nil, dying = 0 }
+		if r.act == "wind" and at < r.windT + 0.05 then
+			st.wind = easeOut(at / math.max(0.15, r.windT * 0.8))
+			st.windKind = r.model and r.model:GetAttribute("WindKind") or "strike"
+		elseif r.act and r.act ~= "wind" and at < 0.45 then
+			st.act = r.act
+			st.k = easeOut(at / 0.22)
+		end
+		local dead = r.hum and r.hum.Health <= 0
+		if dead and not r.diedAt then
+			r.diedAt = now
+		end
+		if r.diedAt then
+			st.dying = easeOut((now - r.diedAt) / 0.6)
+		end
+		-- the occasional look round
+		if now > r.lookT then
+			r.lookT = now + 2 + math.random() * 4
+			r.lookTo = (math.random() - 0.5) * 1.2
+		end
+		r.look = r.look + ((r.lookTo or 0) - r.look) * math.min(1, dt * 3)
+		local hk = math.max(0, 1 - (now - r.hitT) / 0.3)
+		hk = hk * hk
+		-- the whole body
+		local rootCF = base
+		if near then
+			local bob = math.abs(math.cos(ph)) * 0.18 * mv * r.scale * (r.heavy and 0.6 or 1)
+			local breathe = math.sin(t * 2.2) * 0.06 * r.scale * (1 - mv)
+			local hover = r.flyer and math.sin(t * 2.6) * 0.5 * r.scale or 0
+			local lean = 0.12 * mv
+			local roll = math.sin(ph) * 0.045 * mv + (r.flyer and r.bank or 0)
+			if st.wind > 0 then
+				lean = lean - 0.22 * st.wind
+			elseif st.act == "lunge" then
+				lean = lean + 0.3 * (1 - st.k)
+			elseif st.act == "slam" or st.act == "strike" then
+				lean = lean + 0.28 * math.sin(st.k * math.pi)
 			end
-			local maxSpeed = (r.hum and r.hum.WalkSpeed > 0) and r.hum.WalkSpeed or 12
-			local mv = math.clamp(speed / maxSpeed, 0, 1)
-			r.phase = r.phase + dt * ((speed / 3) * (r.heavy and 2.2 or 3.4) + 0.5)
-			local ph, t = r.phase, now + r.seed
-			local at = now - r.actT
-			local act = at < 0.7 and r.act or nil
-			local k = act and math.sin(math.clamp(at / 0.7, 0, 1) * math.pi) or 0
-			local hk = math.max(0, 1 - (now - r.hitT) / 0.28)
-			local cfs = {}
-			local rootCF = base
-			if near then
-				local bob = math.abs(math.cos(ph)) * 0.06 * 3 * mv * r.scale * (r.heavy and 0.6 or 1)
-				local lean = 0.1 * mv + (act == "lunge" and -0.25 * k or 0) + (act == "slam" and 0.3 * k or 0)
-				rootCF = base * CFrame.new(0, bob + math.sin(t * 2) * 0.05 * r.scale, 0) * CFrame.Angles(lean - hk * 0.32, 0, math.sin(ph) * 0.045 * mv)
+			local sink = 0
+			if st.dying > 0 then
+				roll = roll + 1.35 * st.dying
+				sink = -0.35 * st.dying * r.scale
 			end
-			cfs.root = rootCF
-			for _, p in ipairs(r.def.parts) do
-				local cf
-				if p.name == "root" then
-					cf = rootCF
-				else
-					cf = (cfs[p.parent or "root"] or rootCF) * r.joints[p.name]
-					if near then
-						local word, i = category(p.name)
-						local rot = swing(r, p.name, word, i, p.side, mv, t, ph, act, k)
-						if rot then
-							cf = cf * rot
-						end
-					end
+			rootCF = base * CFrame.new(0, bob + breathe + hover + sink + (st.wind > 0 and r.quad and -0.25 * st.wind * r.scale or 0), 0)
+				* CFrame.Angles(lean - hk * 0.4, 0, roll + hk * 0.12 * ((r.seed % 2 > 1) and 1 or -1))
+		end
+		-- fading in when it appears, out when it is dead
+		local fade = 0
+		local born = now - r.born
+		if born < 0.5 then
+			fade = 1 - born / 0.5
+			rootCF = rootCF * CFrame.new(0, -(1 - easeOut(born / 0.5)) * 1.2 * r.scale, 0)
+		end
+		if r.diedAt and now - r.diedAt > 1.1 then
+			fade = math.clamp((now - r.diedAt - 1.1) / 0.9, 0, 1)
+		end
+		local cfs = { root = rootCF }
+		for _, p in ipairs(r.def.parts) do
+			local cf
+			if p.name == "root" then
+				cf = rootCF
+			else
+				cf = (cfs[p.parent or "root"] or rootCF) * r.joints[p.name]
+				local word, i = category(p.name)
+				if SPIN[word] then
+					local dir = (i % 2 == 0) and 1 or -1
+					cf = cf * CFrame.Angles(word == "roll" and t * 4 * mv or 0, word ~= "roll" and t * 1.8 * dir + i or 0, word == "rings" and math.sin(t + i) * 0.4 or 0)
+				elseif near then
+					local want = pose(r, word, i, p.side, mv, t, ph, st)
+					local c = r.cur[p.name]
+					c = c + (want - c) * ease
+					r.cur[p.name] = c
+					cf = cf * CFrame.Angles(c.X, c.Y, c.Z)
 				end
-				cfs[p.name] = cf
-				local list = r.built[p.name]
-				if list then
-					for _, m in ipairs(list) do
-						m.part.CFrame = cf * m.offset
+			end
+			cfs[p.name] = cf
+			local list = r.built[p.name]
+			if list then
+				for _, m in ipairs(list) do
+					m.part.CFrame = cf * m.offset
+					if m.part.Transparency ~= fade then
+						m.part.Transparency = fade
 					end
 				end
 			end
 		end
 	end
-end)
+end
 
 return MonsterRig

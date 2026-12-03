@@ -41,7 +41,7 @@ Under each one the server also builds a simple stand-in out of parts. Your game 
 
 This works in Studio straight away. Before publishing, check Game Settings > Security in case Roblox asks you to allow mesh and image APIs for your experience.
 
-Monsters are built as rigs from the browser game's own parts (body, head, legs, arms, wings, tails, jaws, rings) and animated on each player's screen (`client/Modules/MonsterRig`): legs stride with their speed, wings beat, tails ripple, jaws bite, arms rise to strike and slam, and they lean, bob and flinch when hit. Villagers do not animate yet.
+Monsters are built as rigs from the browser game's own parts (body, head, legs, arms, wings, tails, jaws, rings) and animated on each player's screen (`client/Modules/MonsterRig`): legs stride with their speed, wings beat, tails ripple, jaws bite, arms rise to strike and slam, and they lean, bob and flinch when hit. Every attack has a wind-up you can see (rearing back, arms raised, crouched to pounce, jaws wide) before it lands, so you can step out of it. Standing about they breathe and look round; flyers bank into turns; the dying keel over, sink and fade; new ones fade in. Villagers, elders and merchants are rigs too, and walk with swinging arms.
 
 To update the models after changing the browser game: splice `tools/export_models.js` into a copy of `wizard-meadow/index.html` just before `window.__wm={`, call `window.__exportModels()` in the page and save `raw` as `assets/raw.json` (and the report as `assets/models.json`), then run `python3 tools/gen_models.py` and `python3 tools/gen_looks.py`. The `.glb` files in `assets/` are the same models, for anyone who prefers Studio's 3D importer.
 

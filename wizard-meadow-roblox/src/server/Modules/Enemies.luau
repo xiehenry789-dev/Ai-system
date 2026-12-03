@@ -212,8 +212,9 @@ function Enemies.die(e)
 		e.gui:Destroy()
 	end
 	-- it topples; the original model stays with it rather than sinking out of the world
-	e.root.AssemblyLinearVelocity = Vector3.new(math.random(-8, 8), 18, math.random(-8, 8))
-	e.root.AssemblyAngularVelocity = Vector3.new(math.random(-4, 4), 0, math.random(-4, 4))
+	-- it stops where it stands; each player's game shows it keel over and fade (MonsterRig)
+	e.hum.WalkSpeed = 0
+	e.root.AssemblyLinearVelocity = Vector3.new(0, 4, 0)
 	Debris:AddItem(e.model, 3)
 	if Enemies.onKilled then
 		Enemies.onKilled(e, e.lastHit)
@@ -439,6 +440,44 @@ local function think(e, dt)
 			bd = math.min(bd, reach)
 		end
 	end
+	-- every attack has a wind-up you can see (and step out of): the monster rears back, crouches or
+	-- raises its arms, then strikes
+	local now = os.clock()
+	local w = e.winding
+	if w then
+		if now < w.at then
+			if w.kind ~= "shoot" then
+				e.hum:MoveTo(e.root.Position)
+			end
+			return
+		end
+		e.winding = nil
+		act(e, w.kind)
+		if w.kind == "shoot" then
+			shoot(e, best.Position, 70, cfg.damage, cfg.color, 0.5)
+		elseif w.kind == "slam" then
+			slam(e, reach + 6, cfg.damage, cfg.color)
+		elseif w.kind == "lunge" then
+			e.root.AssemblyLinearVelocity = (best.Position - e.root.Position).Unit * 55 + Vector3.new(0, 25, 0)
+			local target, h = best, bhum
+			task.delay(0.35, function()
+				if not e.dead and target.Parent and h.Health > 0 and (target.Position - e.root.Position).Magnitude < reach + 6 then
+					h:TakeDamage(cfg.damage)
+				end
+			end)
+		elseif bd <= reach + 4 then
+			bhum:TakeDamage(cfg.damage)
+		end
+		return
+	end
+	local function windUp(kind, t, cooldown)
+		e.cd = cooldown
+		e.winding = { kind = kind, at = now + t }
+		e.model:SetAttribute("WindT", t)
+		e.model:SetAttribute("WindKind", kind)
+		act(e, "wind")
+	end
+	local base = cfg.boss and 0.65 or (style == "tank" and 0.7 or style == "lunge" and 0.32 or style == "ranged" and 0.55 or 0.42)
 	if style == "ranged" then
 		-- keep a distance and shoot; fight back if cornered
 		if bd > cfg.range then
@@ -449,35 +488,20 @@ local function think(e, dt)
 			e.hum:MoveTo(e.root.Position)
 		end
 		if e.cd <= 0 and bd < cfg.range + 10 then
-			e.cd = 2 + math.random()
-			act(e, "shoot")
-			shoot(e, best.Position, 70, cfg.damage, cfg.color, 0.5)
+			windUp("shoot", base, 2 + math.random())
 		end
 		return
 	end
 	if bd > reach then
 		e.hum:MoveTo(best.Position)
 		if style == "lunge" and e.cd <= 0 and bd < reach + 12 then
-			e.cd = 2.4
-			act(e, "lunge")
-			e.root.AssemblyLinearVelocity = (best.Position - e.root.Position).Unit * 55 + Vector3.new(0, 25, 0)
-			-- the pounce lands if you are still there when it does
-			local target, h = best, bhum
-			task.delay(0.35, function()
-				if not e.dead and target.Parent and h.Health > 0 and (target.Position - e.root.Position).Magnitude < reach + 6 then
-					h:TakeDamage(cfg.damage)
-				end
-			end)
+			windUp("lunge", base, 2.4)
 		end
 	elseif e.cd <= 0 then
 		if style == "tank" and math.random() < 0.35 then
-			e.cd = 3
-			act(e, "slam")
-			slam(e, reach + 6, cfg.damage, cfg.color)
+			windUp("slam", base + 0.25, 3)
 		else
-			e.cd = cfg.boss and 1.8 or 1.3
-			act(e, "strike")
-			bhum:TakeDamage(cfg.damage)
+			windUp("strike", base, cfg.boss and 1.8 or 1.3)
 		end
 		e.hum:MoveTo(e.root.Position)
 	end

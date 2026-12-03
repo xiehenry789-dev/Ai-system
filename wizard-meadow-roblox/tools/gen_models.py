@@ -33,7 +33,7 @@ rigs = rep.get('rigs', {})
 if rigs:
     out.append('Models.Rigs = {')
     for t, r in rigs.items():
-        out.append(f'\t["{t}"] = {{ base = "{r["base"]}", parts = {{')
+        out.append(f'\t["{t}"] = {{ base = "{r["base"]}", group = "{r.get("group", "Monsters")}", parts = {{')
         for p in r['parts']:
             q = p['q']
             parent = 'nil' if p['parent'] is None else '"' + p['parent'] + '"'

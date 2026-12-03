@@ -20,61 +20,61 @@
    "iz": 5.65886164817959
   },
   "House2": {
-   "W": 14.48071364192292,
-   "D": 13.175717748189344,
+   "W": 15.58326247469522,
+   "D": 13.374008110910653,
    "Tk": 1.02,
    "bed": [
-    -4.51035682096146,
-    -2.507858874094672
+    -5.06163123734761,
+    -2.6070040554553264
    ],
    "hearth": [
-    5.26035682096146,
+    5.81163123734761,
     -1.2000000000000002
    ],
    "drawers": [
-    -5.35035682096146,
-    3.647858874094672
+    -5.90163123734761,
+    3.7470040554553266
    ],
-   "ix": 6.160356820961461,
-   "iz": 5.507858874094672
+   "ix": 6.711631237347611,
+   "iz": 5.607004055455326
   },
   "House3": {
-   "W": 16.150319966208187,
-   "D": 12.947721357364209,
+   "W": 15.910820920905097,
+   "D": 12.61388086695224,
    "Tk": 1.02,
    "bed": [
-    -5.345159983104095,
-    -2.3938606786821035
+    -5.225410460452549,
+    -2.226940433476119
    ],
    "hearth": [
-    6.095159983104095,
+    5.975410460452549,
     -1.2000000000000002
    ],
    "drawers": [
-    -6.185159983104095,
-    3.533860678682104
+    -6.065410460452549,
+    3.3669404334761195
    ],
-   "ix": 6.995159983104095,
-   "iz": 5.3938606786821035
+   "ix": 6.875410460452549,
+   "iz": 5.226940433476119
   },
   "House4": {
-   "W": 13.802440120093523,
-   "D": 12.52341906633228,
+   "W": 15.793529794737696,
+   "D": 12.09079963909462,
    "Tk": 1.02,
    "bed": [
-    -4.171220060046761,
-    -2.1817095331661402
+    -5.166764897368848,
+    -1.96539981954731
    ],
    "hearth": [
-    4.921220060046761,
+    5.916764897368848,
     -1.2000000000000002
    ],
    "drawers": [
-    -5.011220060046761,
-    3.3217095331661404
+    -6.006764897368848,
+    3.1053998195473103
    ],
-   "ix": 5.821220060046762,
-   "iz": 5.18170953316614
+   "ix": 6.816764897368849,
+   "iz": 4.96539981954731
   }
  },
  "millHub": {
@@ -88,6 +88,7 @@
  "rigs": {
   "imp": {
    "base": "imp",
+   "group": "Monsters",
    "parts": [
     {
      "name": "root",
@@ -201,6 +202,7 @@
   },
   "golem": {
    "base": "golem",
+   "group": "Monsters",
    "parts": [
     {
      "name": "root",
@@ -494,6 +496,7 @@
   },
   "wisp": {
    "base": "wisp",
+   "group": "Monsters",
    "parts": [
     {
      "name": "root",
@@ -589,6 +592,7 @@
   },
   "archer": {
    "base": "archer",
+   "group": "Monsters",
    "parts": [
     {
      "name": "root",
@@ -702,6 +706,7 @@
   },
   "brute": {
    "base": "brute",
+   "group": "Monsters",
    "parts": [
     {
      "name": "root",
@@ -815,6 +820,7 @@
   },
   "spider": {
    "base": "spider",
+   "group": "Monsters",
    "parts": [
     {
      "name": "root",
@@ -1000,6 +1006,7 @@
   },
   "boss": {
    "base": "boss",
+   "group": "Monsters",
    "parts": [
     {
      "name": "root",
@@ -1869,6 +1876,7 @@
   },
   "frostwolf": {
    "base": "wolf",
+   "group": "Monsters",
    "parts": [
     {
      "name": "root",
@@ -1982,6 +1990,7 @@
   },
   "icegolem": {
    "base": "yeti",
+   "group": "Monsters",
    "parts": [
     {
      "name": "root",
@@ -2113,6 +2122,7 @@
   },
   "scorpion": {
    "base": "scorpion",
+   "group": "Monsters",
    "parts": [
     {
      "name": "root",
@@ -2388,6 +2398,7 @@
   },
   "mummy": {
    "base": "mummy",
+   "group": "Monsters",
    "parts": [
     {
      "name": "root",
@@ -2503,9 +2514,9 @@
      "parts": 1,
      "parent": "body",
      "pos": [
-      0.551,
-      0.963,
-      -0.192
+      0.187,
+      -0.252,
+      -0.495
      ],
      "q": [
       0,
@@ -2521,9 +2532,9 @@
      "parts": 1,
      "parent": "body",
      "pos": [
-      0.051,
-      -0.934,
-      0.143
+      0.318,
+      -0.34,
+      0.033
      ],
      "q": [
       0,
@@ -2539,9 +2550,9 @@
      "parts": 1,
      "parent": "body",
      "pos": [
-      -0.062,
-      -0.572,
-      0.138
+      -0.615,
+      0.417,
+      0.221
      ],
      "q": [
       0,
@@ -2557,9 +2568,9 @@
      "parts": 1,
      "parent": "body",
      "pos": [
-      -0.207,
-      0.215,
-      -0.445
+      -0.329,
+      0.093,
+      -0.298
      ],
      "q": [
       0,
@@ -2575,9 +2586,9 @@
      "parts": 1,
      "parent": "body",
      "pos": [
-      -0.429,
-      0.802,
-      -0.658
+      0.003,
+      0.27,
+      -0.2
      ],
      "q": [
       0,
@@ -2585,7 +2596,7 @@
       0,
       1
      ],
-     "side": -1
+     "side": 1
     },
     {
      "name": "strips5",
@@ -2593,9 +2604,9 @@
      "parts": 1,
      "parent": "body",
      "pos": [
-      -0.187,
-      -0.906,
-      -0.087
+      -0.47,
+      0.794,
+      0.263
      ],
      "q": [
       0,
@@ -2645,6 +2656,7 @@
   },
   "fireimp": {
    "base": "salamander",
+   "group": "Monsters",
    "parts": [
     {
      "name": "root",
@@ -2884,6 +2896,7 @@
   },
   "magmagolem": {
    "base": "cindertoad",
+   "group": "Monsters",
    "parts": [
     {
      "name": "root",
@@ -3033,6 +3046,7 @@
   },
   "bog": {
    "base": "gator",
+   "group": "Monsters",
    "parts": [
     {
      "name": "root",
@@ -3272,6 +3286,7 @@
   },
   "swampwisp": {
    "base": "bloodfly",
+   "group": "Monsters",
    "parts": [
     {
      "name": "root",
@@ -3457,6 +3472,7 @@
   },
   "crystalgolem": {
    "base": "shardback",
+   "group": "Monsters",
    "parts": [
     {
      "name": "root",
@@ -3750,6 +3766,7 @@
   },
   "shardwisp": {
    "base": "prismeye",
+   "group": "Monsters",
    "parts": [
     {
      "name": "root",
@@ -3845,6 +3862,7 @@
   },
   "raider": {
    "base": "bandit",
+   "group": "Monsters",
    "parts": [
     {
      "name": "root",
@@ -3994,6 +4012,7 @@
   },
   "basilisk": {
    "base": "basilisk",
+   "group": "Monsters",
    "parts": [
     {
      "name": "root",
@@ -4287,6 +4306,7 @@
   },
   "stalker": {
    "base": "panther",
+   "group": "Monsters",
    "parts": [
     {
      "name": "root",
@@ -4544,6 +4564,7 @@
   },
   "vinehorror": {
    "base": "mantis",
+   "group": "Monsters",
    "parts": [
     {
      "name": "root",
@@ -4711,6 +4732,7 @@
   },
   "junglespider": {
    "base": "snapjaw",
+   "group": "Monsters",
    "parts": [
     {
      "name": "root",
@@ -4896,6 +4918,7 @@
   },
   "skeleton": {
    "base": "skknight",
+   "group": "Monsters",
    "parts": [
     {
      "name": "root",
@@ -5045,6 +5068,7 @@
   },
   "ghost": {
    "base": "banshee",
+   "group": "Monsters",
    "parts": [
     {
      "name": "root",
@@ -5160,7 +5184,7 @@
      "parts": 1,
      "parent": "head",
      "pos": [
-      0.269,
+      0.079,
       0,
       -0.36
      ],
@@ -5178,7 +5202,7 @@
      "parts": 1,
      "parent": "head",
      "pos": [
-      -0.107,
+      -0.354,
       0,
       -0.36
      ],
@@ -5196,7 +5220,25 @@
      "parts": 1,
      "parent": "head",
      "pos": [
-      0.059,
+      -0.361,
+      0,
+      -0.36
+     ],
+     "q": [
+      0,
+      0,
+      0,
+      1
+     ],
+     "side": -1
+    },
+    {
+     "name": "strands3",
+     "mesh": "ghost~strands3",
+     "parts": 1,
+     "parent": "head",
+     "pos": [
+      0.087,
       0,
       -0.36
      ],
@@ -5209,30 +5251,12 @@
      "side": 1
     },
     {
-     "name": "strands3",
-     "mesh": "ghost~strands3",
-     "parts": 1,
-     "parent": "head",
-     "pos": [
-      -0.184,
-      0,
-      -0.36
-     ],
-     "q": [
-      0,
-      0,
-      0,
-      1
-     ],
-     "side": -1
-    },
-    {
      "name": "strands4",
      "mesh": "ghost~strands4",
      "parts": 1,
      "parent": "head",
      "pos": [
-      -0.082,
+      0.092,
       0,
       -0.36
      ],
@@ -5242,7 +5266,7 @@
       0,
       1
      ],
-     "side": -1
+     "side": 1
     },
     {
      "name": "strands5",
@@ -5250,7 +5274,7 @@
      "parts": 1,
      "parent": "head",
      "pos": [
-      -0.086,
+      0.324,
       0,
       -0.36
      ],
@@ -5260,12 +5284,13 @@
       0,
       1
      ],
-     "side": -1
+     "side": 1
     }
    ]
   },
   "crab": {
    "base": "reefcrab",
+   "group": "Monsters",
    "parts": [
     {
      "name": "root",
@@ -5415,6 +5440,7 @@
   },
   "shroomling": {
    "base": "shroomfolk",
+   "group": "Monsters",
    "parts": [
     {
      "name": "root",
@@ -5546,6 +5572,7 @@
   },
   "stormwisp": {
    "base": "jelly",
+   "group": "Monsters",
    "parts": [
     {
      "name": "root",
@@ -5605,6 +5632,7 @@
   },
   "cavespider": {
    "base": "rollbug",
+   "group": "Monsters",
    "parts": [
     {
      "name": "root",
@@ -5862,6 +5890,7 @@
   },
   "griffin": {
    "base": "griffin",
+   "group": "Monsters",
    "parts": [
     {
      "name": "root",
@@ -6029,6 +6058,7 @@
   },
   "cinderimp": {
    "base": "ashwraith",
+   "group": "Monsters",
    "parts": [
     {
      "name": "root",
@@ -6124,6 +6154,7 @@
   },
   "naga": {
    "base": "naga",
+   "group": "Monsters",
    "parts": [
     {
      "name": "root",
@@ -6363,6 +6394,7 @@
   },
   "lavahound": {
    "base": "wyvern",
+   "group": "Monsters",
    "parts": [
     {
      "name": "root",
@@ -6566,6 +6598,7 @@
   },
   "sporebeast": {
    "base": "mycogiant",
+   "group": "Monsters",
    "parts": [
     {
      "name": "root",
@@ -6715,6 +6748,7 @@
   },
   "skyguard": {
    "base": "galesentinel",
+   "group": "Monsters",
    "parts": [
     {
      "name": "root",
@@ -6828,6 +6862,7 @@
   },
   "seabrute": {
    "base": "spinefish",
+   "group": "Monsters",
    "parts": [
     {
      "name": "root",
@@ -7229,6 +7264,7 @@
   },
   "obsidiangolem": {
    "base": "obknight",
+   "group": "Monsters",
    "parts": [
     {
      "name": "root",
@@ -7360,6 +7396,7 @@
   },
   "greenslime": {
    "base": "slime",
+   "group": "Monsters",
    "parts": [
     {
      "name": "root",
@@ -7419,6 +7456,7 @@
   },
   "frostslime": {
    "base": "frostmoth",
+   "group": "Monsters",
    "parts": [
     {
      "name": "root",
@@ -7532,6 +7570,7 @@
   },
   "duskbat": {
    "base": "bat",
+   "group": "Monsters",
    "parts": [
     {
      "name": "root",
@@ -7627,6 +7666,7 @@
   },
   "gravebat": {
    "base": "gravecaller",
+   "group": "Monsters",
    "parts": [
     {
      "name": "root",
@@ -7740,6 +7780,7 @@
   },
   "oakheart": {
    "base": "treant",
+   "group": "Monsters",
    "parts": [
     {
      "name": "root",
@@ -7853,6 +7894,7 @@
   },
   "sandwyrm": {
    "base": "worm",
+   "group": "Monsters",
    "parts": [
     {
      "name": "root",
@@ -8020,6 +8062,7 @@
   },
   "mirebeetle": {
    "base": "beetle",
+   "group": "Monsters",
    "parts": [
     {
      "name": "root",
@@ -8187,6 +8230,7 @@
   },
   "shellback": {
    "base": "vulture",
+   "group": "Monsters",
    "parts": [
     {
      "name": "root",
@@ -8282,6 +8326,7 @@
   },
   "crystalbeetle": {
    "base": "resonator",
+   "group": "Monsters",
    "parts": [
     {
      "name": "root",
@@ -8413,6 +8458,7 @@
   },
   "emberelem": {
    "base": "elemental",
+   "group": "Monsters",
    "parts": [
     {
      "name": "root",
@@ -8490,6 +8536,7 @@
   },
   "stormelem": {
    "base": "stormsprite",
+   "group": "Monsters",
    "parts": [
     {
      "name": "root",
@@ -8621,6 +8668,7 @@
   },
   "sentinel": {
    "base": "sentinel",
+   "group": "Monsters",
    "parts": [
     {
      "name": "root",
@@ -8788,6 +8836,7 @@
   },
   "g_rimefang": {
    "base": "wolf",
+   "group": "Monsters",
    "parts": [
     {
      "name": "root",
@@ -8901,6 +8950,7 @@
   },
   "g_pyraxis": {
    "base": "salamander",
+   "group": "Monsters",
    "parts": [
     {
      "name": "root",
@@ -9140,6 +9190,7 @@
   },
   "g_sekhmara": {
    "base": "worm",
+   "group": "Monsters",
    "parts": [
     {
      "name": "root",
@@ -9307,6 +9358,7 @@
   },
   "g_mothermire": {
    "base": "gator",
+   "group": "Monsters",
    "parts": [
     {
      "name": "root",
@@ -9546,6 +9598,7 @@
   },
   "g_prismwarden": {
    "base": "shardback",
+   "group": "Monsters",
    "parts": [
     {
      "name": "root",
@@ -9839,6 +9892,7 @@
   },
   "g_kharr": {
    "base": "bandit",
+   "group": "Monsters",
    "parts": [
     {
      "name": "root",
@@ -9988,6 +10042,7 @@
   },
   "g_thornwood": {
    "base": "snapjaw",
+   "group": "Monsters",
    "parts": [
     {
      "name": "root",
@@ -10173,6 +10228,7 @@
   },
   "g_bonetyrant": {
    "base": "skknight",
+   "group": "Monsters",
    "parts": [
     {
      "name": "root",
@@ -10322,6 +10378,7 @@
   },
   "g_stormbeak": {
    "base": "griffin",
+   "group": "Monsters",
    "parts": [
     {
      "name": "root",
@@ -10489,6 +10546,7 @@
   },
   "g_ashmaw": {
    "base": "wyvern",
+   "group": "Monsters",
    "parts": [
     {
      "name": "root",
@@ -10692,6 +10750,7 @@
   },
   "g_kragmaw": {
    "base": "reefcrab",
+   "group": "Monsters",
    "parts": [
     {
      "name": "root",
@@ -10841,6 +10900,7 @@
   },
   "g_sporemother": {
    "base": "mycogiant",
+   "group": "Monsters",
    "parts": [
     {
      "name": "root",
@@ -10990,6 +11050,7 @@
   },
   "g_seraph": {
    "base": "sentinel",
+   "group": "Monsters",
    "parts": [
     {
      "name": "root",
@@ -11154,6 +11215,582 @@
      "side": 0
     }
    ]
+  },
+  "Villager1": {
+   "base": "person",
+   "group": "Characters",
+   "parts": [
+    {
+     "name": "root",
+     "mesh": "Villager1~root",
+     "parts": 1,
+     "parent": null,
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "q": [
+      0,
+      0,
+      0,
+      1
+     ],
+     "side": 0
+    },
+    {
+     "name": "armL",
+     "mesh": "Villager1~armL",
+     "parts": 1,
+     "parent": "root",
+     "pos": [
+      -0.674,
+      3.812,
+      0
+     ],
+     "q": [
+      0,
+      0,
+      0,
+      1
+     ],
+     "side": -1
+    },
+    {
+     "name": "legL",
+     "mesh": "Villager1~legL",
+     "parts": 1,
+     "parent": "root",
+     "pos": [
+      -0.264,
+      1.994,
+      0
+     ],
+     "q": [
+      0,
+      0,
+      0,
+      1
+     ],
+     "side": -1
+    },
+    {
+     "name": "armR",
+     "mesh": "Villager1~armR",
+     "parts": 1,
+     "parent": "root",
+     "pos": [
+      0.674,
+      3.812,
+      0
+     ],
+     "q": [
+      0,
+      0,
+      0,
+      1
+     ],
+     "side": 1
+    },
+    {
+     "name": "legR",
+     "mesh": "Villager1~legR",
+     "parts": 1,
+     "parent": "root",
+     "pos": [
+      0.264,
+      1.994,
+      0
+     ],
+     "q": [
+      0,
+      0,
+      0,
+      1
+     ],
+     "side": 1
+    }
+   ]
+  },
+  "Villager2": {
+   "base": "person",
+   "group": "Characters",
+   "parts": [
+    {
+     "name": "root",
+     "mesh": "Villager2~root",
+     "parts": 1,
+     "parent": null,
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "q": [
+      0,
+      0,
+      0,
+      1
+     ],
+     "side": 0
+    },
+    {
+     "name": "armL",
+     "mesh": "Villager2~armL",
+     "parts": 1,
+     "parent": "root",
+     "pos": [
+      -0.645,
+      3.644,
+      0
+     ],
+     "q": [
+      0,
+      0,
+      0,
+      1
+     ],
+     "side": -1
+    },
+    {
+     "name": "legL",
+     "mesh": "Villager2~legL",
+     "parts": 1,
+     "parent": "root",
+     "pos": [
+      -0.252,
+      1.906,
+      0
+     ],
+     "q": [
+      0,
+      0,
+      0,
+      1
+     ],
+     "side": -1
+    },
+    {
+     "name": "armR",
+     "mesh": "Villager2~armR",
+     "parts": 1,
+     "parent": "root",
+     "pos": [
+      0.645,
+      3.644,
+      0
+     ],
+     "q": [
+      0,
+      0,
+      0,
+      1
+     ],
+     "side": 1
+    },
+    {
+     "name": "legR",
+     "mesh": "Villager2~legR",
+     "parts": 1,
+     "parent": "root",
+     "pos": [
+      0.252,
+      1.906,
+      0
+     ],
+     "q": [
+      0,
+      0,
+      0,
+      1
+     ],
+     "side": 1
+    }
+   ]
+  },
+  "Villager3": {
+   "base": "person",
+   "group": "Characters",
+   "parts": [
+    {
+     "name": "root",
+     "mesh": "Villager3~root",
+     "parts": 1,
+     "parent": null,
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "q": [
+      0,
+      0,
+      0,
+      1
+     ],
+     "side": 0
+    },
+    {
+     "name": "armL",
+     "mesh": "Villager3~armL",
+     "parts": 1,
+     "parent": "root",
+     "pos": [
+      -0.739,
+      4.176,
+      0
+     ],
+     "q": [
+      0,
+      0,
+      0,
+      1
+     ],
+     "side": -1
+    },
+    {
+     "name": "legL",
+     "mesh": "Villager3~legL",
+     "parts": 1,
+     "parent": "root",
+     "pos": [
+      -0.289,
+      2.184,
+      0
+     ],
+     "q": [
+      0,
+      0,
+      0,
+      1
+     ],
+     "side": -1
+    },
+    {
+     "name": "armR",
+     "mesh": "Villager3~armR",
+     "parts": 1,
+     "parent": "root",
+     "pos": [
+      0.739,
+      4.176,
+      0
+     ],
+     "q": [
+      0,
+      0,
+      0,
+      1
+     ],
+     "side": 1
+    },
+    {
+     "name": "legR",
+     "mesh": "Villager3~legR",
+     "parts": 1,
+     "parent": "root",
+     "pos": [
+      0.289,
+      2.184,
+      0
+     ],
+     "q": [
+      0,
+      0,
+      0,
+      1
+     ],
+     "side": 1
+    }
+   ]
+  },
+  "Villager4": {
+   "base": "person",
+   "group": "Characters",
+   "parts": [
+    {
+     "name": "root",
+     "mesh": "Villager4~root",
+     "parts": 1,
+     "parent": null,
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "q": [
+      0,
+      0,
+      0,
+      1
+     ],
+     "side": 0
+    },
+    {
+     "name": "armL",
+     "mesh": "Villager4~armL",
+     "parts": 1,
+     "parent": "root",
+     "pos": [
+      -0.73,
+      4.125,
+      0
+     ],
+     "q": [
+      0,
+      0,
+      0,
+      1
+     ],
+     "side": -1
+    },
+    {
+     "name": "legL",
+     "mesh": "Villager4~legL",
+     "parts": 1,
+     "parent": "root",
+     "pos": [
+      -0.286,
+      2.158,
+      0
+     ],
+     "q": [
+      0,
+      0,
+      0,
+      1
+     ],
+     "side": -1
+    },
+    {
+     "name": "armR",
+     "mesh": "Villager4~armR",
+     "parts": 1,
+     "parent": "root",
+     "pos": [
+      0.73,
+      4.125,
+      0
+     ],
+     "q": [
+      0,
+      0,
+      0,
+      1
+     ],
+     "side": 1
+    },
+    {
+     "name": "legR",
+     "mesh": "Villager4~legR",
+     "parts": 1,
+     "parent": "root",
+     "pos": [
+      0.286,
+      2.158,
+      0
+     ],
+     "q": [
+      0,
+      0,
+      0,
+      1
+     ],
+     "side": 1
+    }
+   ]
+  },
+  "Elder": {
+   "base": "person",
+   "group": "Characters",
+   "parts": [
+    {
+     "name": "root",
+     "mesh": "Elder~root",
+     "parts": 1,
+     "parent": null,
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "q": [
+      0,
+      0,
+      0,
+      1
+     ],
+     "side": 0
+    },
+    {
+     "name": "armL",
+     "mesh": "Elder~armL",
+     "parts": 1,
+     "parent": "root",
+     "pos": [
+      -0.72,
+      3.9,
+      0
+     ],
+     "q": [
+      0,
+      0,
+      0,
+      1
+     ],
+     "side": -1
+    },
+    {
+     "name": "legL",
+     "mesh": null,
+     "parts": 0,
+     "parent": "root",
+     "pos": [
+      -0.3,
+      0.9,
+      0
+     ],
+     "q": [
+      0,
+      0,
+      0,
+      1
+     ],
+     "side": -1
+    },
+    {
+     "name": "armR",
+     "mesh": "Elder~armR",
+     "parts": 1,
+     "parent": "root",
+     "pos": [
+      0.72,
+      3.9,
+      0
+     ],
+     "q": [
+      0,
+      0,
+      0,
+      1
+     ],
+     "side": 1
+    },
+    {
+     "name": "legR",
+     "mesh": null,
+     "parts": 0,
+     "parent": "root",
+     "pos": [
+      0.3,
+      0.9,
+      0
+     ],
+     "q": [
+      0,
+      0,
+      0,
+      1
+     ],
+     "side": 1
+    }
+   ]
+  },
+  "Merchant": {
+   "base": "person",
+   "group": "Characters",
+   "parts": [
+    {
+     "name": "root",
+     "mesh": "Merchant~root",
+     "parts": 1,
+     "parent": null,
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "q": [
+      0,
+      0,
+      0,
+      1
+     ],
+     "side": 0
+    },
+    {
+     "name": "armL",
+     "mesh": "Merchant~armL",
+     "parts": 1,
+     "parent": "root",
+     "pos": [
+      -0.87,
+      3.96,
+      0
+     ],
+     "q": [
+      0,
+      0,
+      0,
+      1
+     ],
+     "side": -1
+    },
+    {
+     "name": "legL",
+     "mesh": "Merchant~legL",
+     "parts": 1,
+     "parent": "root",
+     "pos": [
+      -0.33,
+      1.98,
+      0
+     ],
+     "q": [
+      0,
+      0,
+      0,
+      1
+     ],
+     "side": -1
+    },
+    {
+     "name": "armR",
+     "mesh": "Merchant~armR",
+     "parts": 1,
+     "parent": "root",
+     "pos": [
+      0.87,
+      3.96,
+      0
+     ],
+     "q": [
+      0,
+      0,
+      0,
+      1
+     ],
+     "side": 1
+    },
+    {
+     "name": "legR",
+     "mesh": "Merchant~legR",
+     "parts": 1,
+     "parent": "root",
+     "pos": [
+      0.33,
+      1.98,
+      0
+     ],
+     "q": [
+      0,
+      0,
+      0,
+      1
+     ],
+     "side": 1
+    }
+   ]
   }
  },
  "Monsters/imp": {
@@ -11265,12 +11902,12 @@
   "size": [
    7.6,
    9.1,
-   5.5
+   5.7
   ],
   "min": [
    -3.81,
    -0.35,
-   -2.21
+   -2.44
   ]
  },
  "Monsters/scorpion": {
@@ -11296,7 +11933,7 @@
   "min": [
    -1.26,
    -0.1,
-   -0.86
+   -0.87
   ]
  },
  "Monsters/fireimp": {
@@ -11949,9 +12586,87 @@
    -2.96
   ]
  },
+ "Characters/Villager1": {
+  "tris": 0,
+  "size": [
+   1.9,
+   5.6,
+   1.9
+  ],
+  "min": [
+   -0.94,
+   -0.11,
+   -0.94
+  ]
+ },
+ "Characters/Villager2": {
+  "tris": 0,
+  "size": [
+   1.6,
+   5.2,
+   1.7
+  ],
+  "min": [
+   -0.82,
+   -0.1,
+   -0.84
+  ]
+ },
+ "Characters/Villager3": {
+  "tris": 0,
+  "size": [
+   1.9,
+   6.1,
+   1.9
+  ],
+  "min": [
+   -0.94,
+   -0.12,
+   -0.96
+  ]
+ },
+ "Characters/Villager4": {
+  "tris": 0,
+  "size": [
+   1.9,
+   5.9,
+   1.9
+  ],
+  "min": [
+   -0.93,
+   -0.12,
+   -0.95
+  ]
+ },
+ "Characters/Elder": {
+  "tris": 0,
+  "size": [
+   2.6,
+   6.4,
+   2.6
+  ],
+  "min": [
+   -1.31,
+   0.01,
+   -1.31
+  ]
+ },
+ "Characters/Merchant": {
+  "tris": 0,
+  "size": [
+   2.2,
+   6,
+   2
+  ],
+  "min": [
+   -1.09,
+   -0.11,
+   -0.99
+  ]
+ },
  "staffOrb": [
   1.0658141036401503e-14,
-  1.995,
+  1.9949999999999988,
   0
  ],
  "World/OldTower": {
@@ -12003,35 +12718,35 @@
   ]
  },
  "World/House1": {
-  "tris": 1896,
+  "tris": 1956,
   "size": [
    15.7,
-   13.4,
+   14.9,
    19.7
   ]
  },
  "World/House2": {
-  "tris": 1632,
+  "tris": 1692,
   "size": [
-   15.9,
-   12.7,
-   14.7
+   17,
+   14.9,
+   14.9
   ]
  },
  "World/House3": {
-  "tris": 1740,
+  "tris": 1644,
   "size": [
-   17.6,
-   12.6,
-   14.5
+   17.4,
+   12.5,
+   14.2
   ]
  },
  "World/House4": {
-  "tris": 1620,
+  "tris": 1644,
   "size": [
-   15.3,
-   12.4,
-   14.1
+   17.2,
+   12.3,
+   13.7
   ]
  },
  "World/Lantern": {
@@ -12061,17 +12776,17 @@
  "World/Tree1": {
   "tris": 622,
   "size": [
-   19.3,
+   16.6,
    23.3,
-   18.5
+   17.6
   ]
  },
  "World/Tree2": {
   "tris": 622,
   "size": [
-   12.8,
+   12.3,
    18.7,
-   12.9
+   13.5
   ]
  },
  "World/Tree3": {
@@ -12079,15 +12794,15 @@
   "size": [
    16.5,
    21.5,
-   16.4
+   17
   ]
  },
  "World/Tree4": {
   "tris": 622,
   "size": [
-   16.7,
+   13.4,
    19.6,
-   15.8
+   13.5
   ]
  },
  "World/WindmillSails": {
@@ -12910,25 +13625,25 @@
  "AllMonsters/icegolem~armL": {
   "tris": 1430,
   "size": [
-   1.8,
+   1.7,
    5.4,
-   2
+   1.9
   ]
  },
  "AllMonsters/icegolem~legL": {
   "tris": 1343,
   "size": [
-   2.1,
+   1.9,
    4.2,
-   2
+   1.9
   ]
  },
  "AllMonsters/icegolem~armR": {
   "tris": 1430,
   "size": [
-   1.6,
+   1.8,
    5.4,
-   1.9
+   2
   ]
  },
  "AllMonsters/icegolem~legR": {
@@ -12936,7 +13651,7 @@
   "size": [
    2,
    4.2,
-   1.9
+   2
   ]
  },
  "AllMonsters/icegolem~head": {
@@ -12950,9 +13665,9 @@
  "AllMonsters/icegolem~body": {
   "tris": 1992,
   "size": [
-   5.4,
+   5.3,
    5.7,
-   5.1
+   5.2
   ]
  },
  "AllMonsters/scorpion~head": {
@@ -13071,7 +13786,7 @@
   "tris": 3168,
   "size": [
    1.3,
-   1.3,
+   1.5,
    1.4
   ]
  },
@@ -13079,7 +13794,7 @@
   "tris": 2716,
   "size": [
    1.8,
-   3,
+   3.1,
    1.5
   ]
  },
@@ -17151,25 +17866,25 @@
  "Monsters/icegolem~armL": {
   "tris": 1430,
   "size": [
-   1.8,
+   1.7,
    5.4,
-   2
+   1.9
   ]
  },
  "Monsters/icegolem~legL": {
   "tris": 1343,
   "size": [
-   2.1,
+   1.9,
    4.2,
-   2
+   1.9
   ]
  },
  "Monsters/icegolem~armR": {
   "tris": 1430,
   "size": [
-   1.6,
+   1.8,
    5.4,
-   1.9
+   2
   ]
  },
  "Monsters/icegolem~legR": {
@@ -17177,7 +17892,7 @@
   "size": [
    2,
    4.2,
-   1.9
+   2
   ]
  },
  "Monsters/icegolem~head": {
@@ -17191,9 +17906,9 @@
  "Monsters/icegolem~body": {
   "tris": 1992,
   "size": [
-   5.4,
+   5.3,
    5.7,
-   5.1
+   5.2
   ]
  },
  "Monsters/scorpion~head": {
@@ -17312,7 +18027,7 @@
   "tris": 3168,
   "size": [
    1.3,
-   1.3,
+   1.5,
    1.4
   ]
  },
@@ -17320,7 +18035,7 @@
   "tris": 2716,
   "size": [
    1.8,
-   3,
+   3.1,
    1.5
   ]
  },
@@ -19509,52 +20224,228 @@
   ]
  },
  "Monsters colours": 183,
- "Characters/Villager1": {
-  "tris": 8574,
+ "Characters/Villager1~root": {
+  "tris": 3218,
   "size": [
-   1.8,
-   5.9,
+   1.9,
+   3.8,
    1.9
   ]
  },
- "Characters/Villager2": {
-  "tris": 8538,
+ "Characters/Villager1~armL": {
+  "tris": 1268,
   "size": [
-   1.7,
-   5.4,
+   0.4,
+   1.9,
+   0.5
+  ]
+ },
+ "Characters/Villager1~legL": {
+  "tris": 1308,
+  "size": [
+   0.4,
+   2.3,
+   0.5
+  ]
+ },
+ "Characters/Villager1~armR": {
+  "tris": 1268,
+  "size": [
+   0.4,
+   1.9,
+   0.5
+  ]
+ },
+ "Characters/Villager1~legR": {
+  "tris": 1308,
+  "size": [
+   0.4,
+   2.3,
+   0.5
+  ]
+ },
+ "Characters/Villager2~root": {
+  "tris": 3416,
+  "size": [
+   1.6,
+   3.5,
    1.7
   ]
  },
- "Characters/Villager3": {
-  "tris": 8550,
+ "Characters/Villager2~armL": {
+  "tris": 1268,
+  "size": [
+   0.3,
+   1.8,
+   0.5
+  ]
+ },
+ "Characters/Villager2~legL": {
+  "tris": 1308,
+  "size": [
+   0.4,
+   2.2,
+   0.5
+  ]
+ },
+ "Characters/Villager2~armR": {
+  "tris": 1268,
+  "size": [
+   0.3,
+   1.8,
+   0.5
+  ]
+ },
+ "Characters/Villager2~legR": {
+  "tris": 1308,
+  "size": [
+   0.4,
+   2.2,
+   0.5
+  ]
+ },
+ "Characters/Villager3~root": {
+  "tris": 3422,
   "size": [
    1.9,
-   6,
+   4.3,
    1.9
   ]
  },
- "Characters/Villager4": {
-  "tris": 8562,
+ "Characters/Villager3~armL": {
+  "tris": 1268,
   "size": [
-   1.8,
-   5.8,
-   1.8
+   0.4,
+   2.1,
+   0.6
   ]
  },
- "Characters/Elder": {
-  "tris": 5362,
+ "Characters/Villager3~legL": {
+  "tris": 1308,
+  "size": [
+   0.5,
+   2.5,
+   0.6
+  ]
+ },
+ "Characters/Villager3~armR": {
+  "tris": 1268,
+  "size": [
+   0.4,
+   2.1,
+   0.6
+  ]
+ },
+ "Characters/Villager3~legR": {
+  "tris": 1308,
+  "size": [
+   0.5,
+   2.5,
+   0.6
+  ]
+ },
+ "Characters/Villager4~root": {
+  "tris": 3466,
+  "size": [
+   1.9,
+   4,
+   1.9
+  ]
+ },
+ "Characters/Villager4~armL": {
+  "tris": 1268,
+  "size": [
+   0.4,
+   2.1,
+   0.6
+  ]
+ },
+ "Characters/Villager4~legL": {
+  "tris": 1308,
+  "size": [
+   0.5,
+   2.5,
+   0.6
+  ]
+ },
+ "Characters/Villager4~armR": {
+  "tris": 1268,
+  "size": [
+   0.4,
+   2.1,
+   0.6
+  ]
+ },
+ "Characters/Villager4~legR": {
+  "tris": 1308,
+  "size": [
+   0.5,
+   2.5,
+   0.6
+  ]
+ },
+ "Characters/Elder~root": {
+  "tris": 2766,
   "size": [
    2.6,
    6.4,
    2.6
   ]
  },
- "Characters/Merchant": {
-  "tris": 8554,
+ "Characters/Elder~armL": {
+  "tris": 1268,
   "size": [
-   2.2,
-   6,
+   0.5,
+   2,
+   0.6
+  ]
+ },
+ "Characters/Elder~armR": {
+  "tris": 1328,
+  "size": [
+   0.5,
+   5.2,
+   1.6
+  ]
+ },
+ "Characters/Merchant~root": {
+  "tris": 3402,
+  "size": [
+   2,
+   4.1,
    2
+  ]
+ },
+ "Characters/Merchant~armL": {
+  "tris": 1268,
+  "size": [
+   0.4,
+   2,
+   0.6
+  ]
+ },
+ "Characters/Merchant~legL": {
+  "tris": 1308,
+  "size": [
+   0.5,
+   2.3,
+   0.6
+  ]
+ },
+ "Characters/Merchant~armR": {
+  "tris": 1268,
+  "size": [
+   0.4,
+   2,
+   0.6
+  ]
+ },
+ "Characters/Merchant~legR": {
+  "tris": 1308,
+  "size": [
+   0.5,
+   2.3,
+   0.6
   ]
  },
  "Characters/Pip": {
