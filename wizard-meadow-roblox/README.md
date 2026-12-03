@@ -14,13 +14,18 @@ To keep progress between visits in a published game, turn on **Game Settings > S
 
 ## The realms
 
-The world is the browser game's, torn into realms. Meadowvale (the tower, Brookhollow, Eastmere, the lake, Crown Hollow) is a floating island in the middle of everything. Round its rim stand twelve portal arches, each facing out towards its realm, with its name and the level it asks for. Each of the browser game's twelve biomes is a realm of its own, far away:
+The world is the browser game's, torn into six realms. Meadowvale (the tower, Brookhollow, Eastmere, the lake, Crown Hollow) is a floating island in the middle of everything. Round its rim stand six portal arches, each facing out towards its realm, with its name and the level it asks for. Each realm is two neighbouring biomes of the browser game joined into one land:
 
-- **Floating realms** in their own skies, with rock hanging beneath: Frostpeak Tundra (level 3), Mirefen Swamp (4), Sunscorch Desert (5), Ember Wastes (6), Verdant Wilds (8), Redrock Canyon (10), Coral Coast (13), Obsidian Caldera (16).
-- **Above the clouds**: Prism Peaks (11) and the Skyreach Highlands (14), 1,800 studs up.
-- **Beneath the world**: the Gloamwood (7) and the Fungal Deep (12), great caverns under a ceiling of rock, lit by glowing crystals.
+| Realm | Lands | Kind | Level |
+|---|---|---|---|
+| The Frozen Peaks | Frostpeak Tundra and Prism Peaks | floating | 3 |
+| The Mire Below | Mirefen Swamp and the Gloamwood | a cavern under a ceiling of rock, lit by glowing crystals | 4 |
+| The Wild South | Sunscorch Desert and the Verdant Wilds | floating | 6 |
+| The Burning Lands | Ember Wastes and Redrock Canyon | floating | 8 |
+| The Far Shore | Coral Coast and the Fungal Deep | floating | 12 |
+| Skyreach | Skyreach Highlands and the Obsidian Caldera | high above the clouds | 15 |
 
-Each realm keeps the browser game's ground, scenery, villages, camps, guardian, waystones, chests and reagents. Stepping into one changes the air (its own haze and colour) and brings its weather (snow, embers, blowing sand, spores, fireflies, mist...). A portal home waits where you arrive; falling off the edge of a realm, the void throws you back. The map (M) shows every realm where it once lay, with the portals and where you are.
+Each realm keeps the browser game's ground, scenery, villages, camps, guardians, chests and reagents. Stepping into one changes the air, and each land in it has its own weather (snow, embers, blowing sand, spores, fireflies, mist...). A portal home waits where you arrive, with a waystone beside it; falling off the edge of a realm, the void throws you back. There are seven waystones: the Meadow Crossing and one per realm. The map (M) shows every realm where it once lay, with the portals and where you are.
 
 The realms are worked out in `tools/gen_world.py` (which realm each point belongs to, and each realm's offset); `Shared/Ground` maps any point back to the browser game's own world, and `Server/Modules/Land` builds the islands and caverns.
 

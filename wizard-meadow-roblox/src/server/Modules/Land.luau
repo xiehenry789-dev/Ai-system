@@ -1,8 +1,8 @@
 -- The land itself, from the browser game's own height formula (Shared/Ground), torn into realms:
--- the meadow is a floating island in the middle of everything, and each biome is a realm of its
--- own far away, reached through the portals round the meadow's rim. Most realms float in their
--- own sky with ragged rock beneath them; Prism Peaks and the Skyreach Highlands drift high above
--- the clouds; the Fungal Deep and the Gloamwood lie in great caverns under a ceiling of stone.
+-- the meadow is a floating island in the middle of everything, and pairs of neighbouring biomes
+-- make six realms far away, reached through the portals round the meadow's rim. Most float in
+-- their own sky with ragged rock beneath them; Skyreach drifts high above the clouds; the Mire
+-- Below (the swamp and the Gloamwood) lies in a great cavern under a ceiling of stone.
 -- Each realm keeps its own ground, its water, its lava and its worn paths.
 -- Built in chunks, the meadow first, so there is ground to stand on while the realms fill in.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")

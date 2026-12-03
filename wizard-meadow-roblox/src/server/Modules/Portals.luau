@@ -22,8 +22,8 @@ local ELEMENT = {
 	earth = C(214, 168, 120), wind = C(180, 255, 228), arcane = C(255, 122, 217), shadow = C(150, 100, 230), light = C(255, 240, 180),
 }
 local function realmColour(ri)
-	local b = W.biomes[ri - 1]
-	return b and ELEMENT[b.element] or C(200, 200, 255)
+	local r = Ground.realms[ri]
+	return r and ELEMENT[r.element] or C(200, 200, 255)
 end
 
 local function arch(pos, out, color, title, sub, folder)
@@ -139,7 +139,7 @@ function Portals.build()
 	local folder = Util.folder("Portals", workspace)
 	for ri = 2, #Ground.realms do
 		local r = Ground.realms[ri]
-		local b = W.biomes[ri - 1]
+		local b = { sub = r.sub }
 		local color = realmColour(ri)
 		-- in the meadow, on the rim, facing out towards the realm
 		local p = r.portal

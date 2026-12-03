@@ -27,6 +27,10 @@ end
 
 function Waystones.build()
 	local f = Util.folder("Waystones", workspace)
+	local Ground = require(ReplicatedStorage.Shared:WaitForChild("Ground"))
+	for _, w in ipairs(W.ways) do
+		w.pos = Ground.at(w.pos)
+	end
 	for i, w in ipairs(W.ways) do
 		local base = Util.part({ Name = "Waystone", Size = Vector3.new(6, 1.4, 6), CFrame = CFrame.new(w.pos + Vector3.new(0, 0.4, 0)), Material = M.Slate, Color = C(96, 96, 108), Parent = f })
 		local stone = Util.part({ Size = Vector3.new(2.6, 9, 2.6), CFrame = CFrame.new(w.pos + Vector3.new(0, 5.2, 0)) * CFrame.Angles(0, math.rad(45), 0), Material = M.Slate, Color = C(120, 124, 140), Parent = f })

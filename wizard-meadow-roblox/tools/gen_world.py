@@ -63,21 +63,36 @@ def weights(x, z):
         c = math.cos(th - B[i]['a'])
         w.append(o * o3 * c * c if c > 0 else 0)
     return o, w
+# six realms, each two neighbouring biomes of the browser game joined into one land
+GROUPS = [
+    {'key': 'frozen', 'name': 'The Frozen Peaks', 'members': [0, 4], 'kind': 'surface', 'unlock': 3, 'element': 'frost', 'outer': False},
+    {'key': 'mire', 'name': 'The Mire Below', 'members': [3, 7], 'kind': 'under', 'unlock': 4, 'element': 'poison', 'outer': False},
+    {'key': 'wild', 'name': 'The Wild South', 'members': [2, 6], 'kind': 'surface', 'unlock': 6, 'element': 'nature', 'outer': False},
+    {'key': 'burning', 'name': 'The Burning Lands', 'members': [1, 5], 'kind': 'surface', 'unlock': 8, 'element': 'fire', 'outer': False},
+    {'key': 'shore', 'name': 'The Far Shore', 'members': [10, 11], 'kind': 'surface', 'unlock': 12, 'element': 'arcane', 'outer': True},
+    {'key': 'skyreach', 'name': 'Skyreach', 'members': [8, 9], 'kind': 'sky', 'unlock': 15, 'element': 'wind', 'outer': True},
+]
+GROUP_OF = {}
+for gi, g in enumerate(GROUPS):
+    for m in g['members']:
+        GROUP_OF[m] = gi + 1
 def assign(x, z):
-    """the realm a point of the browser game's world (in metres) belongs to: 0 the meadow, 1-12 a biome; and by how much it wins"""
+    """the realm a point of the browser game's world (in metres) belongs to: 0 the meadow, 1-6 a realm; and by how much it wins"""
     o, w = weights(x, z)
-    scores = [1 - o] + w
-    order = sorted(range(13), key=lambda i: -scores[i])
+    scores = [1 - o] + [max(w[m] for m in g['members']) for g in GROUPS]
+    order = sorted(range(len(scores)), key=lambda i: -scores[i])
     return order[0], scores[order[0]] - scores[order[1]]
-KIND = {'sky': 'sky', 'crystal': 'sky', 'fungal': 'under', 'haunted': 'under'}
-UNLOCK = {'snow': 3, 'swamp': 4, 'desert': 5, 'lava': 6, 'jungle': 8, 'haunted': 7, 'canyon': 10, 'crystal': 11, 'fungal': 12, 'coast': 13, 'sky': 14, 'caldera': 16}
-OFF_R = 7000.0  # studs out from the hub
-REALMS = [{'key': 'meadow', 'name': 'Meadowvale', 'kind': 'hub', 'off': (0.0, 0.0, 0.0), 'unlock': 1}]
-for i, b in enumerate(B):
-    th = math.atan2(b['cz'], b['cx'])
-    kind = KIND.get(b['key'], 'surface')
-    REALMS.append({'key': b['key'], 'name': b['name'], 'kind': kind, 'unlock': UNLOCK[b['key']],
-                   'off': (math.cos(th) * (OFF_R if i < 8 else 13000.0), 1800.0 if kind == 'sky' else 0.0, math.sin(th) * (OFF_R if i < 8 else 13000.0))})
+def angleOf(g):
+    xs = sum(math.cos(B[m]['a']) for m in g['members'])
+    zs = sum(math.sin(B[m]['a']) for m in g['members'])
+    return math.atan2(zs, xs)
+REALMS = [{'key': 'meadow', 'name': 'Meadowvale', 'kind': 'hub', 'off': (0.0, 0.0, 0.0), 'unlock': 1, 'members': [], 'element': 'light', 'sub': 'Home'}]
+for g in GROUPS:
+    th = angleOf(g)
+    dist = 18000.0 if g['outer'] else 7500.0
+    REALMS.append({'key': g['key'], 'name': g['name'], 'kind': g['kind'], 'unlock': g['unlock'], 'members': [m + 1 for m in g['members']], 'element': g['element'],
+                   'sub': ' and '.join(B[m]['name'] for m in g['members']), 'angle': th,
+                   'off': (math.cos(th) * dist, 1800.0 if g['kind'] == 'sky' else 0.0, math.sin(th) * dist)})
 def realmOf(x, z):
     return assign(x, z)[0]
 def off(x, z):
@@ -87,7 +102,7 @@ def v3r(x, y, z):
     return 'Vector3.new(%.2f, %.2f, %.2f)' % (x * S + o[0], y * S + o[1], z * S + o[2])
 def inSky(o):
     return o.get('y', 0) > 60 and o['z'] > 1400
-# each realm's extent (original metres), where you arrive, and its portal in the meadow
+# each realm's extent (original metres), where you arrive, its portal in the meadow and its waystone
 ext = {}
 for gx in range(-1700, 1701, 10):
     for gz in range(-1700, 1701, 10):
@@ -98,13 +113,13 @@ for gx in range(-1700, 1701, 10):
             continue
         e = ext.setdefault(ri, [gx, gx, gz, gz])
         e[0], e[1], e[2], e[3] = min(e[0], gx), max(e[1], gx), min(e[2], gz), max(e[3], gz)
+WAYS = [{'name': D['ways'][0]['name'], 'x': D['ways'][0]['x'], 'z': D['ways'][0]['z'], 'found': True, 'realm': 0}]
 for ri, r in enumerate(REALMS):
     e = ext[ri]
     r['bbox'] = [(e[0] - 30) * S, (e[1] + 30) * S, (e[2] - 30) * S, (e[3] + 30) * S]
     if ri == 0:
         continue
-    b = B[ri - 1]
-    a = b['a']
+    a = r['angle']
     arr = None
     for rr in range(200, 1700, 4):
         x, z = math.cos(a) * rr, math.sin(a) * rr
@@ -112,13 +127,12 @@ for ri, r in enumerate(REALMS):
         if ri2 == ri and m > 0.3:
             arr = (math.cos(a) * (rr + 24), math.sin(a) * (rr + 24))
             break
-    if arr is None:
-        arr = (b['cx'], b['cz'])
+    assert arr, r['name']
     r['arrive'] = (arr[0] * S + r['off'][0], arr[1] * S + r['off'][2])
-    outer = ri > 8
-    pa = a + (0.17 if outer else 0)
-    pr = 192 if outer else 214
-    r['portal'] = (math.cos(pa) * pr * S, math.sin(pa) * pr * S)
+    r['portal'] = (math.cos(a) * 214 * S, math.sin(a) * 214 * S)
+    # the realm's waystone, a little to one side of where you arrive
+    side = (-math.sin(a), math.cos(a))
+    WAYS.append({'name': r['name'], 'x': arr[0] + side[0] * 12 + math.cos(a) * 10, 'z': arr[1] + side[1] * 12 + math.sin(a) * 10, 'found': False, 'realm': ri})
 
 def at(o, y=None):
     return Raw(v3r(o['x'], o['y'] if y is None else y, o['z']))
@@ -142,10 +156,10 @@ out.append('W.villages = ' + lua([{'name': v['name'], 'pos': at(v), 'r': v['r'] 
 out.append('W.camps = ' + lua([{'name': k['name'], 'kind': k['kind'], 'pos': at(k), 'r': k['r'] * S, 'crew': k['crew'], 'landmark': k['landmark'], 'lv': k['lv'], 'rune': k.get('rune') or 'arcane'} for k in D['camps']]))
 out.append('W.roamers = ' + lua([{'pos': at(k), 'r': k['r'] * S, 'crew': k['crew']} for k in D['roamers']]))
 out.append('W.lava = ' + lua([{'pos': Raw(v3(k['x'], k['y'], k['z'])), 'r': k['r'] * S, 'crater': k['crater']} for k in D['lava']]))
-out.append('W.realms = ' + lua([{'key': r['key'], 'name': r['name'], 'kind': r['kind'], 'unlock': r['unlock'], 'offset': Raw('Vector3.new(%.1f, %.1f, %.1f)' % r['off']),
+out.append('W.realms = ' + lua([{'key': r['key'], 'name': r['name'], 'kind': r['kind'], 'unlock': r['unlock'], 'members': r['members'], 'element': r['element'], 'sub': r['sub'], 'offset': Raw('Vector3.new(%.1f, %.1f, %.1f)' % r['off']),
     'bbox': r['bbox'], 'arrive': Raw('Vector3.new(%.1f, 0, %.1f)' % r['arrive']) if 'arrive' in r else None, 'portal': Raw('Vector3.new(%.1f, 0, %.1f)' % r['portal']) if 'portal' in r else None} for r in REALMS]))
 out.append('W.pads = ' + lua([[p[0] * S, p[1] * S, p[2] * S, p[3] * S] for p in D['pads']]))
-out.append('W.ways = ' + lua([{'name': w['name'], 'pos': at(w), 'found': w['found']} for w in D['ways']]))
+out.append('W.ways = ' + lua([{'name': w['name'], 'pos': Raw('Vector3.new(%.2f, 0, %.2f)' % (w['x'] * S + REALMS[w['realm']]['off'][0], w['z'] * S + REALMS[w['realm']]['off'][2])), 'found': w['found']} for w in WAYS]))
 out.append('W.guards = ' + lua([{'id': g['id'], 'land': g['land'], 'base': g['base'], 'name': g['name'], 'title': g['title'], 'scale': g['scale'], 'lv': g['lv'], 'weak': g['weak'],
                                  'color': Raw('Color3.fromRGB(%d, %d, %d)' % ((g['orb'] >> 16) & 255, (g['orb'] >> 8) & 255, g['orb'] & 255)), 'moves': g['moves'], 'minions': g['minions'],
                                  'pos': at(g), 'r': g['r'] * S} for g in D['guards']]))

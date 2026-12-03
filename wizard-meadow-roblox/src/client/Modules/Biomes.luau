@@ -70,9 +70,9 @@ function Biomes.start(HUD)
 			pe.Rate = 0
 			return
 		end
-		local b = W.biomes[ri - 1]
+		local b = W.biomes[realm.members[1]]
 		HUD.showBanner(HUD.banner, realm.name, C(235, 214, 160))
-		HUD.showBanner(HUD.banner2, b.sub, C(242, 230, 202))
+		HUD.showBanner(HUD.banner2, realm.sub, C(242, 230, 202))
 		if not shown[ri] then
 			shown[ri] = true
 			HUD.message("You have entered " .. realm.name .. ".", C(235, 214, 160))
@@ -93,7 +93,11 @@ function Biomes.start(HUD)
 			Saturation = realm.kind == "under" and -0.1 or 0.08,
 			Contrast = realm.kind == "under" and 0.12 or 0.04,
 		}):Play()
-		local d = DRIFT[b.key]
+		Biomes.drift = nil
+	end
+	-- the weather of whichever of the realm's lands you are standing in
+	local function setDrift(key)
+		local d = DRIFT[key]
 		if d then
 			pe.Texture = d.tex
 			pe.Color = ColorSequence.new(d.color)
@@ -118,6 +122,12 @@ function Biomes.start(HUD)
 				if ri and ri ~= Biomes.current then
 					Biomes.current = ri
 					enter(ri)
+				end
+				local bi = Biomes.current > 1 and Ground.biome(root.Position.X, root.Position.Z) or 0
+				local key = bi > 0 and W.biomes[bi].key or nil
+				if key ~= Biomes.drift then
+					Biomes.drift = key
+					setDrift(key)
 				end
 			end
 		end

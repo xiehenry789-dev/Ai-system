@@ -159,17 +159,20 @@ end
 local aw = table.create(12, 0)
 function Ground.assign(xm, zm)
 	local o = biomeW(xm, zm, aw)
+	-- each realm is a few biomes joined: it is as strong as its strongest one
 	local best, second, bi = 1 - o, -1, 1
-	for i = 1, 12 do
-		local v = aw[i]
+	for ri = 2, #REALMS do
+		local v = 0
+		for _, m in ipairs(REALMS[ri].members) do
+			if aw[m] > v then
+				v = aw[m]
+			end
+		end
 		if v > best then
-			second, best, bi = best, v, i + 1
+			second, best, bi = best, v, ri
 		elseif v > second then
 			second = v
 		end
-	end
-	if bi ~= 1 and 1 - o > second then
-		second = 1 - o
 	end
 	return bi, best - second
 end
