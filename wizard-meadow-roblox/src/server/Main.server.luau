@@ -161,7 +161,7 @@ step("Monsters", function()
 		if player and player.Parent then
 			Progress.addXP(player, e.cfg.xp)
 			Progress.addGold(player, math.random(e.cfg.gold[1], e.cfg.gold[2]))
-			Magic.drop(player, e.kind)
+			Magic.drop(player, e.kind, e.guardian ~= nil)
 		end
 		if e.kind == "king" then
 			Story.kingFallen(e.root.Position)

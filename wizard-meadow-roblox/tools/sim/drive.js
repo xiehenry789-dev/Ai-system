@@ -35,6 +35,11 @@ for (const k of ['One', 'Two', 'Three', 'Four', 'Five']) { press(k); click(1.2);
 press('Q'); press('H');
 phase('use what you look at');
 { const shownSig = sim.services.ProximityPromptService.sig('PromptShown'); const near = sim.services.Workspace.descendants().filter(d => d.cls === 'ProximityPrompt').slice(0, 30); I.ctx = 'client'; for (const pr of near) shownSig.fire([pr], 'client'); step(0.2); press('E'); step(0.5); }
+phase('bag and buttons');
+press('B'); step(0.5);
+{ const shade = gui().descendants().find(d => d.props.Name === 'BagShade'); console.log('bag open:', shade && shade.props.Visible, 'tiles:', shade ? shade.descendants().filter(d => d.cls === 'TextButton').length : 0); }
+press('B');
+{ const hudb = gui().descendants().filter(d => d.cls === 'TextButton' && d.descendants().some(l => l.props.Text === 'Bag' || l.props.Text === 'Book' || l.props.Text === 'Map')); console.log('menu buttons:', hudb.length); for (const b of hudb) { activate(b); step(0.3); } press('M'); }
 phase('grimoire');
 press('K'); step(1);
 for (const t of ['Learn', 'Study', 'Equip', 'Next', 'Prev', '>', '<', 'Close']) { const bt = findButton(t); if (bt) activate(bt); }
@@ -110,6 +115,7 @@ for (const e of enemies.slice(0, 400)) {
   step(0.3); n++;
 }
 console.log('fought', n);
+{ const looks = sim.services.Workspace.children.find(c => c.props.Name === 'OriginalLooks'); console.log('monster rig parts on screen:', looks ? looks.children.filter(c => /~/.test(c.props.Name)).length : 0); }
 step(5);
 phase('dying and coming back');
 I.ctx = 'server';

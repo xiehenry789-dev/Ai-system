@@ -137,21 +137,21 @@ end
 -- Each village's elder has a chain of jobs, offered one at a time (names from the browser game).
 -- goal: kill (a monster kind, n), item (bring n of something), camp (clear a camp of that kind), talk
 Config.Elders = {
-	Brookhollow = { name = "Elder Maren", chain = { "village", "silk", "slimes", "wolves", "crypt", "king" } },
+	Brookhollow = { name = "Elder Maren", chain = { "village", "silk", "slimes", "king", "wolves", "crypt" } },
 	Eastmere = { name = "Elder Tobin", chain = { "ogres", "wisps", "gators", "spores", "oak" } },
 }
 Config.Quests = {
 	village = { name = "Find the Villages", desc = "Speak to the elders of Brookhollow and Eastmere. You just did the first part.", goal = { type = "talk" }, reward = { xp = 40, items = { moonpetal = 2, sunleaf = 2 } } },
-	silk = { name = "Webs in the Meadow", desc = "Bring 5 Spider Silk. Cave spiders hunt in the meadow round the tower.", goal = { type = "item", what = "silk", n = 5 }, reward = { xp = 150, gold = 40, items = { potion = 2 } } },
-	slimes = { name = "Slime Season", desc = "Defeat 6 Bog Slimes. They gather by the tower and the lake.", goal = { type = "kill", what = "slime", n = 6 }, reward = { xp = 120, gold = 30, items = { dust = 3 } } },
-	wolves = { name = "The Wolf Den", desc = "Clear out a pack of Frost Wolves in the woods.", goal = { type = "camp", what = "wolf" }, reward = { xp = 220, gold = 60, items = { bigpotion = 1 } } },
-	crypt = { name = "Bones in the Hollow", desc = "Defeat 5 Skeleton Knights on the edge of Crown Hollow.", goal = { type = "kill", what = "skeleton", n = 5 }, reward = { xp = 300, gold = 80, items = { rshadow = 1 } } },
-	king = { name = "The Crown", desc = "End the Hollow King.", goal = { type = "kill", what = "king", n = 1 }, reward = { xp = 500, gold = 150, items = { heart = 1 } } },
-	ogres = { name = "Ogre Trouble", desc = "Defeat 3 Ogre Brutes in the woods to the south-east.", goal = { type = "kill", what = "brute", n = 3 }, reward = { xp = 200, gold = 50, items = { tusk = 2 } } },
+	silk = { name = "Webs in the Meadow", desc = "Bring 5 Spider Silk. Cave spiders nest north-west of the tower, at the Spider Nest.", goal = { type = "item", what = "silk", n = 5 }, reward = { xp = 150, gold = 40, items = { potion = 2 } } },
+	slimes = { name = "Slime Season", desc = "Defeat 6 Bog Slimes. They gather at the Slime Pond north of the tower.", goal = { type = "kill", what = "slime", n = 6 }, reward = { xp = 120, gold = 30, items = { dust = 3 } } },
+	wolves = { name = "The Wolf Den", desc = "Clear out a pack of Frost Wolves in Frostpeak Tundra (the portal on the meadow's north rim, level 3).", goal = { type = "camp", what = "wolf" }, reward = { xp = 220, gold = 60, items = { bigpotion = 1 } } },
+	crypt = { name = "Bones in the Hollow", desc = "Defeat 5 Skeleton Knights in the caverns of the Gloamwood (the portal north-west, level 7).", goal = { type = "kill", what = "skeleton", n = 5 }, reward = { xp = 300, gold = 80, items = { rshadow = 1 } } },
+	king = { name = "The Crown", desc = "End the Hollow King in Crown Hollow, south of the tower.", goal = { type = "kill", what = "king", n = 1 }, reward = { xp = 500, gold = 150, items = { heart = 1 } } },
+	ogres = { name = "Ogre Trouble", desc = "Defeat 3 Ogre Brutes at the Ogre Den, north-east of the tower.", goal = { type = "kill", what = "brute", n = 3 }, reward = { xp = 200, gold = 50, items = { tusk = 2 } } },
 	wisps = { name = "Lights in the Meadow", desc = "Defeat 6 Hollow Wisps that drift round the tower.", goal = { type = "kill", what = "wisp", n = 6 }, reward = { xp = 150, gold = 40, items = { essence = 3 } } },
-	gators = { name = "Gator Hunt", desc = "Defeat 2 Mire Gators on the lake shore.", goal = { type = "kill", what = "bog", n = 2 }, reward = { xp = 220, gold = 60, items = { scale = 3 } } },
+	gators = { name = "Gator Hunt", desc = "Defeat 2 Mire Gators in the Mirefen Swamp (the portal on the meadow's west rim, level 4).", goal = { type = "kill", what = "bog", n = 2 }, reward = { xp = 220, gold = 60, items = { scale = 3 } } },
 	spores = { name = "Spores", desc = "Bring 6 Bog Moss. Slimes and shroomfolk carry it.", goal = { type = "item", what = "bogmoss", n = 6 }, reward = { xp = 180, gold = 50, items = { potion = 2 } } },
-	oak = { name = "The Oakheart", desc = "Fell the Oakheart in the southern woods.", goal = { type = "kill", what = "oakheart", n = 1 }, reward = { xp = 350, gold = 100, items = { vineroot = 3 } } },
+	oak = { name = "The Oakheart", desc = "Fell the Oakheart at the Heart of the Old Wood, west of the tower.", goal = { type = "kill", what = "oakheart", n = 1 }, reward = { xp = 350, gold = 100, items = { vineroot = 3 } } },
 }
 -- what merchants sell (prices from the browser game where it had them)
 Config.Shop = {

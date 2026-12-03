@@ -24,7 +24,13 @@ function LandView.start()
 	end
 	LandView.total = #list
 	task.spawn(function()
-		while #list > 0 do
+		-- the monsters first: they matter more than scenery if mesh memory runs short
+		for name in pairs(Looks.entries("Monsters")) do
+			Looks.warm("Monsters", name)
+			task.wait()
+		end
+		local failed = 0
+		while #list > 0 and failed < 4 do
 			-- the piece nearest the player next
 			local char = player.Character
 			local root = char and char:FindFirstChild("HumanoidRootPart")
@@ -38,6 +44,7 @@ function LandView.start()
 			end
 			local it = table.remove(list, best)
 			local part = Looks.take(it.group, it.name)
+			failed = part and 0 or failed + 1
 			if part then
 				part.CFrame = CFrame.new(it.center)
 				part.CastShadow = true

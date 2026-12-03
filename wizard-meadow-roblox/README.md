@@ -41,7 +41,7 @@ Under each one the server also builds a simple stand-in out of parts. Your game 
 
 This works in Studio straight away. Before publishing, check Game Settings > Security in case Roblox asks you to allow mesh and image APIs for your experience.
 
-The models do not animate: monsters and villagers move and turn, but their arms and legs do not swing.
+Monsters are built as rigs from the browser game's own parts (body, head, legs, arms, wings, tails, jaws, rings) and animated on each player's screen (`client/Modules/MonsterRig`): legs stride with their speed, wings beat, tails ripple, jaws bite, arms rise to strike and slam, and they lean, bob and flinch when hit. Villagers do not animate yet.
 
 To update the models after changing the browser game: splice `tools/export_models.js` into a copy of `wizard-meadow/index.html` just before `window.__wm={`, call `window.__exportModels()` in the page and save `raw` as `assets/raw.json` (and the report as `assets/models.json`), then run `python3 tools/gen_models.py` and `python3 tools/gen_looks.py`. The `.glb` files in `assets/` are the same models, for anyone who prefers Studio's 3D importer.
 
@@ -71,7 +71,7 @@ To update the models after changing the browser game: splice `tools/export_model
 | **Look** | Future lighting (set on the place), soft warm shadows, gentle depth of field, each biome's own ground colour, clear reflective water, and the browser game's own trees and scenery. |
 | **Feel** | A title screen with New game and Continue, forced first person, the browser game's own staff held low on the right, with its bob, turn sway, wind-up, thrust and recoil when you cast, and an orb that pulses and flares in the colour of the chosen spell; the browser game's movement (walk 4.3 m/s, Shift to run, its jump height and gravity, head bob, a dip when you land and a kick when you cast); hold the mouse to keep casting; a ring on the ground shows where area spells land, a crosshair, a turning round minimap, Pip floating in view, red "[E] ..." prompts, and an opening cutscene where a ward's light dies, imps crawl out, and your eyes open. |
 | **Detail** | Ruins and a ring of standing stones by the tower, your cottage, flower patches, signposts, clouds and animated grass; everything else the browser game has. |
-| **Screen** | Health, XP and gold, the spell bar with cooldowns, the current objective, banners and a message feed, cutscene letterboxing, and Pip, a fairy at your shoulder who teaches the controls. |
+| **Screen** | A big health bar (it shows what you just lost), an XP bar with your level in a badge that pops "+XP" and flashes when you level up, gold and potions, Book / Bag / Map buttons (hold Left Alt to click them, or press K, B, M), a bag (B) of everything you carry in tabs (potions, reagents, runes), with descriptions and click-to-drink potions, the spell bar with cooldowns, the current objective, banners and a message feed, cutscene letterboxing, and Pip, a fairy at your shoulder who teaches the controls. |
 
 ## Files
 

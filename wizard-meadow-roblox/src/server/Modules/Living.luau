@@ -246,7 +246,7 @@ function Living.start()
 						alive = alive + 1
 					end
 				end
-				local open = alive == 0
+				local open = alive == 0 and c.camp.cleared == true
 				if open ~= c.prompt.Enabled then
 					c.prompt.Enabled = open
 					if not open then

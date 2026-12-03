@@ -24,6 +24,7 @@ local Weather = require(Modules:WaitForChild("Weather"))
 local LandView = require(Modules:WaitForChild("LandView"))
 local Biomes = require(Modules:WaitForChild("Biomes"))
 local WorldMap = require(Modules:WaitForChild("WorldMap"))
+local Bag = require(Modules:WaitForChild("Bag"))
 local SpellFX = require(Modules:WaitForChild("SpellFX"))
 SpellFX.start()
 local Book = require(ReplicatedStorage.Shared:WaitForChild("Spellbook"))
@@ -52,13 +53,36 @@ Fairy.visible = false
 local function level()
 	return player:GetAttribute("Level") or 1
 end
+local TweenService = game:GetService("TweenService")
+local lastLevel, lastXP = nil, nil
+local function popXP(text, color)
+	HUD.xpPop.Text = text
+	HUD.xpPop.TextColor3 = color
+	HUD.xpPop.TextTransparency = 0
+	HUD.xpPop.TextStrokeTransparency = 0.3
+	HUD.xpPop.Position = UDim2.new(0.5, 0, 0, -2)
+	TweenService:Create(HUD.xpPop, TweenInfo.new(1.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Position = UDim2.new(0.5, 0, 0, -26), TextTransparency = 1, TextStrokeTransparency = 1 }):Play()
+end
 local function refreshStats()
 	local lv = level()
-	HUD.level.Text = "Lv " .. lv
+	HUD.level.Text = tostring(lv)
 	local xp, need = player:GetAttribute("XP") or 0, Config.xpToNext(lv)
-	HUD.xp.Size = UDim2.fromScale(math.clamp(xp / need, 0, 1), 1)
+	HUD.xpText.Text = xp .. " / " .. need .. " XP"
+	TweenService:Create(HUD.xp, TweenInfo.new(0.5, Enum.EasingStyle.Quad), { Size = UDim2.fromScale(math.clamp(xp / need, 0, 1), 1) }):Play()
+	if lastLevel and lv > lastLevel then
+		-- a level: the badge flashes and swells
+		popXP("LEVEL " .. lv .. "!", Color3.fromRGB(255, 236, 140))
+		local sc = HUD.levelBadge:FindFirstChildOfClass("UIScale") or Instance.new("UIScale", HUD.levelBadge)
+		sc.Scale = 1.6
+		TweenService:Create(sc, TweenInfo.new(0.6, Enum.EasingStyle.Elastic, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+		HUD.levelBadge.BackgroundColor3 = Color3.fromRGB(255, 220, 120)
+		TweenService:Create(HUD.levelBadge, TweenInfo.new(0.8), { BackgroundColor3 = Color3.fromRGB(120, 36, 24) }):Play()
+	elseif lastXP and lastLevel == lv and xp > lastXP then
+		popXP("+" .. (xp - lastXP) .. " XP", Color3.fromRGB(235, 196, 110))
+	end
+	lastLevel, lastXP = lv, xp
 	local ls = player:FindFirstChild("leaderstats")
-	HUD.gold.Text = "• " .. (ls and ls:FindFirstChild("Gold") and ls.Gold.Value or 0)
+	HUD.gold.Text = "● " .. (ls and ls:FindFirstChild("Gold") and ls.Gold.Value or 0) .. " gold"
 	HUD.setObjective(player:GetAttribute("Chapter") or 1)
 end
 for _, a in ipairs({ "Level", "XP", "Chapter", "Wards", "Wardens" }) do
@@ -68,8 +92,11 @@ end
 local function watchHealth(char)
 	local hum = char:WaitForChild("Humanoid")
 	local function upd()
-		HUD.hp.Size = UDim2.fromScale(math.clamp(hum.Health / hum.MaxHealth, 0, 1), 1)
-		HUD.hpText.Text = tostring(math.floor(hum.Health + 0.5))
+		local f = math.clamp(hum.Health / hum.MaxHealth, 0, 1)
+		HUD.hp.Size = UDim2.fromScale(f, 1)
+		-- the pale part shows what you just lost, then catches up
+		TweenService:Create(HUD.hpLag, TweenInfo.new(0.6, Enum.EasingStyle.Quad, Enum.EasingDirection.In, 0, false, 0.25), { Size = UDim2.fromScale(f, 1) }):Play()
+		HUD.hpText.Text = math.floor(hum.Health + 0.5) .. " / " .. math.floor(hum.MaxHealth + 0.5)
 	end
 	hum.HealthChanged:Connect(upd)
 	hum:GetPropertyChangedSignal("MaxHealth"):Connect(upd)
@@ -84,6 +111,7 @@ end
 local selected = 1
 local lastCast = {}
 local book = nil -- the latest copy of your Grimoire from the server
+local playing = false -- false on the title screen
 
 local function slotSpell(k)
 	local idx = book and book.equip[k] or 0
@@ -123,6 +151,7 @@ end
 
 local function onBook(st)
 	book = st
+	Bag.refresh()
 	refreshJobs(st)
 	if st.study then
 		-- remember when we heard, so the countdown can carry on between updates
@@ -142,6 +171,49 @@ task.spawn(function()
 end)
 
 Panels.start(HUD, Remotes)
+Bag.start(HUD, function()
+	return book
+end, Remotes)
+
+-- the Book, Bag and Map buttons, and Left Alt to free the cursor for them
+local function openOnly(which)
+	if which ~= "book" and Grimoire.open then
+		Grimoire.toggle()
+	end
+	if which ~= "bag" then
+		Bag.close()
+	end
+	if which ~= "map" and WorldMap.open then
+		WorldMap.close()
+	end
+	Panels.close()
+end
+HUD.menu.book.Activated:Connect(function()
+	if playing and not Cutscene.playing then
+		openOnly("book")
+		Grimoire.toggle()
+	end
+end)
+HUD.menu.bag.Activated:Connect(function()
+	if playing and not Cutscene.playing then
+		openOnly("bag")
+		Bag.toggle()
+	end
+end)
+HUD.menu.map.Activated:Connect(function()
+	if playing and not Cutscene.playing then
+		openOnly("map")
+		WorldMap.toggle()
+	end
+end)
+local cursorFree = false
+RunService:BindToRenderStep("WizardCursor", Enum.RenderPriority.Last.Value, function()
+	cursorFree = UserInputService:IsKeyDown(Enum.KeyCode.LeftAlt) or Bag.open
+	if cursorFree then
+		UserInputService.MouseBehavior = Enum.MouseBehavior.Default
+		UserInputService.MouseIconEnabled = true
+	end
+end)
 Weather.start()
 Remotes.Waypoint.OnClientEvent:Connect(function(pos, label)
 	Weather.setWaypoint(pos, label)
@@ -196,10 +268,9 @@ local function aimFrom(screenPos, isTouch)
 	return ray.Origin + ray.Direction * 200
 end
 
-local playing = false
 local holding = false
 local function cast(screenPos, isTouch)
-	if not playing or Cutscene.playing or Grimoire.open or Panels.open or WorldMap.open then
+	if not playing or Cutscene.playing or Grimoire.open or Panels.open or WorldMap.open or Bag.open or UserInputService:IsKeyDown(Enum.KeyCode.LeftAlt) then
 		return
 	end
 	local idx = slotSpell(selected)
@@ -234,7 +305,13 @@ UserInputService.InputBegan:Connect(function(input, processed)
 	if processed then
 		return
 	end
+	if input.KeyCode == Enum.KeyCode.B and playing and not Cutscene.playing then
+		openOnly("bag")
+		Bag.toggle()
+		return
+	end
 	if input.KeyCode == Enum.KeyCode.K and playing and not Cutscene.playing then
+		Bag.close()
 		Panels.close()
 		Grimoire.toggle()
 		return
@@ -247,7 +324,7 @@ UserInputService.InputBegan:Connect(function(input, processed)
 		WorldMap.toggle()
 		return
 	end
-	if WorldMap.open then
+	if WorldMap.open or Bag.open then
 		return
 	end
 	if input.KeyCode == Enum.KeyCode.H and playing then
@@ -301,6 +378,10 @@ Remotes.Move.OnClientEvent:Connect(function(kind, dir)
 	end
 	local flat = Vector3.new(dir.X, 0, dir.Z)
 	flat = flat.Magnitude > 0.01 and flat.Unit or Vector3.zAxis
+	if kind == "knock" then
+		root.AssemblyLinearVelocity = dir
+		return
+	end
 	if kind == "dash" then
 		root.AssemblyLinearVelocity = flat * 120 + Vector3.new(0, 8, 0)
 	elseif kind == "leap" then

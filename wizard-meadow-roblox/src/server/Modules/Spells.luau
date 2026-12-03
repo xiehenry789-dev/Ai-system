@@ -186,14 +186,15 @@ function F.beam(ctx)
 	local len = 90
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
-	params.FilterDescendantsInstances = { ctx.player.Character }
+	-- the beam goes through monsters (it hits all of them in its path) and stops at walls and ground
+	params.FilterDescendantsInstances = { ctx.player.Character, workspace:FindFirstChild("Enemies") }
 	local r = workspace:Raycast(ctx.origin, ctx.dir * len, params)
 	local stop = r and (r.Position - ctx.origin).Magnitude or len
 	fx("beam", ctx.origin, ctx.origin + ctx.dir * stop, ctx.color, ctx.school)
 	for _, e in pairs(Enemies.near(ctx.origin + ctx.dir * stop / 2, stop / 2 + 2)) do
 		local rel = e.root.Position - ctx.origin
 		local along = rel:Dot(ctx.dir)
-		if along > 0 and along < stop + 2 and (rel - ctx.dir * along).Magnitude < 4 + e.root.Size.X / 2 then
+		if along > 0 and along < stop + 2 and (rel - ctx.dir * along).Magnitude < 4 + (e.size.X + e.size.Z) / 4 then
 			hit(ctx, e, ctx.power)
 		end
 	end

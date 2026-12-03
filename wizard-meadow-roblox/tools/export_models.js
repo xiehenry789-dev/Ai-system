@@ -149,6 +149,56 @@ window.__exportModels = function () {
   }
   files.World = W;
 
+  // a monster as a rig: each part the game moves (head, body, limbs, legs, wings, tail segments...)
+  // becomes its own mesh around its own joint, with where that joint sits on its parent part
+  report.rigs = {};
+  function rig(file, type, m) {
+    const named = new Map();
+    const add = (name, o) => { if (o && o.isObject3D && o !== m.g && !named.has(o)) named.set(o, name); };
+    for (const k in m) {
+      const v = m[k];
+      if (k === 'g' || k === 'mats' || k === 'base') continue;
+      if (v && v.isObject3D) add(k, v);
+      else if (Array.isArray(v)) v.forEach((o, i) => add(k + i, o));
+      else if (v && typeof v === 'object' && !v.isMaterial) for (const kk in v) { const x = v[kk]; if (x && x.isObject3D) add(kk, x); else if (Array.isArray(x)) x.forEach((o, i) => add(kk + i, o)); }
+    }
+    m.g.updateMatrixWorld(true);
+    const P = new THREE.Vector3(), Q = new THREE.Quaternion(), Sc = new THREE.Vector3();
+    const noScale = o => { o.matrixWorld.decompose(P, Q, Sc); return new THREE.Matrix4().compose(P.clone(), Q.clone(), new THREE.Vector3(1, 1, 1)); };
+    const owner = o => { for (let p = o; p; p = p.parent) { if (p === m.g) return null; if (named.has(p)) return p; } return null; };
+    const nodes = [{ o: null, name: 'root', frame: noScale(m.g) }];
+    for (const [o, name] of named) nodes.push({ o, name, frame: noScale(o) });
+    const rigInfo = [];
+    const mn = [1e9, 1e9, 1e9], mx = [-1e9, -1e9, -1e9];
+    for (const n of nodes) {
+      const acc = { parts: [], cur: { p: [], n: [], s: [] }, tris: 0 };
+      const inv = new THREE.Matrix4().copy(n.frame).invert();
+      m.g.traverse(o => { if ((o.isMesh || o.isInstancedMesh) && owner(o) === n.o && !(n.o === null && owner(o) !== null)) addMesh(acc, o, inv, null, file); });
+      if (acc.cur.p.length) acc.parts.push(acc.cur);
+      const nodeName = type + '~' + n.name;
+      acc.parts.forEach((part, k) => {
+        file.nodes.push({ name: acc.parts.length > 1 ? nodeName + '_' + (k + 1) : nodeName, ...part });
+        // the whole monster's size, in the root's frame
+        const toRoot = new THREE.Matrix4().copy(new THREE.Matrix4().copy(nodes[0].frame).invert()).multiply(n.frame);
+        const v = new THREE.Vector3();
+        for (let i = 0; i < part.p.length; i += 3) { v.set(part.p[i] / STUDS, part.p[i + 1] / STUDS, part.p[i + 2] / STUDS).applyMatrix4(toRoot); for (let a = 0; a < 3; a++) { mn[a] = Math.min(mn[a], v.getComponent(a) * STUDS); mx[a] = Math.max(mx[a], v.getComponent(a) * STUDS); } }
+      });
+      // where this part's joint is on its parent part (or on the monster)
+      let parentNode = nodes[0], parentName = 'root';
+      if (n.o) { const pa = owner(n.o.parent) || null; if (pa) { parentName = named.get(pa); parentNode = nodes.find(x => x.o === pa); } }
+      const rel = n.o ? new THREE.Matrix4().copy(parentNode.frame).invert().multiply(n.frame) : new THREE.Matrix4();
+      rel.decompose(P, Q, Sc);
+      rigInfo.push({ name: n.name, mesh: acc.parts.length ? nodeName : null, parts: acc.parts.length, parent: n.o ? parentName : null,
+        pos: [P.x * STUDS, P.y * STUDS, P.z * STUDS].map(x => +x.toFixed(3)), q: [Q.x, Q.y, Q.z, Q.w].map(x => +x.toFixed(4)),
+        side: n.o ? Math.sign(new THREE.Vector3().setFromMatrixPosition(n.frame).x) : 0 });
+    }
+    // parents before children
+    const order = [], seen = new Set(['root']);
+    while (order.length < rigInfo.length) { let moved = false; for (const r of rigInfo) if (!order.includes(r) && (r.parent === null || seen.has(r.parent))) { order.push(r); seen.add(r.name); moved = true; } if (!moved) { rigInfo.forEach(r => { if (!order.includes(r)) order.push(r); }); } }
+    report.rigs[type] = { base: ETYPES[type].base || type, parts: order };
+    report['Monsters/' + type] = { tris: 0, size: [mx[0] - mn[0], mx[1] - mn[1], mx[2] - mn[2]].map(v => +v.toFixed(1)), min: mn.map(v => +v.toFixed(2)) };
+  }
+
   // every kind of monster, built the same way the game builds them
   const MO = newFile();
   const made = [];
@@ -158,7 +208,7 @@ window.__exportModels = function () {
       e.m.g.position.set(0, 0, 0); e.m.g.rotation.set(0, 0, 0); e.m.g.scale.setScalar(e.m.g.scale.x);
       e.m.g.updateMatrixWorld(true);
       const was = new Set(skip); skip.clear();
-      model(MO, type, [e.m.g], new THREE.Matrix4(), null);
+      rig(MO, type, e.m);
       was.forEach(o => skip.add(o));
       made.push(e);
     } catch (err) { report['monster ' + type] = String(err); }
@@ -170,7 +220,7 @@ window.__exportModels = function () {
   const USED = ['archer', 'basilisk', 'bog', 'boss', 'brute', 'cavespider', 'crab', 'crystalbeetle', 'crystalgolem', 'duskbat', 'emberbat', 'emberelem', 'frostslime', 'frostwolf', 'ghost', 'golem', 'gravebat', 'greenslime',
     'griffin', 'icegolem', 'junglespider', 'lavahound', 'magmagolem', 'magmaslime', 'mirebeetle', 'mummy', 'naga', 'oakheart', 'obsidiangolem', 'raider', 'sandwyrm', 'scorpion', 'seabrute', 'shardwisp', 'shellback',
     'shroomling', 'skeleton', 'skyguard', 'spider', 'sporebeast', 'stalker', 'stormwisp', 'swampwisp', 'vinehorror', 'wisp'];
-  files.Monsters = { nodes: MO.nodes.filter(n => USED.includes(n.name.replace(/_\d+$/, ''))), palette: MO.palette, colors: MO.colors };
+  files.Monsters = { nodes: MO.nodes.filter(n => USED.includes(n.name.split('~')[0])), palette: MO.palette, colors: MO.colors };
 
   // people, Pip and the staff
   const CH = newFile();

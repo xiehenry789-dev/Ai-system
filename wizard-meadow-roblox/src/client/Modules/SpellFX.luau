@@ -347,6 +347,7 @@ function HANDLERS.cone(origin, dir, color, school)
 end
 -- a monster takes a hit: it flashes, the number pops out of it
 function HANDLERS.hit(model, pos, amount, color, killed)
+	require(script.Parent:WaitForChild("MonsterRig")).hit(model)
 	if model and model.Parent then
 		local h = Instance.new("Highlight")
 		h.FillColor = C(255, 255, 255)

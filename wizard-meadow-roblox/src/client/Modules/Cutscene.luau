@@ -97,7 +97,7 @@ end
 function SCENES.ending()
 	local L = Config.Story[4].intro
 	return {
-		{ view(P.wards[3] + Vector3.new(50, 30, 50), P.wards[3] + Vector3.new(0, 60, 0)), view(P.wards[3] + Vector3.new(30, 60, 30), P.wards[3] + Vector3.new(0, 140, 0)), 6, L[1] },
+		{ view(P.wards[1] + Vector3.new(50, 30, 50), P.wards[1] + Vector3.new(0, 60, 0)), view(P.wards[1] + Vector3.new(30, 60, 30), P.wards[1] + Vector3.new(0, 140, 0)), 6, L[1] },
 		{ view(P.tower + Vector3.new(150, 80, 220), P.village), view(P.tower + Vector3.new(220, 120, 260), P.tower), 8, L[2] },
 		title = "Meadowvale",
 	}

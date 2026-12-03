@@ -9,6 +9,7 @@ local Magic = require(script.Parent.Magic)
 local Ach = require(script.Parent.Ach)
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
 
+local Ground = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Ground"))
 local Rift = { running = false }
 local C = Color3.fromRGB
 local M = Enum.Material
@@ -45,7 +46,7 @@ local function run(center)
 			local top = math.min(#POOL, 4 + wave)
 			local kind = POOL[math.random(1, top)]
 			local a = k / count * math.pi * 2
-			list[#list + 1] = Enemies.spawn(kind, center + Vector3.new(math.cos(a) * 30, 0, math.sin(a) * 30), center)
+			list[#list + 1] = Enemies.spawn(kind, Ground.at(center + Vector3.new(math.cos(a) * 30, 0, math.sin(a) * 30)), center)
 		end
 		for _, e in ipairs(list) do
 			e.aggroOn = players[1]
@@ -66,7 +67,10 @@ local function run(center)
 		if #near(center, 130) == 0 then
 			for _, e in ipairs(list) do
 				if not e.dead then
-					e.hum.Health = 0
+					-- gone, not killed: nobody is paid for them
+					e.dead = true
+					Enemies.all[e.model] = nil
+					e.model:Destroy()
 				end
 			end
 			break
@@ -99,7 +103,8 @@ function Rift.build()
 	for k = 1, 12 do
 		local a = k / 12 * math.pi * 2
 		local h = 6 + (k % 3) * 3
-		Util.part({ Size = Vector3.new(3, h, 3), CFrame = CFrame.new(center + Vector3.new(math.cos(a) * 40, h / 2 - 0.5, math.sin(a) * 40)) * CFrame.Angles(0, a, 0.15),
+		local base = Ground.at(center + Vector3.new(math.cos(a) * 40, 0, math.sin(a) * 40))
+		Util.part({ Size = Vector3.new(3, h, 3), CFrame = CFrame.new(base + Vector3.new(0, h / 2 - 0.5, 0)) * CFrame.Angles(0, a, 0.15),
 			Material = M.Basalt, Color = C(40, 30, 50), Parent = f })
 	end
 	local tear = Util.part({ Shape = Enum.PartType.Cylinder, Size = Vector3.new(1, 24, 24), CFrame = CFrame.new(center + Vector3.new(0, 14, -20)) * CFrame.Angles(0, math.pi / 2, 0),

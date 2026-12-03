@@ -8,6 +8,9 @@ local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Looks = { failed = false }
+local Models = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Models"))
+local MonsterRig = require(script.Parent:WaitForChild("MonsterRig"))
+local placeRig
 local DATA = ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Looks")
 local cache, data, building = {}, {}, {}
 
@@ -125,6 +128,11 @@ function Looks.entries(group)
 	return data[group] or {}
 end
 
+-- build a model now so later copies are instant (and get first claim on mesh memory)
+function Looks.warm(group, name)
+	return build(group, name) and true or false
+end
+
 function Looks.size(group, name)
 	local e = entry(group, name)
 	return e and e.size
@@ -154,6 +162,57 @@ local function hideStandIn(p)
 	end
 end
 
+-- a monster: its parts, each on its own joint, moved by MonsterRig
+local function hideFor(marker)
+	local id = marker:GetAttribute("Id")
+	hidden[id] = true
+	for _, p in ipairs(standIns[id] or {}) do
+		if p.Parent then
+			hideStandIn(p)
+		end
+	end
+end
+placeRig = function(marker, name)
+	local def = Models.Rigs[name]
+	local scale = marker:GetAttribute("Scale") or 1
+	local built, any = {}, false
+	for _, p in ipairs(def.parts) do
+		local list = {}
+		if p.mesh then
+			for k = 1, p.count do
+				local n = p.count > 1 and (p.mesh .. "_" .. k) or p.mesh
+				local m = Looks.get("Monsters", n)
+				if m then
+					m.Size = m.Size * scale
+					m.CFrame = marker.CFrame
+					m.Parent = folder
+					table.insert(list, { part = m, offset = CFrame.new(Looks.offset("Monsters", n) * scale) })
+					any = true
+				end
+			end
+		end
+		built[p.name] = list
+	end
+	if not any or not marker.Parent then
+		live[marker] = nil
+		for _, list in pairs(built) do
+			for _, m in ipairs(list) do
+				m.part:Destroy()
+			end
+		end
+		return
+	end
+	live[marker] = true
+	MonsterRig.add(marker, def, built, scale)
+	hideFor(marker)
+	marker.AncestryChanged:Connect(function()
+		if not marker:IsDescendantOf(workspace) then
+			MonsterRig.remove(marker)
+			live[marker] = nil
+		end
+	end)
+end
+
 local function place(marker)
 	local spec = marker:GetAttribute("Look")
 	if not spec or live[marker] then
@@ -161,6 +220,10 @@ local function place(marker)
 	end
 	local group, name = string.match(spec, "^(%w+)/(.+)$")
 	live[marker] = true
+	if group == "Monsters" and Models.Rigs and Models.Rigs[name] then
+		task.spawn(placeRig, marker, name)
+		return
+	end
 	task.spawn(function()
 		local look = Looks.get(group, name)
 		if not look or not marker.Parent then

@@ -28,6 +28,19 @@ if hub:
 orb = rep.get('staffOrb')
 if orb:
     out.append(f'Models.StaffOrb = Vector3.new({orb[0]:.3f}, {orb[1]:.3f}, {orb[2]:.3f})')
+# monsters as rigs: each part, its joint on its parent, which side it is on
+rigs = rep.get('rigs', {})
+if rigs:
+    out.append('Models.Rigs = {')
+    for t, r in rigs.items():
+        out.append(f'\t["{t}"] = {{ base = "{r["base"]}", parts = {{')
+        for p in r['parts']:
+            q = p['q']
+            parent = 'nil' if p['parent'] is None else '"' + p['parent'] + '"'
+            mesh = 'nil' if not p['mesh'] else '"' + p['mesh'] + '"'
+            out.append(f'\t\t{{ name = "{p["name"]}", mesh = {mesh}, count = {p["parts"]}, parent = {parent}, side = {p["side"]}, joint = CFrame.new({p["pos"][0]}, {p["pos"][1]}, {p["pos"][2]}, {q[0]}, {q[1]}, {q[2]}, {q[3]}) }},')
+        out.append('\t} },')
+    out.append('}')
 out.append('return Models\n')
 dst = os.path.join(HERE, '..', 'src', 'shared', 'Models.luau')
 open(dst, 'w').write('\n'.join(out))

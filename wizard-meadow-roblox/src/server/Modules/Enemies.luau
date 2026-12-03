@@ -166,10 +166,24 @@ function Enemies.near(pos, r)
 	return out
 end
 
+-- a summoner's helpers go when it does (quietly: no rewards for them)
+function Enemies.removeAdds(e)
+	for model, a in pairs(Enemies.all) do
+		if a.summoner == e and not a.dead then
+			a.dead = true
+			Enemies.all[model] = nil
+			model:Destroy()
+		end
+	end
+end
+
 function Enemies.die(e)
 	if e.dead then
 		return
 	end
+	task.delay(4, function()
+		Enemies.removeAdds(e)
+	end)
 	e.dead = true
 	Enemies.all[e.model] = nil
 	if e.gui then
@@ -235,7 +249,8 @@ local function slam(e, radius, dmg, color)
 		local root, hum = Util.alive(player)
 		if root and (root.Position - e.root.Position).Magnitude < radius then
 			hum:TakeDamage(dmg)
-			root.AssemblyLinearVelocity = (root.Position - e.root.Position).Unit * 50 + Vector3.new(0, 35, 0)
+			-- the player's own game moves their character, so the knock goes through it
+			Net.get("Move"):FireClient(player, "knock", (root.Position - e.root.Position).Unit * 50 + Vector3.new(0, 35, 0))
 		end
 	end
 end
@@ -304,6 +319,12 @@ function SPECIALS.summon(e)
 end
 
 -- the thinking: find the nearest player in reach, chase, attack in its own way; go home when there is nobody
+-- tell every player's game a monster is attacking, so it can swing, slam or spit (see client MonsterRig)
+local function act(e, name)
+	e.model:SetAttribute("Act", name)
+	e.model:SetAttribute("ActN", (e.model:GetAttribute("ActN") or 0) + 1)
+end
+
 local function think(e, dt)
 	if e.dots then
 		for k = #e.dots, 1, -1 do
@@ -358,10 +379,19 @@ local function think(e, dt)
 		e.special = 4 + math.random() * 2
 		local list = e.guardian and e.guardian.abilities or { "nova", "summon", "rain" }
 		local move = list[math.random(1, #list)]
+		act(e, "special")
 		SPECIALS[move](e, best)
 	end
 	local reach = cfg.range + (e.size.X + e.size.Z) / 4
 	local style = cfg.style
+	-- flyers hover over you: what counts for them is how far away you are along the ground
+	if (e.hover or 0) > 0 and style ~= "ranged" then
+		local flat = (best.Position - e.root.Position) * Vector3.new(1, 0, 1)
+		bd = flat.Magnitude
+		if bd < reach + 4 and math.abs(best.Position.Y - e.root.Position.Y) < e.hover + 10 then
+			bd = math.min(bd, reach)
+		end
+	end
 	if style == "ranged" then
 		-- keep a distance and shoot; fight back if cornered
 		if bd > cfg.range then
@@ -373,6 +403,7 @@ local function think(e, dt)
 		end
 		if e.cd <= 0 and bd < cfg.range + 10 then
 			e.cd = 2 + math.random()
+			act(e, "shoot")
 			shoot(e, best.Position, 70, cfg.damage, cfg.color, 0.5)
 		end
 		return
@@ -381,14 +412,24 @@ local function think(e, dt)
 		e.hum:MoveTo(best.Position)
 		if style == "lunge" and e.cd <= 0 and bd < reach + 12 then
 			e.cd = 2.4
+			act(e, "lunge")
 			e.root.AssemblyLinearVelocity = (best.Position - e.root.Position).Unit * 55 + Vector3.new(0, 25, 0)
+			-- the pounce lands if you are still there when it does
+			local target, h = best, bhum
+			task.delay(0.35, function()
+				if not e.dead and target.Parent and h.Health > 0 and (target.Position - e.root.Position).Magnitude < reach + 6 then
+					h:TakeDamage(cfg.damage)
+				end
+			end)
 		end
 	elseif e.cd <= 0 then
 		if style == "tank" and math.random() < 0.35 then
 			e.cd = 3
+			act(e, "slam")
 			slam(e, reach + 6, cfg.damage, cfg.color)
 		else
 			e.cd = cfg.boss and 1.8 or 1.3
+			act(e, "strike")
 			bhum:TakeDamage(cfg.damage)
 		end
 		e.hum:MoveTo(e.root.Position)
@@ -435,6 +476,7 @@ function Enemies.camp(kind, center, count, radius, opts)
 	local function clear()
 		for _, e in ipairs(camp.alive) do
 			if not e.dead and e.model then
+				Enemies.removeAdds(e)
 				Enemies.all[e.model] = nil
 				e.dead = true
 				e.model:Destroy()
@@ -448,6 +490,7 @@ function Enemies.camp(kind, center, count, radius, opts)
 			if not camp.awake then
 				if playerNear(center, WAKE) then
 					camp.awake = true
+					camp.cleared = false
 					fill()
 				end
 			else
@@ -458,6 +501,7 @@ function Enemies.camp(kind, center, count, radius, opts)
 					end
 				end
 				if n == 0 then
+					camp.cleared = true
 					local last = camp.alive[#camp.alive]
 					if Enemies.onCampCleared and last and last.lastHit then
 						Enemies.onCampCleared(camp, last.lastHit)
@@ -489,6 +533,7 @@ function Enemies.guardianLair(def, pos)
 					task.wait(2)
 					if not playerNear(pos, SLEEP + 200) and not e.dead then
 						-- nobody about: the guardian goes back to its lair, whole again
+						Enemies.removeAdds(e)
 						Enemies.all[e.model] = nil
 						e.dead = true
 						e.model:Destroy()

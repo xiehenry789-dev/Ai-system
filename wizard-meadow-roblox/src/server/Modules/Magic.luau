@@ -182,6 +182,7 @@ local function plant(id, pos, folder)
 		-- hundreds of lights are too many: only some of them glow on the ground round them
 		light.Enabled = false
 	end
+	nodes[#nodes].glows = light.Enabled
 end
 
 local function scatter(id, center, r0, r1, count, folder)
@@ -256,7 +257,7 @@ function Magic.startPicking()
 								n.up = true
 								n.stem.Transparency = 0
 								n.head.Transparency = 0
-								n.light.Enabled = true
+								n.light.Enabled = n.glows
 								for _, c in ipairs(n.stem:GetChildren()) do
 									if c:IsA("BasePart") then
 										c.Transparency = 0
@@ -273,7 +274,23 @@ end
 
 -- ── what monsters leave behind ──
 local DROPS = Book.Drops -- shared with the Grimoire's field notes
-function Magic.drop(player, kind)
+function Magic.drop(player, kind, boss)
+	if not DROPS[kind] and not boss and kind ~= "king" then
+		-- a creature of the realms: a little dust and now and then a reagent
+		if math.random() < 0.6 then
+			Magic.give(player, "dust", math.random(1, 2))
+		end
+		if math.random() < 0.4 then
+			local all = {}
+			for _, list in pairs(Book.Reagents) do
+				for _, id in ipairs(list) do
+					table.insert(all, id)
+				end
+			end
+			Magic.give(player, all[math.random(1, #all)], 1)
+		end
+		return
+	end
 	for id, chance in pairs(DROPS[kind] or {}) do
 		if math.random() < chance then
 			Magic.give(player, id, kind == "king" and 3 or 1)
@@ -282,7 +299,7 @@ function Magic.drop(player, kind)
 	if math.random() < 0.6 then
 		Magic.give(player, "dust", math.random(1, 2))
 	end
-	if kind == "king" or not DROPS[kind] then
+	if kind == "king" or boss then
 		-- the King and the Wardens leave runes and a heart behind
 		if kind ~= "king" then
 			Magic.give(player, "heart", 1)

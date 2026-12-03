@@ -87,7 +87,28 @@ function Title.show(HUD, onStart)
 			go(false)
 		end)
 	end
+	local armed = false
 	fresh.Activated:Connect(function()
+		-- with a save, a second click is needed: it starts again from level 1
+		if hasSave and not armed then
+			armed = true
+			for _, l in ipairs(fresh:GetChildren()) do
+				if l:IsA("TextLabel") and l.TextSize < 20 then
+					l.Text = "This erases your level " .. level .. " wizard. Click again to start over."
+					l.TextColor3 = Color3.fromRGB(150, 30, 20)
+				end
+			end
+			task.delay(4, function()
+				armed = false
+				for _, l in ipairs(fresh:GetChildren()) do
+					if l:IsA("TextLabel") and l.TextSize < 20 then
+						l.Text = "Start again from level 1"
+						l.TextColor3 = Color3.fromRGB(42, 26, 12)
+					end
+				end
+			end)
+			return
+		end
 		go(true)
 	end)
 	help.Activated:Connect(function()

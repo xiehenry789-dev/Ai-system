@@ -45,22 +45,53 @@ function HUD.build()
 	local play = new("Frame", { Name = "Play", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1 }, gui)
 	HUD.play = play
 
-	-- bottom left: level, experience, health
-	local stats = new("Frame", { Position = UDim2.new(0, 18, 1, -78), Size = UDim2.fromOffset(300, 60), BackgroundTransparency = 1 }, play)
-	HUD.level = shadowText({ Position = UDim2.fromOffset(0, 0), Size = UDim2.fromOffset(60, 18), Font = BODY, TextSize = 14, TextColor3 = PARCH, TextXAlignment = Enum.TextXAlignment.Left, Text = "Lv 1" }, stats)
-	local xpBg = new("Frame", { Position = UDim2.fromOffset(40, 6), Size = UDim2.fromOffset(200, 6), BackgroundColor3 = C(30, 22, 16), BackgroundTransparency = 0.2, BorderSizePixel = 0 }, stats)
+	-- bottom left: health, a big clear bar; gold and potions under it
+	local stats = new("Frame", { Position = UDim2.new(0, 18, 1, -96), Size = UDim2.fromOffset(320, 80), BackgroundTransparency = 1 }, play)
+	shadowText({ Position = UDim2.fromOffset(0, 0), Size = UDim2.fromOffset(30, 30), Font = Enum.Font.GothamBold, TextSize = 24, TextColor3 = C(255, 90, 80), Text = "♥" }, stats)
+	local hpBg = new("Frame", { Position = UDim2.fromOffset(34, 2), Size = UDim2.fromOffset(286, 26), BackgroundColor3 = C(34, 12, 10), BorderSizePixel = 0 }, stats)
+	new("UICorner", { CornerRadius = UDim.new(0, 6) }, hpBg)
+	new("UIStroke", { Color = C(14, 6, 4), Thickness = 2 }, hpBg)
+	HUD.hpLag = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = C(255, 210, 160), BorderSizePixel = 0 }, hpBg)
+	new("UICorner", { CornerRadius = UDim.new(0, 6) }, HUD.hpLag)
+	HUD.hp = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = C(190, 44, 34), BorderSizePixel = 0, ZIndex = 2 }, hpBg)
+	new("UICorner", { CornerRadius = UDim.new(0, 6) }, HUD.hp)
+	new("UIGradient", { Color = ColorSequence.new(C(240, 96, 70), C(150, 26, 20)), Rotation = 90 }, HUD.hp)
+	HUD.hpText = shadowText({ Size = UDim2.fromScale(1, 1), Font = Enum.Font.GothamBold, TextSize = 15, TextColor3 = C(255, 246, 230), ZIndex = 3, Text = "100 / 100" }, hpBg)
+	HUD.gold = shadowText({ Position = UDim2.fromOffset(34, 34), Size = UDim2.fromOffset(140, 20), Font = Enum.Font.GothamBold, TextSize = 16, TextColor3 = GOLD, TextXAlignment = Enum.TextXAlignment.Left, Text = "● 0" }, stats)
+	HUD.potions = shadowText({ Position = UDim2.fromOffset(150, 34), Size = UDim2.fromOffset(170, 20), Font = Enum.Font.GothamBold, TextSize = 14, TextColor3 = C(255, 170, 170), TextXAlignment = Enum.TextXAlignment.Left, Text = "" }, stats)
+
+	-- bottom centre: experience, a long bar with your level in a badge, and what you need for the next
+	local xpRow = new("Frame", { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -14), Size = UDim2.fromOffset(560, 40), BackgroundTransparency = 1 }, play)
+	local xpBg = new("Frame", { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 34, 0.5, 0), Size = UDim2.new(1, -40, 0, 16), BackgroundColor3 = C(26, 18, 12), BorderSizePixel = 0 }, xpRow)
 	new("UICorner", { CornerRadius = UDim.new(1, 0) }, xpBg)
+	new("UIStroke", { Color = C(14, 8, 4), Thickness = 2 }, xpBg)
 	HUD.xp = new("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = GOLD, BorderSizePixel = 0 }, xpBg)
 	new("UICorner", { CornerRadius = UDim.new(1, 0) }, HUD.xp)
-	HUD.gold = shadowText({ Position = UDim2.fromOffset(246, 0), Size = UDim2.fromOffset(60, 18), Font = BODY, TextSize = 13, TextColor3 = GOLD, TextXAlignment = Enum.TextXAlignment.Left, Text = "• 0" }, stats)
-	HUD.potions = shadowText({ Position = UDim2.fromOffset(0, 48), Size = UDim2.fromOffset(300, 14), Font = BODY, TextSize = 12, TextColor3 = C(255, 170, 170), TextXAlignment = Enum.TextXAlignment.Left, Text = "" }, stats)
-	local hpBg = new("Frame", { Position = UDim2.fromOffset(0, 24), Size = UDim2.fromOffset(300, 22), BackgroundColor3 = C(40, 16, 12), BorderSizePixel = 0 }, stats)
-	new("UICorner", { CornerRadius = UDim.new(0, 4) }, hpBg)
-	new("UIStroke", { Color = C(20, 8, 4), Thickness = 1.5 }, hpBg)
-	HUD.hp = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = C(190, 44, 34), BorderSizePixel = 0 }, hpBg)
-	new("UICorner", { CornerRadius = UDim.new(0, 4) }, HUD.hp)
-	new("UIGradient", { Color = ColorSequence.new(C(230, 80, 60), C(160, 30, 24)), Rotation = 90 }, HUD.hp)
-	HUD.hpText = shadowText({ Size = UDim2.fromScale(1, 1), Font = BODY, TextSize = 13, TextColor3 = C(255, 246, 230), ZIndex = 3, Text = "100" }, hpBg)
+	new("UIGradient", { Color = ColorSequence.new(C(255, 232, 150), C(214, 150, 40)), Rotation = 90 }, HUD.xp)
+	HUD.xpText = shadowText({ Size = UDim2.fromScale(1, 1), Font = Enum.Font.GothamBold, TextSize = 12, TextColor3 = C(255, 248, 230), ZIndex = 3, Text = "0 / 40 XP" }, xpBg)
+	local badge = new("Frame", { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 0, 0.5, 0), Size = UDim2.fromOffset(44, 44), BackgroundColor3 = C(120, 36, 24), BorderSizePixel = 0, ZIndex = 4 }, xpRow)
+	new("UICorner", { CornerRadius = UDim.new(1, 0) }, badge)
+	new("UIStroke", { Color = GOLD, Thickness = 3 }, badge)
+	HUD.levelBadge = badge
+	HUD.level = shadowText({ Size = UDim2.fromScale(1, 1), Font = TITLE, TextSize = 22, TextColor3 = C(255, 240, 210), Text = "1", ZIndex = 5 }, badge)
+	HUD.xpPop = shadowText({ AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 0, -2), Size = UDim2.fromOffset(200, 22), Font = Enum.Font.GothamBold, TextSize = 17, TextColor3 = GOLD, TextTransparency = 1, TextStrokeTransparency = 1, Text = "" }, xpRow)
+
+	-- bottom right: your Grimoire, your bag and the map, to click (hold Left Alt for the cursor) or by key
+	local menu = new("Frame", { AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -18, 1, -16), Size = UDim2.fromOffset(3 * 70, 78), BackgroundTransparency = 1 }, play)
+	new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 8), HorizontalAlignment = Enum.HorizontalAlignment.Right }, menu)
+	HUD.menu = {}
+	for _, m in ipairs({ { "book", "📖", "Book", "K" }, { "bag", "🎒", "Bag", "B" }, { "map", "🗺", "Map", "M" } }) do
+		local b = new("TextButton", { Size = UDim2.fromOffset(62, 62), BackgroundColor3 = C(58, 38, 24), AutoButtonColor = true, Text = "", LayoutOrder = #HUD.menu + 1 }, menu)
+		new("UICorner", { CornerRadius = UDim.new(0, 10) }, b)
+		new("UIStroke", { Color = C(176, 132, 70), Thickness = 2 }, b)
+		new("TextLabel", { Size = UDim2.new(1, 0, 0, 40), Position = UDim2.fromOffset(0, 4), BackgroundTransparency = 1, Font = Enum.Font.GothamBold, TextSize = 30, Text = m[2] }, b)
+		shadowText({ Position = UDim2.new(0, 0, 1, -20), Size = UDim2.new(1, 0, 0, 16), Font = BODY, TextSize = 12, TextColor3 = PARCH, Text = m[3] }, b)
+		local key = new("TextLabel", { Position = UDim2.fromOffset(-6, -6), Size = UDim2.fromOffset(20, 20), BackgroundColor3 = C(20, 14, 10), Font = Enum.Font.GothamBold, TextSize = 12, TextColor3 = GOLD, Text = m[4] }, b)
+		new("UICorner", { CornerRadius = UDim.new(1, 0) }, key)
+		HUD.menu[m[1]] = b
+		HUD.menu[#HUD.menu + 1] = b
+	end
+	HUD.cursorHint = shadowText({ AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -18, 1, -96), Size = UDim2.fromOffset(240, 16), Font = BODY, TextSize = 12, TextColor3 = C(220, 210, 190), TextXAlignment = Enum.TextXAlignment.Right, Text = "Hold Left Alt to click" }, play)
 
 	-- top centre: the spells, the chosen one larger
 	local row = new("Frame", { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 12), Size = UDim2.fromOffset(5 * 64, 70), BackgroundTransparency = 1 }, play)
@@ -107,7 +138,7 @@ function HUD.build()
 	-- banners in the middle, a feed of small things bottom left
 	HUD.banner = shadowText({ AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.27), Size = UDim2.fromOffset(700, 56), Font = TITLE, TextSize = 46, TextColor3 = GOLD, TextStrokeTransparency = 0.3, TextTransparency = 1 }, gui)
 	HUD.banner2 = shadowText({ AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.335), Size = UDim2.fromOffset(700, 30), Font = BODY, TextSize = 19, TextColor3 = PARCH, TextTransparency = 1 }, gui)
-	HUD.feed = new("Frame", { Position = UDim2.new(0, 18, 1, -250), Size = UDim2.fromOffset(420, 160), BackgroundTransparency = 1 }, play)
+	HUD.feed = new("Frame", { Position = UDim2.new(0, 18, 1, -270), Size = UDim2.fromOffset(420, 160), BackgroundTransparency = 1 }, play)
 	new("UIListLayout", { VerticalAlignment = Enum.VerticalAlignment.Bottom, Padding = UDim.new(0, 2) }, HUD.feed)
 
 	-- fades and cutscenes

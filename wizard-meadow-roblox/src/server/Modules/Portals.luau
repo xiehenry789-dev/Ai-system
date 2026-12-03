@@ -12,6 +12,7 @@ local Ground = require(Shared:WaitForChild("Ground"))
 local W = require(Shared:WaitForChild("WorldData"))
 
 local Portals = { list = {} }
+local lastRealm = {}
 local C = Color3.fromRGB
 local M = Enum.Material
 
@@ -161,6 +162,21 @@ end
 function Portals.start()
 	local told = {}
 	local start = W.places.start.pos
+	-- when you die in a realm you come back at its portal home, not all the way back in the meadow
+	Players.PlayerAdded:Connect(function(player)
+		player.CharacterAdded:Connect(function(char)
+			local ri = lastRealm[player]
+			local p = ri and ri > 1 and Portals.list[ri]
+			if p then
+				local root = char:WaitForChild("HumanoidRootPart", 10)
+				task.wait(0.1)
+				if root then
+					local to = landing(p.realm.arrive, p.awayFromHub)
+					root.CFrame = CFrame.lookAt(to, to + p.awayFromHub)
+				end
+			end
+		end)
+	end)
 	task.spawn(function()
 		while true do
 			task.wait(0.25)
@@ -180,7 +196,7 @@ function Portals.start()
 							elseif not told[player] or os.clock() - told[player] > 3 then
 								told[player] = os.clock()
 								Net.notify(player, "The portal will not open for you yet. Reach level " .. p.realm.unlock .. " to enter " .. p.realm.name .. ".", C(240, 180, 150))
-								root.AssemblyLinearVelocity = -p.out * 40 + Vector3.new(0, 20, 0)
+								Net.get("Move"):FireClient(player, "knock", -p.out * 40 + Vector3.new(0, 20, 0))
 							end
 							break
 						elseif dBack < 6 and math.abs(pos.Y - p.back.Y - 4) < 9 then
@@ -191,6 +207,12 @@ function Portals.start()
 					end
 					-- off the edge of the world: back onto the land, a little hurt
 					local ri, r = Ground.realmAt(pos.X, pos.Z)
+					if ri and pos.Y > (r.offset.Y - 120) then
+						lastRealm[player] = ri
+					elseif not ri and lastRealm[player] then
+						ri = lastRealm[player]
+						r = Ground.realms[ri]
+					end
 					local floor = (r and r.offset.Y or 0) - 260
 					if pos.Y < floor then
 						local to
@@ -212,6 +234,7 @@ function Portals.start()
 	end)
 	Players.PlayerRemoving:Connect(function(p)
 		told[p] = nil
+		lastRealm[p] = nil
 	end)
 end
 

@@ -255,7 +255,7 @@ function WorldMap.start(HUD)
 		local root = char and char:FindFirstChild("HumanoidRootPart")
 		if root then
 			local x, z = Ground.toOriginal(root.Position.X, root.Position.Z)
-			view.x, view.z = x * 0.5, z * 0.5
+			view.x, view.z = x, z
 		end
 		view.zoom = 2.4
 		apply()
