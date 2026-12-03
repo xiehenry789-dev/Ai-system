@@ -33,6 +33,8 @@ step(15);
 phase('playing: cast with every slot');
 for (const k of ['One', 'Two', 'Three', 'Four', 'Five']) { press(k); click(1.2); }
 press('Q'); press('H');
+phase('use what you look at');
+{ const shownSig = sim.services.ProximityPromptService.sig('PromptShown'); const near = sim.services.Workspace.descendants().filter(d => d.cls === 'ProximityPrompt').slice(0, 30); I.ctx = 'client'; for (const pr of near) shownSig.fire([pr], 'client'); step(0.2); press('E'); step(0.5); }
 phase('grimoire');
 press('K'); step(1);
 for (const t of ['Learn', 'Study', 'Equip', 'Next', 'Prev', '>', '<', 'Close']) { const bt = findButton(t); if (bt) activate(bt); }

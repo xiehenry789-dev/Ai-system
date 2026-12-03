@@ -17,7 +17,11 @@ local C = Color3.fromRGB
 local M = Enum.Material
 local lastCast = {}
 
--- ── looks ──
+-- ── looks: every player's game draws them (client/Modules/SpellFX), the server only says what and where ──
+local FX = Net.get("FX")
+local function fx(...)
+	FX:FireAllClients(...)
+end
 local function matFor(school)
 	if school == "frost" then
 		return M.Ice
@@ -26,64 +30,21 @@ local function matFor(school)
 	end
 	return M.Neon
 end
-
-local function burst(pos, radius, color, t)
-	local b = Util.ball(pos, 0.5, { Material = M.Neon, Color = color, CanCollide = false, CanQuery = false, Transparency = 0.15 })
-	local light = Instance.new("PointLight")
-	light.Color = color
-	light.Range = radius * 2.5
-	light.Brightness = 4
-	light.Parent = b
-	t = t or 0.45
-	TweenService:Create(b, TweenInfo.new(t, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Size = Vector3.one * radius * 2, Transparency = 1 }):Play()
-	TweenService:Create(light, TweenInfo.new(t), { Brightness = 0 }):Play()
-	Debris:AddItem(b, t + 0.1)
+local function burst(ctx, pos, radius, color, t)
+	fx("burst", pos, radius, color, ctx.school)
 end
-
-local function ring(pos, radius, color, t)
-	local r = Util.cylinder(pos + Vector3.new(0, 0.2, 0), 0.4, 1, { Material = M.Neon, Color = color, CanCollide = false, CanQuery = false, Transparency = 0.2 })
-	TweenService:Create(r, TweenInfo.new(t or 0.5, Enum.EasingStyle.Quad), { Size = Vector3.new(0.4, radius * 2, radius * 2), Transparency = 1 }):Play()
-	Debris:AddItem(r, (t or 0.5) + 0.1)
+local function ring(ctx, pos, radius, color, t)
+	fx("ring", pos, radius, color, ctx.school)
 end
-
-local function sparks(pos, color, n)
-	local a = Util.part({ Size = Vector3.one, Position = pos, Transparency = 1, CanCollide = false, CanQuery = false })
-	local pe = Instance.new("ParticleEmitter")
-	pe.Color = ColorSequence.new(color)
-	pe.LightEmission = 1
-	pe.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.7), NumberSequenceKeypoint.new(1, 0) })
-	pe.Speed = NumberRange.new(10, 26)
-	pe.SpreadAngle = Vector2.new(180, 180)
-	pe.Lifetime = NumberRange.new(0.4, 0.9)
-	pe.Acceleration = Vector3.new(0, -25, 0)
-	pe.Rate = 0
-	pe.Parent = a
-	pe:Emit(n or 30)
-	Debris:AddItem(a, 1.2)
+local function sparks(ctx, pos, color, n)
+	fx("sparks", pos, color, n or 30, ctx.school)
 end
-
 -- a rune circle drawn on the ground where a rune spell lands
-local function runeCircle(pos, radius, color, t)
-	local disc = Util.cylinder(pos + Vector3.new(0, 0.1, 0), 0.2, radius, { Material = M.Neon, Color = color, Transparency = 0.6, CanCollide = false, CanQuery = false })
-	local inner = Util.cylinder(pos + Vector3.new(0, 0.15, 0), 0.22, radius * 0.75, { Material = M.SmoothPlastic, Color = C(20, 14, 30), Transparency = 0.5, CanCollide = false, CanQuery = false })
-	TweenService:Create(disc, TweenInfo.new(t, Enum.EasingStyle.Linear), { Transparency = 1 }):Play()
-	TweenService:Create(inner, TweenInfo.new(t, Enum.EasingStyle.Linear), { Transparency = 1 }):Play()
-	Debris:AddItem(disc, t + 0.1)
-	Debris:AddItem(inner, t + 0.1)
+local function runeCircle(ctx, pos, radius, color, t)
+	fx("rune", pos, radius, color, t, ctx.school)
 end
-
-local function bolt(a, b, color)
-	local prev = a
-	for k = 1, 7 do
-		local p = a:Lerp(b, k / 7)
-		if k < 7 then
-			p = p + Vector3.new(math.random() - 0.5, math.random() - 0.5, math.random() - 0.5) * 5
-		end
-		local seg = Util.part({ Size = Vector3.new(0.4, 0.4, (p - prev).Magnitude), CFrame = CFrame.lookAt((p + prev) / 2, p), Material = M.Neon, Color = color, CanCollide = false, CanQuery = false })
-		TweenService:Create(seg, TweenInfo.new(0.3), { Transparency = 1 }):Play()
-		Debris:AddItem(seg, 0.35)
-		prev = p
-	end
+local function bolt(ctx, a, b, color)
+	fx("zap", a, b, color, ctx.school)
 end
 
 -- ── hitting things: damage plus whatever the school does ──
@@ -122,44 +83,39 @@ local function hitArea(ctx, pos, radius, dmg)
 	end
 end
 
--- a projectile that flies until it hits ground, a wall or a foe, then calls back
+-- a projectile that flies until it hits ground, a wall or a foe, then calls back. The server only
+-- works out where it is; every player's game draws it from the same start, speed and target.
+local projId = 0
 local function fly(ctx, from, velocity, size, gravity, life, onHit, homing)
-	local ball = Util.ball(from, size, { Material = matFor(ctx.school), Color = ctx.color, CanCollide = false, CanQuery = false })
-	local light = Instance.new("PointLight")
-	light.Color = ctx.color
-	light.Range = 12
-	light.Parent = ball
-	if ctx.school == "fire" then
-		local f = Instance.new("Fire")
-		f.Size = size * 3
-		f.Heat = 0
-		f.Parent = ball
-	end
+	projId = projId + 1
+	local id = projId
+	local target = homing and homing()
+	fx("proj", id, from, velocity, size, ctx.color, ctx.school, target and target.model or nil)
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
-	params.FilterDescendantsInstances = { ctx.player.Character, ball }
-	local t, vel, conn = 0, velocity, nil
+	params.FilterDescendantsInstances = { ctx.player.Character, workspace:FindFirstChild("Enemies") }
+	local t, vel, pos, conn = 0, velocity, from, nil
 	conn = RunService.Heartbeat:Connect(function(dt)
 		t = t + dt
 		if homing then
-			local target = homing()
-			if target then
-				local want = (target.root.Position - ball.Position).Unit * vel.Magnitude
-				vel = vel:Lerp(want, math.min(1, dt * 4))
+			local tg = homing()
+			if tg then
+				local want = (tg.root.Position - pos).Unit * vel.Magnitude
+				vel = vel:Lerp(want, math.min(1, dt * 5))
 			end
 		end
 		vel = vel - Vector3.new(0, gravity * dt, 0)
 		local step = vel * dt
-		local r = workspace:Raycast(ball.Position, step, params)
-		local foe = Enemies.near(ball.Position, size + 1)[1]
+		local r = workspace:Raycast(pos, step, params)
+		local foe = Enemies.near(pos, size + 2)[1]
 		if r or foe or t > life then
 			conn:Disconnect()
-			local p = r and r.Position or ball.Position
-			ball:Destroy()
+			local p = r and r.Position or pos
+			fx("projEnd", id, p)
 			onHit(p, foe)
 			return
 		end
-		ball.Position = ball.Position + step
+		pos = pos + step
 	end)
 end
 
@@ -179,19 +135,19 @@ end
 local F = {}
 
 function F.bolt(ctx)
-	fly(ctx, ctx.origin, ctx.dir * 150, 0.7, 0, 1.6, function(p, foe)
-		burst(p, 4, ctx.color, 0.3)
-		sparks(p, ctx.color, 16)
+	fly(ctx, ctx.origin, ctx.dir * 230, 0.7, 0, 1.2, function(p, foe)
+		burst(ctx, p, 4, ctx.color, 0.3)
+		sparks(ctx, p, ctx.color, 16)
 		hitArea(ctx, p, 4, ctx.power)
 	end)
 end
 
 function F.volley(ctx)
 	for k = -2, 2 do
-		local d = (CFrame.lookAt(Vector3.zero, ctx.dir) * CFrame.Angles(0, math.rad(k * 7), 0)).LookVector
+		local d = (CFrame.lookAt(Vector3.zero, ctx.dir) * CFrame.Angles(0, math.rad(k * 4), 0)).LookVector
 		task.delay((k + 2) * 0.04, function()
-			fly(ctx, ctx.origin, d * 130, 0.45, 0, 1.4, function(p)
-				sparks(p, ctx.color, 8)
+			fly(ctx, ctx.origin, d * 210, 0.45, 0, 1, function(p)
+				sparks(ctx, p, ctx.color, 8)
 				hitArea(ctx, p, 3, ctx.power * 0.7)
 			end)
 		end)
@@ -204,8 +160,8 @@ function F.seekers(ctx)
 		local target = targets[k] or targets[1]
 		local d = (CFrame.lookAt(Vector3.zero, ctx.dir) * CFrame.Angles(math.rad(20), math.rad((k - 2) * 30), 0)).LookVector
 		task.delay(k * 0.08, function()
-			fly(ctx, ctx.origin, d * 60, 0.5, 0, 3, function(p)
-				sparks(p, ctx.color, 10)
+			fly(ctx, ctx.origin, d * 110, 0.5, 0, 2.2, function(p)
+				sparks(ctx, p, ctx.color, 10)
 				hitArea(ctx, p, 3.5, ctx.power)
 			end, function()
 				return target and not target.dead and target or nil
@@ -215,16 +171,12 @@ function F.seekers(ctx)
 end
 
 function F.lob(ctx)
-	-- an arc that lands where you aim
-	local g = 60
-	local to = ctx.aim - ctx.origin
-	local flat = Vector3.new(to.X, 0, to.Z)
-	local T = math.clamp(flat.Magnitude / 70, 0.35, 1.4)
-	local v = Vector3.new(to.X / T, (to.Y + 0.5 * g * T * T) / T, to.Z / T)
-	fly(ctx, ctx.origin, v, ctx.form == "boulder" and 1.6 or 1, g, 3, function(p)
-		burst(p, ctx.radius, ctx.color)
-		ring(p, ctx.radius * 1.2, ctx.color)
-		sparks(p, ctx.color, 30)
+	-- straight and fast to where you aim, then it bursts
+	local boulder = ctx.form == "boulder"
+	fly(ctx, ctx.origin, ctx.dir * (boulder and 150 or 190), boulder and 1.6 or 1.1, 0, 1.6, function(p)
+		burst(ctx, p, ctx.radius, ctx.color)
+		ring(ctx, p, ctx.radius * 1.2, ctx.color)
+		sparks(ctx, p, ctx.color, 30)
 		hitArea(ctx, p, ctx.radius, ctx.power)
 	end)
 end
@@ -237,9 +189,7 @@ function F.beam(ctx)
 	params.FilterDescendantsInstances = { ctx.player.Character }
 	local r = workspace:Raycast(ctx.origin, ctx.dir * len, params)
 	local stop = r and (r.Position - ctx.origin).Magnitude or len
-	local beam = Util.part({ Size = Vector3.new(1.2, 1.2, stop), CFrame = CFrame.lookAt(ctx.origin + ctx.dir * stop / 2, ctx.origin + ctx.dir * stop), Material = M.Neon, Color = ctx.color, CanCollide = false, CanQuery = false })
-	TweenService:Create(beam, TweenInfo.new(0.5), { Size = Vector3.new(0.1, 0.1, stop), Transparency = 1 }):Play()
-	Debris:AddItem(beam, 0.55)
+	fx("beam", ctx.origin, ctx.origin + ctx.dir * stop, ctx.color, ctx.school)
 	for _, e in pairs(Enemies.near(ctx.origin + ctx.dir * stop / 2, stop / 2 + 2)) do
 		local rel = e.root.Position - ctx.origin
 		local along = rel:Dot(ctx.dir)
@@ -257,7 +207,7 @@ function F.chain(ctx)
 		if not target then
 			break
 		end
-		bolt(from, target.root.Position, ctx.color)
+		bolt(ctx, from, target.root.Position, ctx.color)
 		hit(ctx, target, ctx.power)
 		hitSet[target] = true
 		from = target.root.Position
@@ -270,20 +220,13 @@ function F.chain(ctx)
 		end
 	end
 	if not first then
-		bolt(ctx.origin, ctx.aim, ctx.color)
+		bolt(ctx, ctx.origin, ctx.aim, ctx.color)
 	end
 end
 
 function F.cone(ctx)
 	-- breath: everything in front of you, within reach
-	for k = 1, 10 do
-		local d = (CFrame.lookAt(Vector3.zero, ctx.dir) * CFrame.Angles(math.rad(math.random(-12, 12)), math.rad(math.random(-28, 28)), 0)).LookVector
-		task.delay(k * 0.03, function()
-			local p = Util.ball(ctx.origin, 0.8, { Material = matFor(ctx.school), Color = ctx.color, CanCollide = false, CanQuery = false, Transparency = 0.2 })
-			TweenService:Create(p, TweenInfo.new(0.5), { Position = ctx.origin + d * 32, Size = Vector3.one * 6, Transparency = 1 }):Play()
-			Debris:AddItem(p, 0.55)
-		end)
-	end
+	fx("cone", ctx.origin, ctx.dir, ctx.color, ctx.school)
 	for _, e in ipairs(Enemies.near(ctx.origin, 34)) do
 		local rel = (e.root.Position - ctx.origin)
 		if rel.Unit:Dot(ctx.dir) > 0.75 then
@@ -294,9 +237,9 @@ end
 
 function F.nova(ctx)
 	local p = ctx.root.Position - Vector3.new(0, 2.5, 0)
-	ring(p, ctx.radius * 1.6, ctx.color, 0.5)
-	burst(ctx.root.Position, ctx.radius * 0.6, ctx.color, 0.35)
-	sparks(ctx.root.Position, ctx.color, 40)
+	ring(ctx, p, ctx.radius * 1.6, ctx.color, 0.5)
+	burst(ctx, ctx.root.Position, ctx.radius * 0.6, ctx.color, 0.35)
+	sparks(ctx, ctx.root.Position, ctx.color, 40)
 	hitArea(ctx, ctx.root.Position, ctx.radius * 1.6, ctx.power)
 end
 
@@ -347,7 +290,7 @@ function F.spirit(ctx)
 		local root = Util.alive(ctx.player)
 		if not root or os.clock() - t0 > life then
 			conn:Disconnect()
-			burst(body.Position, 4, ctx.color)
+			burst(ctx, body.Position, 4, ctx.color)
 			body:Destroy()
 			return
 		end
@@ -360,10 +303,10 @@ function F.spirit(ctx)
 			if foe then
 				nextHit = os.clock() + (golem and 1.6 or 1)
 				if golem then
-					ring(body.Position - Vector3.new(0, 3.5, 0), 14, ctx.color, 0.4)
+					ring(ctx, body.Position - Vector3.new(0, 3.5, 0), 14, ctx.color, 0.4)
 					hitArea(ctx, body.Position, 14, ctx.power)
 				else
-					bolt(body.Position, foe.root.Position, ctx.color)
+					bolt(ctx, body.Position, foe.root.Position, ctx.color)
 					hit(ctx, foe, ctx.power)
 				end
 			end
@@ -377,18 +320,18 @@ function F.shield(ctx)
 	ff.Visible = true
 	ff.Parent = ctx.player.Character
 	Debris:AddItem(ff, 3 + ctx.spell.tier)
-	sparks(ctx.root.Position, ctx.color, 30)
+	sparks(ctx, ctx.root.Position, ctx.color, 30)
 end
 
 function F.regen(ctx)
 	local per = 6 + ctx.spell.tier * 5
-	sparks(ctx.root.Position, ctx.color, 30)
+	sparks(ctx, ctx.root.Position, ctx.color, 30)
 	for k = 1, 6 do
 		task.delay(k * 0.8, function()
 			local root, hum = Util.alive(ctx.player)
 			if hum then
 				hum.Health = math.min(hum.MaxHealth, hum.Health + per)
-				sparks(root.Position, ctx.color, 8)
+				sparks(ctx, root.Position, ctx.color, 8)
 			end
 		end)
 	end
@@ -396,8 +339,8 @@ end
 
 function F.empower(ctx)
 	ctx.player:SetAttribute("EmpoweredUntil", os.clock() + 8 + ctx.spell.tier * 2)
-	burst(ctx.root.Position, 6, ctx.color, 0.6)
-	sparks(ctx.root.Position, ctx.color, 40)
+	burst(ctx, ctx.root.Position, 6, ctx.color, 0.6)
+	sparks(ctx, ctx.root.Position, ctx.color, 40)
 end
 
 -- movement: the push is applied on the player's own machine, which owns their character
@@ -407,7 +350,7 @@ function F.dash(ctx)
 		local root = Util.alive(ctx.player)
 		if root then
 			hitArea(ctx, root.Position, 8, ctx.power)
-			sparks(root.Position, ctx.color, 20)
+			sparks(ctx, root.Position, ctx.color, 20)
 		end
 	end)
 end
@@ -416,29 +359,29 @@ function F.leap(ctx)
 	task.delay(1, function()
 		local root = Util.alive(ctx.player)
 		if root then
-			ring(root.Position - Vector3.new(0, 2.5, 0), 16, ctx.color)
+			ring(ctx, root.Position - Vector3.new(0, 2.5, 0), 16, ctx.color)
 			hitArea(ctx, root.Position, 16, ctx.power)
 		end
 	end)
 end
 function F.glide(ctx)
 	Net.get("Move"):FireClient(ctx.player, "glide", ctx.dir)
-	sparks(ctx.root.Position, ctx.color, 20)
+	sparks(ctx, ctx.root.Position, ctx.color, 20)
 end
 
 -- rune spells: a circle appears where you aim, then the magic happens there
 function F.burst(ctx)
-	runeCircle(ctx.aim, ctx.radius, ctx.color, 0.6)
+	runeCircle(ctx, ctx.aim, ctx.radius, ctx.color, 0.6)
 	if ctx.school == "storm" then
-		bolt(ctx.aim + Vector3.new(0, 80, 0), ctx.aim, ctx.color)
+		bolt(ctx, ctx.aim + Vector3.new(0, 80, 0), ctx.aim, ctx.color)
 	end
-	burst(ctx.aim, ctx.radius, ctx.color)
-	sparks(ctx.aim, ctx.color, 30)
+	burst(ctx, ctx.aim, ctx.radius, ctx.color)
+	sparks(ctx, ctx.aim, ctx.color, 30)
 	hitArea(ctx, ctx.aim, ctx.radius, ctx.power)
 	if ctx.school == "storm" then
 		local from = ctx.aim
 		for _, e in ipairs(nearestFoes(ctx.aim, 40, 3)) do
-			bolt(from, e.root.Position, ctx.color)
+			bolt(ctx, from, e.root.Position, ctx.color)
 			hit(ctx, e, ctx.power * 0.5)
 			from = e.root.Position
 		end
@@ -446,19 +389,19 @@ function F.burst(ctx)
 end
 
 function F.storm(ctx)
-	runeCircle(ctx.aim, ctx.radius * 1.4, ctx.color, 3.5)
+	runeCircle(ctx, ctx.aim, ctx.radius * 1.4, ctx.color, 3.5)
 	for k = 1, 8 do
 		task.delay(k * 0.35, function()
 			local p = ctx.aim + Vector3.new(math.random(-1, 1) * ctx.radius, 0, math.random(-1, 1) * ctx.radius) * math.random()
 			if ctx.school == "storm" then
-				bolt(p + Vector3.new(0, 80, 0), p, ctx.color)
+				bolt(ctx, p + Vector3.new(0, 80, 0), p, ctx.color)
 			else
 				local rock = Util.ball(p + Vector3.new(0, 50, 0), 1.2, { Material = matFor(ctx.school), Color = ctx.color, CanCollide = false, CanQuery = false })
 				TweenService:Create(rock, TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Position = p }):Play()
 				Debris:AddItem(rock, 0.32)
 			end
 			task.delay(0.3, function()
-				burst(p, 5, ctx.color, 0.3)
+				burst(ctx, p, 5, ctx.color, 0.3)
 				hitArea(ctx, p, 6, ctx.power)
 			end)
 		end)
@@ -468,7 +411,7 @@ end
 function F.field(ctx)
 	local r = ctx.radius * 1.3
 	local zone = Util.cylinder(ctx.aim + Vector3.new(0, 0.1, 0), 0.4, r, { Material = matFor(ctx.school), Color = ctx.color, Transparency = 0.45, CanCollide = false, CanQuery = false })
-	sparks(ctx.aim, ctx.color, 30)
+	sparks(ctx, ctx.aim, ctx.color, 30)
 	for k = 1, 12 do
 		task.delay(k * 0.5, function()
 			hitArea(ctx, ctx.aim, r, ctx.power * 0.6)
@@ -512,7 +455,7 @@ end
 
 function F.vortex(ctx)
 	local r = ctx.radius * 1.6
-	runeCircle(ctx.aim, r, ctx.color, 3)
+	runeCircle(ctx, ctx.aim, r, ctx.color, 3)
 	local core = Util.ball(ctx.aim + Vector3.new(0, 3, 0), 1, { Material = M.Neon, Color = ctx.color, CanCollide = false, CanQuery = false })
 	TweenService:Create(core, TweenInfo.new(2.5), { Size = Vector3.one * 6 }):Play()
 	for k = 1, 10 do
@@ -528,13 +471,13 @@ function F.vortex(ctx)
 	end
 	task.delay(2.7, function()
 		core:Destroy()
-		burst(ctx.aim, r, ctx.color, 0.5)
+		burst(ctx, ctx.aim, r, ctx.color, 0.5)
 		hitArea(ctx, ctx.aim, r, ctx.power)
 	end)
 end
 
 function F.comet(ctx)
-	runeCircle(ctx.aim, ctx.radius * 1.4, ctx.color, 1.2)
+	runeCircle(ctx, ctx.aim, ctx.radius * 1.4, ctx.color, 1.2)
 	local sky = ctx.aim + Vector3.new(-30, 110, -30)
 	local rock = Util.ball(sky, 3.5, { Material = matFor(ctx.school), Color = ctx.color, CanCollide = false, CanQuery = false })
 	local f = Instance.new("Fire")
@@ -545,9 +488,9 @@ function F.comet(ctx)
 	tw:Play()
 	tw.Completed:Connect(function()
 		rock:Destroy()
-		burst(ctx.aim, ctx.radius * 1.4, ctx.color, 0.7)
-		ring(ctx.aim, ctx.radius * 2, ctx.color, 0.7)
-		sparks(ctx.aim, ctx.color, 70)
+		burst(ctx, ctx.aim, ctx.radius * 1.4, ctx.color, 0.7)
+		ring(ctx, ctx.aim, ctx.radius * 2, ctx.color, 0.7)
+		sparks(ctx, ctx.aim, ctx.color, 70)
 		hitArea(ctx, ctx.aim, ctx.radius * 1.4, ctx.power)
 	end)
 end

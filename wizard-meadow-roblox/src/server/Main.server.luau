@@ -7,7 +7,7 @@ local C = Color3.fromRGB
 
 -- the loading screen reads these to show what is being built
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local STEPS, done = 20, 0
+local STEPS, done = 21, 0
 ReplicatedStorage:SetAttribute("WorldReady", false)
 local function step(name, fn)
 	ReplicatedStorage:SetAttribute("LoadStage", name)
@@ -194,6 +194,11 @@ step("Jobs", function()
 end)
 step("Living world", function()
 	Living.start()
+end)
+step("Treasure", function()
+	for _, c in ipairs(WD.chests) do
+		Living.addWorldChest(c.pos, c.yaw, c.el)
+	end
 end)
 step("Lore", function()
 	Lore.build()

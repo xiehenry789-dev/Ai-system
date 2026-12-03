@@ -24,6 +24,8 @@ local Weather = require(Modules:WaitForChild("Weather"))
 local LandView = require(Modules:WaitForChild("LandView"))
 local Biomes = require(Modules:WaitForChild("Biomes"))
 local WorldMap = require(Modules:WaitForChild("WorldMap"))
+local SpellFX = require(Modules:WaitForChild("SpellFX"))
+SpellFX.start()
 local Book = require(ReplicatedStorage.Shared:WaitForChild("Spellbook"))
 local RemoteFolder = ReplicatedStorage:WaitForChild("Remotes")
 local Remotes = {}
@@ -213,6 +215,7 @@ local function cast(screenPos, isTouch)
 	lastCast[idx] = now
 	local spell = Book.Spells[idx]
 	Viewmodel.cast()
+	SpellFX.muzzle(Viewmodel.tip(), spell.color)
 	Movement.kick(Book.Forms[spell.form] == "Rune")
 	if spell.form == "empower" and spell.school == "wind" then
 		Movement.haste(8 + spell.tier * 2)

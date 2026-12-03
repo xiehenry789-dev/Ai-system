@@ -18,6 +18,12 @@ function Movement.haste(seconds)
 	hasteUntil = os.clock() + seconds
 end
 
+-- a shake from something going off nearby (0..1+)
+local shakeAmt = 0
+function Movement.shake(amount)
+	shakeAmt = math.min(1.5, shakeAmt + amount)
+end
+
 function Movement.kick(rune)
 	kick = math.min(0.045, kick + (rune and 0.008 or 0.014))
 end
@@ -95,7 +101,9 @@ function Movement.start()
 		land = land * math.exp(-dt * 6)
 		kick = kick * math.exp(-dt * 10)
 		if camera.CameraType == Enum.CameraType.Custom then
-			applied = CFrame.Angles(kick, 0, math.cos(b) * 0.006 * m)
+			shakeAmt = shakeAmt * math.exp(-dt * 7)
+			local sh = shakeAmt * 0.03
+			applied = CFrame.Angles(kick + (math.random() - 0.5) * sh, (math.random() - 0.5) * sh, math.cos(b) * 0.006 * m + (math.random() - 0.5) * sh)
 			camera.CFrame = camera.CFrame * applied
 		end
 	end)

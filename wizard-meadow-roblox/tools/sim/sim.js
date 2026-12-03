@@ -410,6 +410,8 @@ class Sim {
     M('GetGuiObjectsAtPosition', F(() => [new LuaTable()]));
     M('GetEnumItems', F(() => [new LuaTable()]));
     M('IsLoaded', F(() => [true]));
+    M('InputHoldBegin', F((I, a) => { const pr = a[0]; if (I.ctx !== 'client') throw I.err('InputHoldBegin can only be called from the client'); if (pr.get('HoldDuration', I) <= 0 || true) { pr.sig('Triggered').fire([sim.player], 'server'); sim.services.ProximityPromptService.sig('PromptTriggered').fire([pr, sim.player], 'client'); } return []; }));
+    M('InputHoldEnd', F(() => []));
     M('BindToClose', F(() => []));
     M('CreateHumanoidModelFromDescription', F((I, a) => { if (!a[1] || a[1].cls !== 'HumanoidDescription') throw I.err('CreateHumanoidModelFromDescription: HumanoidDescription expected'); if (!(a[2] instanceof EnumItem) || a[2].en !== 'HumanoidRigType') throw I.err('CreateHumanoidModelFromDescription: rig type expected'); return [sim.rig(I)]; }));
     M('Connect', F(() => []));

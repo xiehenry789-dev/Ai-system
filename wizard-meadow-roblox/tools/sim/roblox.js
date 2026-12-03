@@ -32,8 +32,8 @@ class EnumItem extends UserData {
   tostring() { return 'Enum.' + this.en + '.' + this.name; }
 }
 class EnumType extends UserData {
-  constructor(name) { super(); this.name = name; this.items = {}; this.typeName = 'Enum'; for (const it of ENUMS[name].Items) this.items[it.Name] = new EnumItem(name, it.Name, it.Value); }
-  index(k, I) { if (k === 'GetEnumItems') return fn(() => arr(Object.values(this.items))); if (k === 'FromName') return fn((I, s, n) => this.items[n]); if (k === 'FromValue') return fn((I, s, v) => Object.values(this.items).find(x => x.value === v)); const it = this.items[k]; if (!it) throw I.err(k + ' is not a valid member of "Enum.' + this.name + '"'); return it; }
+  constructor(name) { super(); this.name = name; this.items = {}; this.typeName = 'Enum'; for (const it of ENUMS[name].Items) { const e = new EnumItem(name, it.Name, it.Value); this.items[it.Name] = e; for (const l of it.LegacyNames || []) if (!this.items[l]) this.items[l] = e; } }
+  index(k, I) { if (k === 'GetEnumItems') return fn(() => arr([...new Set(Object.values(this.items))])); if (k === 'FromName') return fn((I, s, n) => this.items[n]); if (k === 'FromValue') return fn((I, s, v) => Object.values(this.items).find(x => x.value === v)); const it = this.items[k]; if (!it) throw I.err(k + ' is not a valid member of "Enum.' + this.name + '"'); return it; }
   newindex(k, v, I) { throw I.err('cannot assign'); }
   tostring() { return this.name; }
 }

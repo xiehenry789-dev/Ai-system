@@ -7,6 +7,7 @@ local Debris = game:GetService("Debris")
 local TweenService = game:GetService("TweenService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Util = require(script.Parent.Util)
+local Net = require(script.Parent.Net)
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
 local Models = require(ReplicatedStorage.Shared:WaitForChild("Models"))
 local Ground = require(ReplicatedStorage.Shared:WaitForChild("Ground"))
@@ -116,26 +117,6 @@ function Enemies.spawn(kind, pos, home, guardian)
 end
 
 -- numbers that pop out of whatever you hit
-local function damageNumber(pos, amount, color)
-	local p = Util.part({ Size = Vector3.new(0.2, 0.2, 0.2), Position = pos, Transparency = 1, CanCollide = false, CanQuery = false })
-	local g = Instance.new("BillboardGui")
-	g.Size = UDim2.fromOffset(60, 30)
-	g.AlwaysOnTop = true
-	g.Parent = p
-	local t = Instance.new("TextLabel")
-	t.Size = UDim2.fromScale(1, 1)
-	t.BackgroundTransparency = 1
-	t.Text = tostring(math.floor(amount + 0.5))
-	t.TextColor3 = color or C(255, 230, 160)
-	t.TextStrokeTransparency = 0.2
-	t.Font = Enum.Font.Merriweather
-	t.TextScaled = true
-	t.Parent = g
-	TweenService:Create(p, TweenInfo.new(0.9), { Position = pos + Vector3.new(0, 4, 0) }):Play()
-	TweenService:Create(t, TweenInfo.new(0.9), { TextTransparency = 1, TextStrokeTransparency = 1 }):Play()
-	Debris:AddItem(p, 1)
-end
-
 function Enemies.damage(e, amount, player, color)
 	if e.dead then
 		return
@@ -146,7 +127,8 @@ function Enemies.damage(e, amount, player, color)
 		amount = amount * 1.5
 	end
 	e.hum:TakeDamage(amount)
-	damageNumber(e.root.Position + Vector3.new(math.random(-1, 1), e.size.Y / 2, 0), amount, color)
+	-- every player's game flashes the monster, knocks it about a little and shows the number
+	Net.get("FX"):FireAllClients("hit", e.model, e.root.Position + Vector3.new(0, e.size.Y / 2, 0), amount, color, e.hum.Health <= 0)
 end
 
 function Enemies.freeze(e, seconds)

@@ -148,6 +148,45 @@ local function flowers()
 	end
 end
 
+-- ── treasure chests hidden all over the world, where the browser game has them ──
+-- each can be opened once by each player every twenty minutes
+function Living.addWorldChest(pos, yaw, element)
+	local f = workspace:FindFirstChild("Treasure") or Util.folder("Treasure", workspace)
+	local cf = CFrame.new(pos) * CFrame.Angles(0, yaw or 0, 0)
+	local box = Util.part({ Name = "Chest", Size = Vector3.new(3, 2.2, 2.2), CFrame = cf * CFrame.new(0, 1.1, 0), Material = M.WoodPlanks, Color = C(120, 76, 40), Parent = f })
+	Util.mark("World", "Chest", cf, f, { standIns = { box } })
+	local glint = Instance.new("Sparkles")
+	glint.SparkleColor = C(255, 220, 130)
+	glint.Parent = box
+	local prompt = Util.prompt(box, "Open", "Treasure chest", 0.4, 9)
+	local opened = {}
+	prompt.Triggered:Connect(function(player)
+		if opened[player] and os.clock() - opened[player] < 20 * 60 then
+			Net.notify(player, "Empty. Someone will have hidden something new in it by tomorrow.", C(232, 220, 192))
+			return
+		end
+		opened[player] = os.clock()
+		local Progress = require(script.Parent.Progress)
+		Progress.addGold(player, math.random(15, 45))
+		Magic.give(player, "dust", math.random(2, 5))
+		local list = Book.Reagents[element]
+		if not list then
+			list = {}
+			for _, l in pairs(Book.Reagents) do
+				for _, id in ipairs(l) do
+					table.insert(list, id)
+				end
+			end
+		end
+		Magic.give(player, list[math.random(1, #list)], math.random(2, 3))
+		if math.random() < 0.5 then
+			Magic.give(player, "r" .. ((element and table.find(Book.SchoolOrder, element)) and element or Book.SchoolOrder[math.random(1, #Book.SchoolOrder)]), 1)
+		end
+		Net.get("FX"):FireAllClients("burst", box.Position + Vector3.new(0, 1.5, 0), 4, C(255, 214, 120), "light")
+		Ach.bump(player, "chests")
+	end)
+end
+
 -- ── camp chests: locked while the camp stands, open once it is cleared ──
 local chests = {}
 function Living.addChest(camp)
