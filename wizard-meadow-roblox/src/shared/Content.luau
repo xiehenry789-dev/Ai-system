@@ -41,6 +41,12 @@ Content.Achievements = {
 	{ id = "guard3", name = "Warden of the Lands", desc = "Free all three Wardens", stat = "warden", n = 3 },
 	{ id = "loreall", name = "Archivist", desc = "Find every piece of the hidden story", stat = "lore", n = 16 },
 	{ id = "quests5", name = "Good Neighbour", desc = "Finish 5 quests for the villages", stat = "quests", n = 5 },
+	{ id = "lv10", name = "Apprentice", desc = "Reach level 10", stat = "level", n = 10 },
+	{ id = "lv50", name = "Adept", desc = "Reach level 50", stat = "level", n = 50 },
+	{ id = "lv100", name = "Magus", desc = "Reach level 100", stat = "level", n = 100 },
+	{ id = "lv250", name = "Archmage", desc = "Reach level 250", stat = "level", n = 250 },
+	{ id = "lv500", name = "Grand Archmage", desc = "Reach level 500", stat = "level", n = 500 },
+	{ id = "lv1000", name = "Legend of Meadowvale", desc = "Reach level 1000", stat = "level", n = 1000 },
 	{ id = "guard12", name = "Guardian of Meadowvale", desc = "Defeat every land guardian", stat = "guard", n = 12 },
 	{ id = "flowers", name = "For You", desc = "Give flowers to 5 villagers", stat = "flowers", n = 5 },
 }

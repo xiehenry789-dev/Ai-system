@@ -4,6 +4,7 @@ local DataStoreService = game:GetService("DataStoreService")
 local Net = require(script.Parent.Net)
 local Magic = require(script.Parent.Magic)
 local Config = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Config"))
+local Levels = require(game:GetService("ReplicatedStorage").Shared:WaitForChild("Levels"))
 
 local Progress = { onLevel = nil }
 local C = Color3.fromRGB
@@ -136,19 +137,20 @@ function Progress.addXP(player, n)
 		return
 	end
 	local xp = (player:GetAttribute("XP") or 0) + n
-	while xp >= Config.xpToNext(lv.Value) do
+	while lv.Value < Levels.MAX and xp >= Config.xpToNext(lv.Value) do
 		xp = xp - Config.xpToNext(lv.Value)
 		lv.Value = lv.Value + 1
 		player:SetAttribute("Level", lv.Value)
 		local char = player.Character
 		local hum = char and char:FindFirstChildOfClass("Humanoid")
 		if hum then
-			hum.MaxHealth = 100 + (lv.Value - 1) * 12
+			hum.MaxHealth = Levels.health(lv.Value)
 			hum.Health = hum.MaxHealth
 		end
 		Net.notify(player, "Level " .. lv.Value, C(255, 233, 168), "banner")
 		Net.notify(player, "Skill point gained · spend it to rank up a spell in your Grimoire (K)", C(242, 230, 202), "banner2")
 		Magic.addPoint(player)
+		require(script.Parent.Ach).bump(player, "level", nil, lv.Value)
 		if Progress.onLevel then
 			Progress.onLevel(player, lv.Value)
 		end
@@ -161,7 +163,7 @@ function Progress.start()
 		Progress.load(player)
 		local function spawned(char)
 			local hum = char:WaitForChild("Humanoid")
-			hum.MaxHealth = 100 + ((player:GetAttribute("Level") or 1) - 1) * 12
+			hum.MaxHealth = Levels.health(player:GetAttribute("Level") or 1)
 			hum.Health = hum.MaxHealth
 		end
 		player.CharacterAdded:Connect(spawned)

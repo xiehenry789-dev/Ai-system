@@ -66,8 +66,10 @@ end
 local function refreshStats()
 	local lv = level()
 	HUD.level.Text = tostring(lv)
+	HUD.level.TextSize = lv >= 1000 and 13 or lv >= 100 and 16 or 22
+	local L = require(game:GetService("ReplicatedStorage").Shared:WaitForChild("Levels"))
 	local xp, need = player:GetAttribute("XP") or 0, Config.xpToNext(lv)
-	HUD.xpText.Text = xp .. " / " .. need .. " XP"
+	HUD.xpText.Text = lv >= L.MAX and "Level 1000 · the greatest wizard of Meadowvale" or (L.short(xp) .. " / " .. L.short(need) .. " XP")
 	TweenService:Create(HUD.xp, TweenInfo.new(0.5, Enum.EasingStyle.Quad), { Size = UDim2.fromScale(math.clamp(xp / need, 0, 1), 1) }):Play()
 	if lastLevel and lv > lastLevel then
 		-- a level: the badge flashes and swells
@@ -78,7 +80,7 @@ local function refreshStats()
 		HUD.levelBadge.BackgroundColor3 = Color3.fromRGB(255, 220, 120)
 		TweenService:Create(HUD.levelBadge, TweenInfo.new(0.8), { BackgroundColor3 = Color3.fromRGB(120, 36, 24) }):Play()
 	elseif lastXP and lastLevel == lv and xp > lastXP then
-		popXP("+" .. (xp - lastXP) .. " XP", Color3.fromRGB(235, 196, 110))
+		popXP("+" .. require(game:GetService("ReplicatedStorage").Shared.Levels).short(xp - lastXP) .. " XP", Color3.fromRGB(235, 196, 110))
 	end
 	lastLevel, lastXP = lv, xp
 	local ls = player:FindFirstChild("leaderstats")
@@ -171,6 +173,32 @@ task.spawn(function()
 end)
 
 Panels.start(HUD, Remotes)
+
+-- monsters' names in the colour of how dangerous they are to you: grey, green, white, orange, red
+task.spawn(function()
+	local Levels = require(game:GetService("ReplicatedStorage").Shared:WaitForChild("Levels"))
+	local COL = { trivial = C(150, 150, 150), easy = C(140, 230, 120), even = C(255, 244, 225), hard = C(255, 170, 70), deadly = C(255, 70, 60) }
+	while true do
+		task.wait(0.6)
+		local mine = player:GetAttribute("Level") or 1
+		local folder = workspace:FindFirstChild("Enemies")
+		if folder then
+			for _, m in ipairs(folder:GetChildren()) do
+				local lv = m:GetAttribute("Level")
+				local root = lv and m:FindFirstChild("HumanoidRootPart")
+				local gui = root and root:FindFirstChildOfClass("BillboardGui")
+				local title = gui and gui:FindFirstChild("Title")
+				if title then
+					local d = Levels.danger(lv, mine)
+					title.TextColor3 = COL[d]
+					if d == "deadly" and not string.find(title.Text, "☠") then
+						title.Text = "☠ " .. title.Text
+					end
+				end
+			end
+		end
+	end
+end)
 Bag.start(HUD, function()
 	return book
 end, Remotes)

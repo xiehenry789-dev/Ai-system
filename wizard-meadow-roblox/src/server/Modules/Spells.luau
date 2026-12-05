@@ -546,7 +546,7 @@ function Spells.start()
 		end
 		local dir = aim - origin
 		dir = dir.Magnitude > 0.1 and dir.Unit or root.CFrame.LookVector
-		local power = Book.power(i, rank)
+		local power = Book.power(i, rank) * require(ReplicatedStorage.Shared:WaitForChild("Levels")).power(player:GetAttribute("Level") or 1)
 		if (player:GetAttribute("EmpoweredUntil") or 0) > now then
 			power = power * 1.5
 		end

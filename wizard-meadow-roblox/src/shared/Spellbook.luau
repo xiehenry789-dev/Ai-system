@@ -228,12 +228,12 @@ for _, school in ipairs(Book.SchoolOrder) do
 	table.insert(Book.Pages, { kind = "notes", school = school })
 end
 
--- cooldown and power at a given rank (each rank: 8% faster, 25% stronger)
+-- cooldown and power at a given rank, 1 to 10 (each rank: 5% faster, 20% stronger)
 function Book.cooldown(i, rank)
-	return Book.Spells[i].cooldown * (1 - 0.08 * (math.max(1, rank) - 1))
+	return Book.Spells[i].cooldown * (1 - 0.05 * (math.min(10, math.max(1, rank)) - 1))
 end
 function Book.power(i, rank)
-	return Book.Spells[i].damage * (0.6 + 0.25 * (math.max(1, rank) - 1)) * 1.4
+	return Book.Spells[i].damage * (0.6 + 0.2 * (math.min(10, math.max(1, rank)) - 1)) * 1.4
 end
 
 return Book

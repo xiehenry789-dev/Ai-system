@@ -11,6 +11,7 @@ local Net = require(script.Parent.Net)
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
 local Models = require(ReplicatedStorage.Shared:WaitForChild("Models"))
 local Ground = require(ReplicatedStorage.Shared:WaitForChild("Ground"))
+local Levels = require(ReplicatedStorage.Shared:WaitForChild("Levels"))
 
 local Enemies = { all = {}, onKilled = nil, onCampCleared = nil, onGuardianDefeated = nil }
 local C = Color3.fromRGB
@@ -57,7 +58,8 @@ local function healthBar(e, height)
 	local name = Instance.new("TextLabel")
 	name.Size = UDim2.new(1, 0, 0, big and 14 or 10)
 	name.BackgroundTransparency = 1
-	name.Text = e.cfg.name
+	name.Name = "Title"
+	name.Text = "Lv " .. e.level .. "  " .. e.cfg.name
 	name.TextColor3 = C(255, 240, 220)
 	name.TextStrokeTransparency = 0.4
 	name.Font = Enum.Font.Merriweather
@@ -67,9 +69,16 @@ local function healthBar(e, height)
 	e.gui = gui
 end
 
--- spawn one monster; cfg can be a kind name or a guardian definition
-function Enemies.spawn(kind, pos, home, guardian)
+-- spawn one monster; cfg can be a kind name or a guardian definition. level: 1-1000 (its health,
+-- damage and what it is worth all follow it); if not given, the level of the realm it stands in
+function Enemies.spawn(kind, pos, home, guardian, level)
 	local cfg = guardian or Config.Enemies[kind]
+	if not level then
+		local ri = Ground.realmAt(pos.X, pos.Z) or 1
+		level = Levels.inBand(ri, 0.3)
+	end
+	level = math.clamp(math.floor(level), 1, 1200)
+	local mul = Levels.power(level)
 	local scale = guardian and guardian.scale or 1
 	local size = meshSize(cfg.mesh) * scale
 	local model = Instance.new("Model")
@@ -85,8 +94,8 @@ function Enemies.spawn(kind, pos, home, guardian)
 	hum.RequiresNeck = false
 	hum.BreakJointsOnDeath = false
 	hum.HipHeight = hip
-	hum.MaxHealth = cfg.hp
-	hum.Health = cfg.hp
+	hum.MaxHealth = cfg.hp * mul
+	hum.Health = cfg.hp * mul
 	hum.WalkSpeed = cfg.speed
 	hum.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
 	for _, state in ipairs({ Enum.HumanoidStateType.FallingDown, Enum.HumanoidStateType.Ragdoll, Enum.HumanoidStateType.Climbing, Enum.HumanoidStateType.Swimming }) do
@@ -95,7 +104,8 @@ function Enemies.spawn(kind, pos, home, guardian)
 	hum.Parent = model
 	model.Parent = folder
 	root:SetNetworkOwner(nil)
-	local e = { kind = kind, cfg = cfg, guardian = guardian, model = model, root = root, hum = hum, head = body, home = home or pos, size = size,
+	model:SetAttribute("Level", level)
+	local e = { kind = kind, cfg = cfg, guardian = guardian, model = model, level = level, damage = cfg.damage * mul, root = root, hum = hum, head = body, home = home or pos, size = size,
 		cd = 1 + math.random(), special = 4, summon = 15, hover = hover }
 	-- the original monster, centred on the root, feet down
 	local standIns = {}
@@ -296,13 +306,13 @@ function SPECIALS.charge(e, target)
 		e.root.AssemblyLinearVelocity = dir.Unit * 90 + Vector3.new(0, 10, 0)
 		task.delay(0.5, function()
 			if not e.dead then
-				slam(e, 12 * (e.guardian and e.guardian.scale or 1) / 2, e.cfg.damage, e.cfg.color)
+				slam(e, 12 * (e.guardian and e.guardian.scale or 1) / 2, e.damage, e.cfg.color)
 			end
 		end)
 	end
 end
 function SPECIALS.nova(e)
-	slam(e, 30, e.cfg.damage, e.cfg.color)
+	slam(e, 30, e.damage, e.cfg.color)
 end
 function SPECIALS.rain(e, target)
 	for k = 1, 8 do
@@ -313,7 +323,7 @@ function SPECIALS.rain(e, target)
 			tw:Play()
 			tw.Completed:Connect(function()
 				rock:Destroy()
-				hurtPlayersNear(p, 6, e.cfg.damage * 0.6)
+				hurtPlayersNear(p, 6, e.damage * 0.6)
 			end)
 		end)
 	end
@@ -323,7 +333,7 @@ function SPECIALS.pools(e, target)
 	local pool = Util.cylinder(p, 0.3, 9, { Material = M.Neon, Color = C(120, 220, 60), Transparency = 0.5, CanCollide = false, CanQuery = false })
 	for k = 1, 10 do
 		task.delay(k * 0.5, function()
-			hurtPlayersNear(p, 9, e.cfg.damage * 0.25)
+			hurtPlayersNear(p, 9, e.damage * 0.25)
 		end)
 	end
 	TweenService:Create(pool, TweenInfo.new(5.5), { Transparency = 1 }):Play()
@@ -336,7 +346,7 @@ function SPECIALS.summon(e)
 	local adds = e.guardian and e.guardian.adds or { "wolf", "wolf", "wolf" }
 	for k, kind in ipairs(adds) do
 		local a = k / #adds * math.pi * 2
-		local add = Enemies.spawn(kind, e.root.Position + Vector3.new(math.cos(a) * 14, -e.hum.HipHeight, math.sin(a) * 14), e.home)
+		local add = Enemies.spawn(kind, e.root.Position + Vector3.new(math.cos(a) * 14, -e.hum.HipHeight, math.sin(a) * 14), e.home, nil, math.max(1, e.level - 5))
 		add.summoner = e
 		if e.aggroOn then
 			Enemies.provoke(add, e.aggroOn)
@@ -454,19 +464,19 @@ local function think(e, dt)
 		e.winding = nil
 		act(e, w.kind)
 		if w.kind == "shoot" then
-			shoot(e, best.Position, 70, cfg.damage, cfg.color, 0.5)
+			shoot(e, best.Position, 70, e.damage, cfg.color, 0.5)
 		elseif w.kind == "slam" then
-			slam(e, reach + 6, cfg.damage, cfg.color)
+			slam(e, reach + 6, e.damage, cfg.color)
 		elseif w.kind == "lunge" then
 			e.root.AssemblyLinearVelocity = (best.Position - e.root.Position).Unit * 55 + Vector3.new(0, 25, 0)
 			local target, h = best, bhum
 			task.delay(0.35, function()
 				if not e.dead and target.Parent and h.Health > 0 and (target.Position - e.root.Position).Magnitude < reach + 6 then
-					h:TakeDamage(cfg.damage)
+					h:TakeDamage(e.damage)
 				end
 			end)
 		elseif bd <= reach + 4 then
-			bhum:TakeDamage(cfg.damage)
+			bhum:TakeDamage(e.damage)
 		end
 		return
 	end
@@ -540,7 +550,7 @@ function Enemies.camp(kind, center, count, radius, opts)
 				local a = i / #crew * math.pi * 2
 				local p = center + Vector3.new(math.cos(a) * radius, 0, math.sin(a) * radius)
 				p = Vector3.new(p.X, Ground.h(p.X, p.Z), p.Z)
-				local m = Enemies.spawn(k, p, center)
+				local m = Enemies.spawn(k, p, center, nil, (opts.level or nil) and (opts.level + (i == 1 and 2 or 0)))
 				m.camp = camp
 				camp.alive[#camp.alive + 1] = m
 			end
@@ -601,7 +611,7 @@ function Enemies.guardianLair(def, pos)
 				if Enemies.ensureGround then
 					Enemies.ensureGround(pos)
 				end
-				local e = Enemies.spawn(def.id, pos, pos, def)
+				local e = Enemies.spawn(def.id, pos, pos, def, def.level)
 				while not e.dead do
 					task.wait(2)
 					if not playerNear(pos, SLEEP + 200) and not e.dead then

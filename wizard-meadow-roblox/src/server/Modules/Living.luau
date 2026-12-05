@@ -167,8 +167,13 @@ function Living.addWorldChest(pos, yaw, element)
 		end
 		opened[player] = os.clock()
 		local Progress = require(script.Parent.Progress)
-		Progress.addGold(player, math.random(15, 45))
-		Magic.give(player, "dust", math.random(2, 5))
+		local Levels = require(game:GetService("ReplicatedStorage").Shared:WaitForChild("Levels"))
+		local Ground = require(game:GetService("ReplicatedStorage").Shared:WaitForChild("Ground"))
+		local lv = Levels.inBand(Ground.realmAt(pos.X, pos.Z) or 1, 0.5)
+		local g1, g2 = Levels.goldFor(lv)
+		Progress.addGold(player, math.random(g1, g2) * 6)
+		Progress.addXP(player, Levels.xpFor(lv) * 2)
+		Magic.give(player, "dust", math.random(2, 5) + math.floor(lv / 100))
 		local list = Book.Reagents[element]
 		if not list then
 			list = {}
@@ -178,7 +183,7 @@ function Living.addWorldChest(pos, yaw, element)
 				end
 			end
 		end
-		Magic.give(player, list[math.random(1, #list)], math.random(2, 3))
+		Magic.give(player, list[math.random(1, #list)], math.random(2, 3) + math.floor(lv / 150))
 		if math.random() < 0.5 then
 			Magic.give(player, "r" .. ((element and table.find(Book.SchoolOrder, element)) and element or Book.SchoolOrder[math.random(1, #Book.SchoolOrder)]), 1)
 		end

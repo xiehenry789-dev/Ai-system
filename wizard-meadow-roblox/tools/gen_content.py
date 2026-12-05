@@ -42,6 +42,8 @@ for a in d['ach']:
 ach.append({'id': 'guard3', 'name': 'Warden of the Lands', 'desc': 'Free all three Wardens', 'stat': 'warden', 'n': 3})
 ach.append({'id': 'loreall', 'name': 'Archivist', 'desc': 'Find every piece of the hidden story', 'stat': 'lore', 'n': len(lore)})
 ach.append({'id': 'quests5', 'name': 'Good Neighbour', 'desc': 'Finish 5 quests for the villages', 'stat': 'quests', 'n': 5})
+for lv, nm in [(10, 'Apprentice'), (50, 'Adept'), (100, 'Magus'), (250, 'Archmage'), (500, 'Grand Archmage'), (1000, 'Legend of Meadowvale')]:
+    ach.append({'id': 'lv%d' % lv, 'name': nm, 'desc': 'Reach level %d' % lv, 'stat': 'level', 'n': lv})
 ach.append({'id': 'guard12', 'name': 'Guardian of Meadowvale', 'desc': 'Defeat every land guardian', 'stat': 'guard', 'n': 12})
 ach.append({'id': 'flowers', 'name': 'For You', 'desc': 'Give flowers to 5 villagers', 'stat': 'flowers', 'n': 5})
 for a in ach:

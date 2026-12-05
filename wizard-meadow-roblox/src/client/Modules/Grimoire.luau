@@ -248,14 +248,21 @@ function render.spell(f, n, p)
 		end
 	end
 	txt(b, s.name, fs * 1.9, { Font = TITLE, Align = Enum.TextXAlignment.Center, Color = r > 0 and INK or FADED, Order = 3 })
-	txt(b, string.rep("●", r) .. string.rep("○", 5 - r) .. "    " .. (r > 0 and ("Rank " .. r .. " of 5") or "Not yet learned"), fs * 0.9, { Align = Enum.TextXAlignment.Center, Color = r > 0 and RED or FADED, Order = 4 })
+	local Levels = require(game:GetService("ReplicatedStorage").Shared:WaitForChild("Levels"))
+	local myLevel = game:GetService("Players").LocalPlayer:GetAttribute("Level") or 1
+	local needLevel = Levels.spellLevel(i) + r * 10
+	txt(b, string.rep("●", r) .. string.rep("○", Levels.MAX_RANK - r) .. "    " .. (r > 0 and ("Rank " .. r .. " of " .. Levels.MAX_RANK) or "Not yet learned"), fs * 0.9, { Align = Enum.TextXAlignment.Center, Color = r > 0 and RED or FADED, Order = 4 })
+	if r < Levels.MAX_RANK then
+		txt(b, (r == 0 and "Learned at level " or "Next rank at level ") .. needLevel .. (myLevel < needLevel and ("  (you are " .. myLevel .. ")") or ""), fs * 0.85,
+			{ Align = Enum.TextXAlignment.Center, Color = myLevel >= needLevel and C(60, 120, 50) or C(170, 60, 40), Order = 4 })
+	end
 	txt(b, s.desc, fs * 0.98, { Order = 5 })
 	txt(b, "<b>" .. S.name .. ".</b> " .. S.effect, fs * 0.9, { Order = 6, Rich = true, Color = S.ink })
 	local cd = Book.cooldown(i, math.max(1, r))
-	local power = math.floor(Book.power(i, math.max(1, r)) + 0.5)
+	local power = math.floor(Book.power(i, math.max(1, r)) * Levels.power(myLevel) + 0.5)
 	txt(b, (s.rune and "Rune circle" or "Cast at once") .. "  ·  " .. (Book.Forms[s.form] or s.form) .. "  ·  Recharge " .. string.format("%.1f", cd) .. "s" .. (power > 0 and ("  ·  Power " .. power) or ""), fs * 0.85, { Order = 7, Color = FADED })
 	-- what it costs
-	if r < 5 and not studying then
+	if r < Levels.MAX_RANK and not studying then
 		local cost = r > 0 and s.rankCost or s.recipe
 		txt(b, r > 0 and ("To reach rank " .. (r + 1)) or "To learn this spell", fs, { Font = TITLE, Order = 8, Color = RED })
 		local order = 9
@@ -283,8 +290,10 @@ function render.spell(f, n, p)
 		local sbar = new("Frame", { Size = UDim2.new(1, 0, 0, fs * 2), BackgroundColor3 = C(210, 190, 150), BorderSizePixel = 0 }, acts)
 		new("Frame", { Size = UDim2.fromScale(st.study.t / st.study.dur, 1), BackgroundColor3 = GOLD, BorderSizePixel = 0 }, sbar)
 		new("TextLabel", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Font = BODY, TextSize = fs * 0.9, TextColor3 = INK, Text = "Studying · " .. fmtT(st.study.dur - st.study.t) .. " left" }, sbar)
-	elseif r >= 5 then
+	elseif r >= Levels.MAX_RANK then
 		txt(acts, "Mastered", fs * 1.2, { Font = TITLE, Color = GOLD })
+	elseif myLevel < needLevel then
+		txt(acts, "Reach level " .. needLevel, fs * 1.1, { Font = TITLE, Color = FADED })
 	else
 		button(acts, (r > 0 and "Rank up" or "Study") .. " · " .. fmtT(r > 0 and math.max(8, s.study * 0.35) or s.study), true, 1, function()
 			action("study", i)

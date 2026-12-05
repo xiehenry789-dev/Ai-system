@@ -65,12 +65,12 @@ def weights(x, z):
     return o, w
 # six realms, each two neighbouring biomes of the browser game joined into one land
 GROUPS = [
-    {'key': 'frozen', 'name': 'The Frozen Peaks', 'members': [0, 4], 'kind': 'surface', 'unlock': 3, 'element': 'frost', 'outer': False},
-    {'key': 'mire', 'name': 'The Mire Below', 'members': [3, 7], 'kind': 'under', 'unlock': 4, 'element': 'poison', 'outer': False},
-    {'key': 'wild', 'name': 'The Wild South', 'members': [2, 6], 'kind': 'surface', 'unlock': 6, 'element': 'nature', 'outer': False},
-    {'key': 'burning', 'name': 'The Burning Lands', 'members': [1, 5], 'kind': 'surface', 'unlock': 8, 'element': 'fire', 'outer': False},
-    {'key': 'shore', 'name': 'The Far Shore', 'members': [10, 11], 'kind': 'surface', 'unlock': 12, 'element': 'arcane', 'outer': True},
-    {'key': 'skyreach', 'name': 'Skyreach', 'members': [8, 9], 'kind': 'sky', 'unlock': 15, 'element': 'wind', 'outer': True},
+    {'key': 'frozen', 'name': 'The Frozen Peaks', 'members': [0, 4], 'kind': 'surface', 'unlock': 25, 'element': 'frost', 'outer': False},
+    {'key': 'mire', 'name': 'The Mire Below', 'members': [3, 7], 'kind': 'under', 'unlock': 100, 'element': 'poison', 'outer': False},
+    {'key': 'wild', 'name': 'The Wild South', 'members': [2, 6], 'kind': 'surface', 'unlock': 220, 'element': 'nature', 'outer': False},
+    {'key': 'burning', 'name': 'The Burning Lands', 'members': [1, 5], 'kind': 'surface', 'unlock': 380, 'element': 'fire', 'outer': False},
+    {'key': 'shore', 'name': 'The Far Shore', 'members': [10, 11], 'kind': 'surface', 'unlock': 550, 'element': 'arcane', 'outer': True},
+    {'key': 'skyreach', 'name': 'Skyreach', 'members': [8, 9], 'kind': 'sky', 'unlock': 750, 'element': 'wind', 'outer': True},
 ]
 GROUP_OF = {}
 for gi, g in enumerate(GROUPS):

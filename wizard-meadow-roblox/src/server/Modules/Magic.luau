@@ -106,8 +106,14 @@ local function study(player, i)
 		return false, "Already studying " .. Book.Spells[st.study.i].name .. "."
 	end
 	local r = st.rank[i]
-	if r >= 5 then
+	local Levels = require(ReplicatedStorage.Shared:WaitForChild("Levels"))
+	if r >= Levels.MAX_RANK then
 		return false, "Already mastered."
+	end
+	-- each spell has a level to learn it at, and each rank after the first asks a little more
+	local need = Levels.spellLevel(i) + r * 10
+	if (player:GetAttribute("Level") or 1) < need then
+		return false, (r == 0 and "You can learn " or "You can rank up ") .. s.name .. " at level " .. need .. "."
 	end
 	if r > 0 and st.points <= 0 then
 		return false, "Ranking up needs a skill point. You earn one each level."

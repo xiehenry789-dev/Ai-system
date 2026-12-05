@@ -24,7 +24,7 @@ local function check(player)
 	end
 	local value = {
 		kills = stats.kills, level = level, spells = learned, chests = stats.chests, gold = gold and gold.Value or 0, camps = stats.camps,
-		guard = stats.guard, warden = stats.warden, king = stats.king, rift = stats.rift, story = stats.story, lore = #st.lore, quests = stats.quests, flowers = stats.flowers,
+		guard = stats.guard, warden = stats.warden, level = stats.level, king = stats.king, rift = stats.rift, story = stats.story, lore = #st.lore, quests = stats.quests, flowers = stats.flowers,
 	}
 	local got = {}
 	for _, id in ipairs(st.ach) do

@@ -12,18 +12,27 @@ If something goes wrong, open **View > Output**. Each part of the game starts on
 
 To keep progress between visits in a published game, turn on **Game Settings > Security > Enable Studio Access to API Services**. Saving to DataStore is wrapped so it fails quietly when that is off.
 
+## Levels 1 to 1000
+
+Everything that grows with level is in `src/shared/Levels.luau`, so it stays in step:
+- **Experience**: about 6 even-level kills a level at the start, slowly rising to about 26 near level 1000. Monsters give experience and gold by their level (guardians 15 times over, the King 10); treasure chests give more in stronger realms.
+- **You**: health and spell power grow 6% of their level-1 value with every level (level 1000: about 61 times).
+- **Monsters**: every one has a level (shown over its head, in grey, green, white, orange or red by how dangerous it is to you, with a skull when it is far above you) and its health and damage follow it. Meadowvale's creatures are levels 1-30; each realm's camps spread over its band; each guardian is the strongest thing in its realm (up to level 1000 in Skyreach). The Rift's waves match the strongest wizard there and keep climbing.
+- **Spells**: each of the 100 can be learned from a level: the first tier from 1 to 45, then 50-220, 230-450, 460-700 and 710-950. Spells rank up to 10 (each rank 20% stronger and 5% quicker, and each needs 10 more levels); the Grimoire shows the level for each.
+- **Achievements** for levels 10, 50, 100, 250, 500 and 1000.
+
 ## The realms
 
 The world is the browser game's, torn into six realms. Meadowvale (the tower, Brookhollow, Eastmere, the lake, Crown Hollow) is a floating island in the middle of everything. Round its rim stand six portal arches, each facing out towards its realm, with its name and the level it asks for. Each realm is two neighbouring biomes of the browser game joined into one land:
 
 | Realm | Lands | Kind | Level |
 |---|---|---|---|
-| The Frozen Peaks | Frostpeak Tundra and Prism Peaks | floating | 3 |
-| The Mire Below | Mirefen Swamp and the Gloamwood | a cavern under a ceiling of rock, lit by glowing crystals | 4 |
-| The Wild South | Sunscorch Desert and the Verdant Wilds | floating | 6 |
-| The Burning Lands | Ember Wastes and Redrock Canyon | floating | 8 |
-| The Far Shore | Coral Coast and the Fungal Deep | floating | 12 |
-| Skyreach | Skyreach Highlands and the Obsidian Caldera | high above the clouds | 15 |
+| The Frozen Peaks | Frostpeak Tundra and Prism Peaks | floating | 25 (monsters 25-130) |
+| The Mire Below | Mirefen Swamp and the Gloamwood | a cavern under a ceiling of rock, lit by glowing crystals | 100 (100-260) |
+| The Wild South | Sunscorch Desert and the Verdant Wilds | floating | 220 (220-420) |
+| The Burning Lands | Ember Wastes and Redrock Canyon | floating | 380 (380-600) |
+| The Far Shore | Coral Coast and the Fungal Deep | floating | 550 (550-800) |
+| Skyreach | Skyreach Highlands and the Obsidian Caldera | high above the clouds | 750 (750-1000) |
 
 Each realm keeps the browser game's ground, scenery, villages, camps, guardians, chests and reagents. Stepping into one changes the air, and each land in it has its own weather (snow, embers, blowing sand, spores, fireflies, mist...). A portal home waits where you arrive, with a waystone beside it; falling off the edge of a realm, the void throws you back. There are seven waystones: the Meadow Crossing and one per realm. The map (M) shows every realm where it once lay, with the portals and where you are.
 

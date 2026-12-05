@@ -122,13 +122,25 @@ step("Well and windmill", function()
 end)
 
 step("Monsters", function()
-	-- every camp of the browser game's, where it has them, with the same crews
+	-- every camp of the browser game's, where it has them, with the same crews; each realm's camps
+	-- spread over its band of levels, the browser game's gentlest camps lowest
+	local Levels = require(ReplicatedStorage.Shared:WaitForChild("Levels"))
+	local Ground = require(ReplicatedStorage.Shared:WaitForChild("Ground"))
+	local lo, hi = {}, {}
 	for _, c in ipairs(WD.camps) do
+		local ri = Ground.realmAt(c.pos.X, c.pos.Z) or 1
+		lo[ri] = math.min(lo[ri] or math.huge, c.lv)
+		hi[ri] = math.max(hi[ri] or -math.huge, c.lv)
+	end
+	for _, c in ipairs(WD.camps) do
+		local ri = Ground.realmAt(c.pos.X, c.pos.Z) or 1
+		local t = (hi[ri] > lo[ri]) and (c.lv - lo[ri]) / (hi[ri] - lo[ri]) or 0.5
+		local level = Levels.inBand(ri, 0.05 + t * 0.8)
 		local crew = {}
 		for _, t in ipairs(c.crew) do
 			table.insert(crew, Config.kindOf(t))
 		end
-		local ok, err = pcall(camp, crew[1], c.pos, #crew, math.min(c.r * 0.6, 18), { crew = crew, name = c.name })
+		local ok, err = pcall(camp, crew[1], c.pos, #crew, math.min(c.r * 0.6, 18), { crew = crew, name = c.name, level = level })
 		if not ok then
 			warn("[Wizard Meadow] camp " .. c.name .. " failed: " .. tostring(err))
 		end
@@ -139,13 +151,16 @@ step("Monsters", function()
 		for _, t in ipairs(r.crew) do
 			table.insert(crew, Config.kindOf(t))
 		end
-		pcall(camp, crew[1], r.pos, #crew, 8, { crew = crew, name = "Roaming band" })
+		local d = (Vector3.new(r.pos.X, 0, r.pos.Z) - Vector3.new(World.TOWER.X, 0, World.TOWER.Z)).Magnitude
+		pcall(camp, crew[1], r.pos, #crew, 8, { crew = crew, name = "Roaming band", level = Levels.inBand(1, math.clamp(d / 700, 0, 1) * 0.5) })
 	end
 	-- the Hollow King on his throne in Crown Hollow
-	camp("king", World.HOLLOW + Vector3.new(0, 0, -20), 1, 0)
+	camp("king", World.HOLLOW + Vector3.new(0, 0, -20), 1, 0, { level = Levels.inBand(1, 0.9) })
 	-- a Warden at each ward stone
 	-- the land guardians, each in its lair (the first three are the Wardens of the ward stones)
 	for _, g in ipairs(Config.Guardians) do
+		-- the strongest thing in its realm
+		g.level = Levels.inBand(Ground.realmAt(g.pos.X, g.pos.Z) or 1, 1)
 		Enemies.guardianLair(g, g.pos)
 	end
 	-- far camps can wake before the land under them is built: build it first
@@ -159,8 +174,12 @@ step("Monsters", function()
 	end
 	Enemies.onKilled = function(e, player)
 		if player and player.Parent then
-			Progress.addXP(player, e.cfg.xp)
-			Progress.addGold(player, math.random(e.cfg.gold[1], e.cfg.gold[2]))
+			-- what a kill is worth follows the monster's level (bosses many times over)
+			local L = require(ReplicatedStorage.Shared:WaitForChild("Levels"))
+			local boss = e.guardian and 15 or (e.cfg.boss and 10 or 1)
+			local g1, g2 = L.goldFor(e.level or 1)
+			Progress.addXP(player, L.xpFor(e.level or 1) * boss)
+			Progress.addGold(player, math.random(g1, g2) * boss)
 			Magic.drop(player, e.kind, e.guardian ~= nil)
 		end
 		if e.kind == "king" then

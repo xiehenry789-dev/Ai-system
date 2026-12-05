@@ -41,12 +41,18 @@ local function run(center)
 		ReplicatedStorage:SetAttribute("RiftWave", wave)
 		-- more of them, and tougher kinds, as the waves go on
 		local list = {}
-		local count = 3 + wave * 2
+		local count = math.min(24, 3 + wave * 2)
+		-- the waves match the strongest wizard there, and climb past them
+		local top = 1
+		for _, p in ipairs(players) do
+			top = math.max(top, p:GetAttribute("Level") or 1)
+		end
+		local level = math.max(20, top - 8 + wave * 4)
 		for k = 1, count do
 			local top = math.min(#POOL, 4 + wave)
 			local kind = POOL[math.random(1, top)]
 			local a = k / count * math.pi * 2
-			list[#list + 1] = Enemies.spawn(kind, Ground.at(center + Vector3.new(math.cos(a) * 30, 0, math.sin(a) * 30)), center)
+			list[#list + 1] = Enemies.spawn(kind, Ground.at(center + Vector3.new(math.cos(a) * 30, 0, math.sin(a) * 30)), center, nil, level)
 		end
 		for _, e in ipairs(list) do
 			e.aggroOn = players[1]
