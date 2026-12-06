@@ -15,7 +15,21 @@ the clicks, typing, key presses and scrolling Claude asks for. You talk to it in
   override your request. Unexpected dialogs are reported to you, not clicked through.
 - After 60 model requests on one task it pauses. Change this with `--max-steps`.
 
-## Set up
+## Install on Windows (desktop app)
+
+1. Download this repository (or `git clone` it).
+2. In the `jarvis` folder, double-click **`Install JARVIS.bat`**. It installs Python if needed,
+   sets up JARVIS's own environment, and puts a **JARVIS** icon on your desktop and in the Start menu.
+3. Open JARVIS from that icon. The first time, it asks for your Anthropic API key
+   (console.anthropic.com → API Keys) and saves it in Windows Credential Manager.
+   Settings → Forget API key removes it.
+
+In the app: type a request and press Enter (Shift+Enter for a new line). **Stop** halts JARVIS
+between steps. "Ask before every action" is on by default. Untick it once you trust it.
+"Hide while working" minimizes the window so it doesn't cover what JARVIS needs to see.
+Logs are in `%APPDATA%\JARVIS\jarvis.log`.
+
+## Set up by hand (any system, terminal version)
 
 Needs Python 3.10 or later.
 
@@ -61,6 +75,7 @@ In the conversation: `/new` starts fresh, `/quit` exits.
 - `jarvis/agent.py`: the agent loop on Claude Opus 5.5 with the computer-use toolset, plus a
   `confirm_with_user` tool that asks you in the terminal. Old screenshots are cleared server-side
   when the conversation gets long.
+- `jarvis/gui.py`: the desktop app window.
 - `jarvis/computer.py`: screenshots (resized to fit the model's image limits) and mouse/keyboard
   control via `pyautogui`. Coordinates are scaled between screenshot and screen, which also
   handles Retina/HiDPI displays.

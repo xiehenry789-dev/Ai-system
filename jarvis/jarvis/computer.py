@@ -140,7 +140,7 @@ class Computer:
     def __init__(self) -> None:
         self.screen_w, self.screen_h = pyautogui.size()  # logical coordinates the mouse uses
         self.image_w, self.image_h = resized_size(self.screen_w, self.screen_h)
-        self._sct = mss.mss()
+        self._sct = mss.MSS() if hasattr(mss, "MSS") else mss.mss()
 
     # ---- coordinates -------------------------------------------------------------------
 

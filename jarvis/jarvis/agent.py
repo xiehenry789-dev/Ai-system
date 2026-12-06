@@ -3,6 +3,7 @@ for on this machine, and stop for the user's confirmation before consequential a
 
 from __future__ import annotations
 
+import threading
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
@@ -65,6 +66,10 @@ CONTEXT_MANAGEMENT = {
 }
 
 
+class Stopped(Exception):
+    """The user pressed Stop."""
+
+
 @dataclass
 class UI:
     """How the agent talks to the person at the keyboard. The CLI supplies these."""
@@ -83,6 +88,7 @@ class Jarvis:
     client: anthropic.Anthropic = field(default_factory=anthropic.Anthropic)
     computer: Computer = field(default_factory=Computer)
     messages: list[dict] = field(default_factory=list)
+    stop_event: threading.Event = field(default_factory=threading.Event)
 
     # ---- one model request ---------------------------------------------------------------
 
@@ -125,6 +131,8 @@ class Jarvis:
                 result["toolset_name"] = toolset
 
             if toolset == "computer":
+                if self.stop_event.is_set():
+                    stopped = True
                 if failed or stopped:
                     result.update(
                         content=NOT_EXECUTED if failed else "Not executed: the user stopped this action.",
@@ -145,6 +153,7 @@ class Jarvis:
                         except (ComputerError, ValueError, TypeError) as err:
                             failed = True
                             result.update(content=f"Error: {err}", is_error=True)
+                            self.ui.note(f"    ✗ {err}")
                         except Exception as err:  # display locked, permission missing, etc.
                             failed = True
                             result.update(content=f"Error: {type(err).__name__}: {err}", is_error=True)
@@ -167,7 +176,10 @@ class Jarvis:
             last["content"].append({"type": "text", "text": user_text})
         else:
             self.messages.append({"role": "user", "content": user_text})
+        self.stop_event.clear()
         for _ in range(self.max_steps):
+            if self.stop_event.is_set():
+                raise Stopped()
             response = self._request()
             # Append the full content (thinking blocks included) unchanged.
             self.messages.append({"role": "assistant", "content": response.content})
@@ -191,6 +203,8 @@ class Jarvis:
 
             results = self._run_tools(response.content)
             self.messages.append({"role": "user", "content": results})
+            if self.stop_event.is_set():
+                raise Stopped()
         self.ui.note(f"Stopped after {self.max_steps} steps. Say 'continue' to keep going.")
 
     def _close_open_tool_calls(self, content: list[Any], reason: str) -> None:
