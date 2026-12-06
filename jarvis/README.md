@@ -21,8 +21,15 @@ model name there. Free models make more mistakes than Claude, so keep "Ask befor
 3. Open JARVIS, choose **Google Gemini – free tier**, and paste the key when asked.
    It is saved in Windows Credential Manager, not in a file.
 
-If JARVIS says the free limit was reached, wait a minute. If it keeps saying so, the daily
-limit is used up, and it resets at midnight US Pacific time.
+Google's free limits can't be turned off, but JARVIS works around them:
+- When a Gemini model is busy or at its limit, JARVIS switches to another free Gemini model
+  (3.8 Flash, 3.6 Flash, 3.5 Flash, 3.5 Flash-Lite, 3.1 Flash-Lite). Each has its own limit.
+- It waits a few seconds between requests so it stays under the per-minute limit.
+- It uses fewer requests per task: it opens websites and apps in one step, sends the screen
+  with each request, and does several sure steps at once.
+
+If every model is at its limit, JARVIS says so. Wait a few minutes. If it keeps happening,
+today's free limits are used up, and they reset at midnight US Pacific time.
 
 ## What keeps you in control
 

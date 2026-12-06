@@ -33,6 +33,10 @@ class Provider:
     # Screenshot size sent to the model. Smaller images use less of a free quota.
     max_edge: int = 2576
     image_format: str = "PNG"
+    # Other models to switch to when the chosen one is busy or out of free quota. On Google's
+    # free tier each model has its own limits, so switching keeps a task going.
+    fallback_models: tuple[str, ...] = ()
+    min_gap: float = 0.0  # seconds between requests to one model, to stay under per-minute limits
 
     @property
     def needs_key(self) -> bool:
@@ -64,6 +68,9 @@ PROVIDERS: dict[str, Provider] = {
                   "Get one at aistudio.google.com/apikey → Create API key (no card needed)."),
         max_edge=1280,
         image_format="JPEG",
+        fallback_models=("gemini-3.6-flash", "gemini-3.5-flash", "gemini-3.5-flash-lite",
+                         "gemini-3.1-flash-lite"),
+        min_gap=4.0,
     ),
     "ollama": Provider(
         id="ollama",
@@ -197,12 +204,10 @@ def friendly_error(err: Exception, provider: Provider) -> str | None:
                 and "api key" in str(err).lower()):
             return "The API key was rejected. Use Settings → Change API key…"
         if isinstance(err, mod.RateLimitError):
-            if free and "limit: 0" in str(err):
-                return ("This Gemini model isn't included in your free plan. Open Settings → AI service… "
-                        "and try the model gemini-3.5-flash.")
             if free:
-                return ("Google's free limit was reached. Wait a minute and try again. If it keeps "
-                        "happening, the daily free limit is used up: it resets at midnight US Pacific time.")
+                return ("Every free Gemini model JARVIS can use is at its limit right now. Try again in a "
+                        "few minutes. If it keeps happening, today's free limits are used up: they reset "
+                        "at midnight US Pacific time.")
             return "Rate limited by the API. Wait a moment and try again."
         if isinstance(err, mod.NotFoundError) and provider.kind == "openai":
             if provider.id == "ollama":

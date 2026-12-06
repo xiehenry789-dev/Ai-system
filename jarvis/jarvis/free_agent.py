@@ -16,9 +16,13 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import re
+import sys
 import threading
 import time
+import webbrowser
+from urllib.parse import urlparse
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -31,13 +35,16 @@ from .prompt import SYSTEM_PROMPT
 log = logging.getLogger("jarvis")
 
 GRID = 1000
-RETRIES = 3  # visible retries after a rate limit, timeout or dropped connection
+MAX_WAIT = 180.0  # longest JARVIS waits in one step for a model to come free before giving up
+BUSY_COOLDOWN = 60.0  # after a busy/timeout error, leave that model alone this long
+SIGNATURE_DUMMY = "skip_thought_signature_validator"  # Google's documented value for foreign history
 KEEP_SCREENSHOTS = 2  # older screenshots are removed from the conversation to save the quota
 SETTLE_SECONDS = 0.6  # wait after acting so the screenshot shows the result
 
 ACTIONS = [
     "screenshot", "left_click", "double_click", "triple_click", "right_click", "middle_click",
     "mouse_move", "left_click_drag", "scroll", "type", "key", "hold_key", "wait", "zoom",
+    "open_url", "open_app",
 ]
 
 COMPUTER_FUNCTION = {
@@ -52,7 +59,9 @@ COMPUTER_FUNCTION = {
             "scroll at (x, y) in direction up/down/left/right by amount notches; type text; key "
             "presses a key or combination in text such as 'enter', 'ctrl+c', 'alt+tab', 'win'; "
             "hold_key holds text for duration seconds; wait for duration seconds; zoom shows the "
-            "area from (x, y) to (x2, y2) enlarged. For clicks, text may hold modifier keys to hold "
+            "area from (x, y) to (x2, y2) enlarged; open_url opens the web address in text (browser "
+            "'edge' for Microsoft Edge, else the default browser); open_app starts the app named in "
+            "text from the Start menu, e.g. 'Notepad'. For clicks, text may hold modifier keys to hold "
             "down, such as 'ctrl' or 'shift'. A new screenshot is sent to you after your actions."
         ),
         "parameters": {
@@ -67,6 +76,7 @@ COMPUTER_FUNCTION = {
                 "direction": {"type": "string", "enum": ["up", "down", "left", "right"]},
                 "amount": {"type": "integer", "description": "Scroll notches, default 3"},
                 "duration": {"type": "number", "description": "Seconds, for wait and hold_key"},
+                "browser": {"type": "string", "enum": ["default", "edge"], "description": "For open_url"},
             },
             "required": ["action"],
         },
@@ -90,17 +100,54 @@ PROMPT_ADDENDUM = """
 - `computer` sees and controls the screen. Point with x and y on a 0-1000 grid over the latest \
 screenshot (0,0 is the top-left corner, 1000,1000 the bottom-right). Aim for the center of the \
 thing you click.
-- After your actions you automatically get a new screenshot. Look at it to check the result \
-before the next step. Prefer one or two actions at a time.
+- Every request is limited, so use as few replies as you can:
+  - You get a screenshot with each new request and after your actions. Don't call the \
+screenshot action just to look again.
+  - To open a website use open_url (with browser "edge" if the user wants Microsoft Edge), and \
+to start an app use open_app. Don't click through the Start menu or the taskbar.
+  - When you're sure of the next few steps, send several computer calls in one reply (for \
+example click a search box, type the text, press enter). You see the result once, afterwards.
+- Look at the new screenshot to check the result before going on.
 - `confirm_with_user` asks the user before a consequential action (see the list above). Call it \
 on its own, and wait for its answer before the committing click or key press.
 - When the task is done, or you need the user, reply in plain text without calling a tool.
 """
 
-# Effort in the app -> reasoning_effort for Gemini's OpenAI-compatible API.
-REASONING = {"low": "low", "medium": "medium", "high": "high", "xhigh": "high", "max": "high"}
+# Effort in the app -> reasoning_effort for Gemini's OpenAI-compatible API. One step lower than the
+# name, because long thinking makes the busy free-tier models time out more often.
+REASONING = {"low": "low", "medium": "low", "high": "medium", "xhigh": "high", "max": "high"}
 
-NO_IMAGE_ACTIONS = {"wait", "cursor_position"}
+NO_IMAGE_ACTIONS = {"cursor_position"}
+
+
+def open_url(url: str, browser: str | None) -> str:
+    url = (url or "").strip()
+    if re.match(r"^[\w-]+(\.[\w-]+)*\.[a-z]{2,}(/|$)", url, re.I):  # a bare address like youtube.com
+        url = "https://" + url
+    parts = urlparse(url)
+    if parts.scheme not in ("http", "https") or not parts.netloc or any(c.isspace() for c in url):
+        raise ComputerError(f"open_url needs a web address starting with http:// or https://, got {url!r}")
+    if browser == "edge" and sys.platform == "win32":
+        os.startfile("microsoft-edge:" + url)  # type: ignore[attr-defined]
+    elif not webbrowser.open(url):
+        raise ComputerError("No web browser could be opened")
+    time.sleep(2.0)  # let the page start loading before the screenshot
+    return "OK"
+
+
+def open_app(name: str) -> str:
+    name = (name or "").strip()
+    if not name or len(name) > 60 or not name.isprintable() or not name.isascii():
+        raise ComputerError("open_app needs a short app name, such as 'Notepad'")
+    if sys.platform != "win32":
+        raise ComputerError("open_app works on Windows only. Use the screen instead.")
+    pyautogui.press("win")
+    time.sleep(0.8)
+    pyautogui.write(name, interval=0.02)
+    time.sleep(1.2)  # let Windows search find it
+    pyautogui.press("enter")
+    time.sleep(2.0)
+    return "OK"
 
 
 @dataclass
@@ -114,6 +161,14 @@ class OpenAIJarvis:
     computer: Computer = field(default_factory=Computer)
     messages: list[dict] = field(default_factory=list)
     stop_event: threading.Event = field(default_factory=threading.Event)
+    # Which models are resting after an error (model -> monotonic time it may be used again),
+    # which are out for this session (no free quota, used up today, or not found), and when
+    # each was last asked, for pacing.
+    cooldown: dict = field(default_factory=dict)
+    dead: set = field(default_factory=set)
+    last_call: dict = field(default_factory=dict)
+    active_model: str | None = None
+    task_index: int | None = None
 
     # ---- helpers -------------------------------------------------------------------------
 
@@ -133,6 +188,10 @@ class OpenAIJarvis:
     def _translate(self, args: dict) -> tuple[str, dict]:
         """Our function's arguments -> (member-tool name, input) for Computer.run."""
         action = args.get("action")
+        if action == "open_url":
+            return action, {"text": str(args.get("text") or ""), "browser": args.get("browser")}
+        if action == "open_app":
+            return action, {"text": str(args.get("text") or "")}
         if action not in ACTIONS:
             raise ComputerError(f"Unknown action {action!r}. Use one of: {', '.join(ACTIONS)}")
         inp: dict = {}
@@ -192,62 +251,119 @@ class OpenAIJarvis:
                 raise Stopped()
 
     @staticmethod
-    def _retry_delay(err: Exception, attempt: int) -> float | None:
-        """Seconds to wait before retrying a rate-limited request, or None if retrying is pointless."""
+    def _rate_limit_wait(err: Exception) -> float | None:
+        """Seconds until a rate-limited model may be tried again, or None if it's out for today."""
         text = str(err)
-        if "limit: 0" in text:
-            return None  # this model has no free quota at all
-        if re.search(r"per ?day", text, re.I):
-            return None  # the daily free limit is used up
+        if "limit: 0" in text or re.search(r"per ?day", text, re.I):
+            return None  # no free quota for this model, or today's is used up
         m = re.search(r"retry(?:Delay)?\D{0,12}?(\d+(?:\.\d+)?)\s*s", text, re.I)
-        delay = float(m.group(1)) + 1 if m else 15.0 * (attempt + 1)
-        return min(delay, 65.0)
+        return min(float(m.group(1)) + 1 if m else 30.0, 120.0)
+
+    def _models(self) -> list[str]:
+        fallbacks = getattr(self.provider, "fallback_models", ()) or ()
+        return [self.model] + [m for m in fallbacks if m != self.model]
+
+    def _pick_model(self) -> str | None:
+        now = time.monotonic()
+        for m in self._models():
+            if m not in self.dead and self.cooldown.get(m, 0) <= now:
+                return m
+        return None
+
+    def _sign_current_turn(self) -> None:
+        """Another model can't check the first model's thought signatures, so mark this turn's
+        earlier tool calls with Google's documented placeholder."""
+        start = self.task_index or 0
+        for msg in self.messages[start:]:
+            for call in msg.get("tool_calls") or []:
+                call.setdefault("extra_content", {}).setdefault("google", {})["thought_signature"] = SIGNATURE_DUMMY
+
+    def _pace(self, model: str) -> None:
+        gap = getattr(self.provider, "min_gap", 0.0) - (time.monotonic() - self.last_call.get(model, -1e9))
+        if gap > 0:
+            self._sleep(gap)
 
     def _request(self):
         import openai
 
         extra: dict = {}
         if self.provider.id == "gemini":
-            extra["reasoning_effort"] = REASONING.get(self.effort, "medium")
+            extra["reasoning_effort"] = REASONING.get(self.effort, "low")
         label = self.provider.name.split(" –")[0]
-        for attempt in range(RETRIES + 1):
+        can_switch = len(self._models()) > 1
+        deadline = time.monotonic() + MAX_WAIT
+        last_err: Exception | None = None
+        signature_retry = False
+        while True:
             if self.stop_event.is_set():
                 raise Stopped()
+            model = self._pick_model()
+            if model is None:
+                waits = [t for m, t in self.cooldown.items() if m not in self.dead and m in self._models()]
+                if not waits:
+                    raise last_err or RuntimeError("No model is available.")
+                wait = max(min(waits) - time.monotonic(), 1.0)
+                if time.monotonic() + wait > deadline:
+                    raise last_err or RuntimeError("No model is available.")
+                self.ui.note(f"  All free {label} models are busy or at their limit. "
+                             f"Waiting {round(wait)} seconds…")
+                self._sleep(wait)
+                continue
+            if model != self.active_model:
+                if self.active_model is not None:
+                    self.ui.note(f"  Switching to {model}.")
+                    self._sign_current_turn()
+                self.active_model = model
+            self._pace(model)
             started = time.monotonic()
-            log.info("Request %d to %s (%s), %d messages", attempt + 1, label, self.model, len(self.messages))
+            self.last_call[model] = started
+            log.info("Request to %s (%s), %d messages", label, model, len(self.messages))
             try:
                 response = self.client.chat.completions.create(
-                    model=self.model,
+                    model=model,
                     messages=self.messages,
                     tools=TOOLS,
                     tool_choice="auto",
                     **extra,
                 )
             except openai.RateLimitError as err:
-                log.warning("Rate limited: %s", err)
-                delay = self._retry_delay(err, attempt)
-                if delay is None or attempt == RETRIES:
+                last_err = err
+                wait = self._rate_limit_wait(err)
+                log.warning("%s rate limited (%s): %s", model, "today" if wait is None else f"{wait}s", err)
+                if wait is None:
+                    self.dead.add(model)
+                    if can_switch:
+                        self.ui.note(f"  {model} has used up its free requests for today.")
+                else:
+                    self.cooldown[model] = time.monotonic() + wait
+                    if not can_switch:
+                        self.ui.note(f"  Free limit hit. Trying again in {round(wait)} seconds…")
+            except openai.NotFoundError as err:
+                last_err = err
+                log.warning("%s not found: %s", model, err)
+                if not can_switch:
                     raise
-                self.ui.note(f"  {label}'s free limit was hit. Trying again in {round(delay)} seconds…")
-                self._sleep(delay)
-            except (openai.APITimeoutError, openai.APIConnectionError) as err:
-                log.warning("No answer from %s: %r", label, err)
-                if attempt == RETRIES:
-                    raise
-                self.ui.note(f"  No answer from {label} yet. Trying again…")
-                self._sleep(3)
-            except openai.InternalServerError as err:  # 500/503: the service is busy
-                log.warning("%s is busy: %s", label, err)
-                if attempt == RETRIES:
-                    raise
-                self.ui.note(f"  {label} is busy. Trying again in 10 seconds…")
-                self._sleep(10)
+                self.dead.add(model)
+            except (openai.APITimeoutError, openai.APIConnectionError, openai.InternalServerError) as err:
+                last_err = err
+                log.warning("%s busy or not answering: %r", model, err)
+                if self.provider.id == "ollama":
+                    raise  # a local server that isn't answering won't start answering by waiting
+                self.cooldown[model] = time.monotonic() + (BUSY_COOLDOWN if can_switch else 10.0)
+                if can_switch:
+                    self.ui.note(f"  {model} is busy.")
+            except openai.BadRequestError as err:
+                if "signature" in str(err).lower() and not signature_retry:
+                    log.warning("Signature problem, retrying with placeholders: %s", err)
+                    signature_retry = True
+                    self._sign_current_turn()
+                    continue
+                raise
             else:
-                log.info("Answer in %.1fs", time.monotonic() - started)
+                log.info("Answer from %s in %.1fs", model, time.monotonic() - started)
                 if not response.choices:
                     raise RuntimeError("The AI service sent back an empty reply. Try again.")
                 return response.choices[0]
-        raise RuntimeError("unreachable")
 
     @staticmethod
     def _assistant_dict(message: Any) -> dict:
@@ -297,7 +413,8 @@ class OpenAIJarvis:
                     results.append({**out, "content": f"Error: {err}"})
                     self.ui.note(f"    ✗ {err}")
                     continue
-                desc = describe_action(action, inp)
+                desc = (f"{action} {inp.get('text')!r}" + (" in Edge" if inp.get("browser") == "edge" else "")
+                        if action in ("open_url", "open_app") else describe_action(action, inp))
                 if self.ui.approve_action and action not in ("screenshot", "zoom") \
                         and not self.ui.approve_action(desc):
                     stopped = True
@@ -305,7 +422,12 @@ class OpenAIJarvis:
                     continue
                 self.ui.note(f"  · {desc}")
                 try:
-                    value = self.computer.run(action, inp)
+                    if action == "open_url":
+                        value = open_url(inp.get("text", ""), inp.get("browser"))
+                    elif action == "open_app":
+                        value = open_app(inp.get("text", ""))
+                    else:
+                        value = self.computer.run(action, inp)
                 except pyautogui.FailSafeException:
                     raise
                 except (ComputerError, ValueError, TypeError) as err:
@@ -345,8 +467,16 @@ class OpenAIJarvis:
     def handle(self, user_text: str) -> None:
         if not self.messages:
             self.messages.append(self._system())
-        self.messages.append({"role": "user", "content": user_text})
         self.stop_event.clear()
+        # Send the current screen with the request, so the model needn't spend a request asking.
+        try:
+            shot = [self._image_part(b) for b in self.computer.screenshot()]
+        except Exception as err:
+            log.warning("No screenshot for the request: %r", err)
+            shot = []
+        self.task_index = len(self.messages)
+        self.messages.append({"role": "user", "content": [{"type": "text", "text": user_text}, *shot]}
+                             if shot else {"role": "user", "content": user_text})
         for _ in range(self.max_steps):
             if self.stop_event.is_set():
                 raise Stopped()
@@ -382,7 +512,7 @@ class OpenAIJarvis:
         if not self.messages:
             return
         last = self.messages[-1]
-        if last["role"] == "user" and isinstance(last["content"], str):
+        if last["role"] == "user" and len(self.messages) - 1 == self.task_index:
             self.messages.pop()  # no reply yet: drop the unanswered request
         elif last["role"] == "assistant" and last.get("tool_calls"):
             for call in last["tool_calls"]:
