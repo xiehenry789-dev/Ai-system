@@ -72,5 +72,5 @@ foreach ($dir in $targets) {
 
 Write-Host ""
 Write-Host "Done. Open JARVIS from the desktop icon or the Start menu." -ForegroundColor Green
-Write-Host "The first time, it asks for your Anthropic API key and saves it in Windows Credential Manager."
+Write-Host "The first time, it asks which AI to use (Google Gemini has a free tier) and for that service's API key."
 Read-Host "Press Enter to close"

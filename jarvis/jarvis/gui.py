@@ -18,17 +18,9 @@ from pathlib import Path
 from tkinter import messagebox, simpledialog, ttk
 from tkinter.scrolledtext import ScrolledText
 
-APP_NAME = "JARVIS"
-KEYRING_SERVICE = "JARVIS"
-KEYRING_USER = "anthropic-api-key"
-
-
-def app_dir() -> Path:
-    base = os.environ.get("APPDATA") or os.path.join(Path.home(), ".config")
-    path = Path(base) / APP_NAME
-    path.mkdir(parents=True, exist_ok=True)
-    return path
-
+from .providers import (APP_NAME, DEFAULT_PROVIDER, PROVIDERS, Provider, app_dir, forget_key,
+                        friendly_error, load_key, load_settings, make_agent, model_for, save_key,
+                        save_settings)
 
 logging.basicConfig(
     filename=app_dir() / "jarvis.log",
@@ -36,35 +28,6 @@ logging.basicConfig(
     format="%(asctime)s %(levelname)s %(message)s",
 )
 log = logging.getLogger("jarvis")
-
-
-# ---- API key in the system credential store (Windows Credential Manager) ------------------
-
-def load_key() -> str | None:
-    if os.environ.get("ANTHROPIC_API_KEY"):
-        return os.environ["ANTHROPIC_API_KEY"]
-    try:
-        import keyring
-
-        return keyring.get_password(KEYRING_SERVICE, KEYRING_USER)
-    except Exception:
-        log.exception("Could not read the saved API key")
-        return None
-
-
-def save_key(key: str) -> None:
-    import keyring
-
-    keyring.set_password(KEYRING_SERVICE, KEYRING_USER, key)
-
-
-def forget_key() -> None:
-    try:
-        import keyring
-
-        keyring.delete_password(KEYRING_SERVICE, KEYRING_USER)
-    except Exception:
-        pass
 
 
 # ---- the window -------------------------------------------------------------------------------
@@ -84,6 +47,8 @@ class JarvisApp:
         self.worker: threading.Thread | None = None
         self.jarvis = None
         self._client = client  # tests inject a client; normally built from the saved key
+        self.settings = load_settings()
+        self.provider: Provider | None = PROVIDERS.get(self.settings.get("provider", ""))
 
         root.title(APP_NAME)
         root.geometry("560x680")
@@ -107,6 +72,7 @@ class JarvisApp:
     def _build_menu(self) -> None:
         bar = tk.Menu(self.root)
         settings = tk.Menu(bar, tearoff=0)
+        settings.add_command(label="AI service (free or paid)…", command=self.choose_provider)
         settings.add_command(label="Change API key…", command=self.change_key)
         settings.add_command(label="Forget API key", command=self.remove_key)
         settings.add_separator()
@@ -178,47 +144,122 @@ class JarvisApp:
 
     def _start(self) -> None:
         try:
-            import anthropic
-
-            from .agent import UI, Jarvis
+            from .agent import UI
         except Exception as err:  # missing package, no display access
             log.exception("Start-up failed")
             messagebox.showerror(APP_NAME, f"JARVIS could not start:\n{err}")
             self.root.destroy()
             return
 
-        client = self._client
-        if client is None:
-            key = load_key() or self._ask_for_key()
+        if self.provider is None:
+            # Upgrading from a version that only had Claude: keep using Claude if a key is saved.
+            if self._client is not None or load_key(PROVIDERS[DEFAULT_PROVIDER]):
+                self._set_provider(PROVIDERS[DEFAULT_PROVIDER])
+            else:
+                chosen = self._ask_provider()
+                if chosen is None:
+                    self._write("Choose an AI service with Settings → AI service (free or paid)….\n", "warn")
+                    self.status.config(text="Needs an AI service")
+                    return
+                self._set_provider(*chosen)
+        provider = self.provider
+
+        key = None
+        if self._client is None and provider.needs_key:
+            key = load_key(provider) or self._ask_for_key(provider)
             if not key:
                 self._write("No API key yet. Use Settings → Change API key… to add one.\n", "warn")
                 self.status.config(text="Needs an API key")
                 return
-            client = anthropic.Anthropic(api_key=key)
 
         ui = UI(say=lambda t: self.events.put(("say", t)),
                 note=lambda t: self.events.put(("note", t)),
                 confirm=self._confirm_from_worker,
                 approve_action=self._approve_from_worker)
-        self.jarvis = Jarvis(ui=ui, client=client)
+        try:
+            self.jarvis = make_agent(provider, key, ui, model=model_for(provider, self.settings),
+                                     client=self._client)
+        except Exception as err:
+            log.exception("Could not create the agent")
+            messagebox.showerror(APP_NAME, f"JARVIS could not start:\n{err}")
+            return
         c = self.jarvis.computer
         self._write("JARVIS is ready. Tell me what you'd like done on your computer.\n", "name")
+        self._write(f"Using {provider.name} ({model_for(provider, self.settings)}).\n", "note")
+        if provider.id == "gemini":
+            self._write("Free tier: Google may review what you send, including screenshots. "
+                        "Close anything private before giving JARVIS a task.\n", "warn")
         self._write(f"Emergency stop: push the mouse into any screen corner, or press Stop.\n"
                     f"Screen {c.screen_w}×{c.screen_h}.\n\n", "note")
-        self.status.config(text="Ready")
+        self.ready_text = f"Ready · {provider.name.split(' –')[0]}"
+        self.status.config(text=self.ready_text)
         self.entry.focus_set()
 
-    def _ask_for_key(self) -> str | None:
+    def _set_provider(self, provider: Provider, model: str | None = None) -> None:
+        self.provider = provider
+        self.settings["provider"] = provider.id
+        models = self.settings.setdefault("models", {})
+        if model and model != provider.model:
+            models[provider.id] = model
+        else:
+            models.pop(provider.id, None)
+        try:
+            save_settings(self.settings)
+        except Exception:
+            log.exception("Could not save settings")
+
+    def _ask_provider(self) -> tuple[Provider, str] | None:
+        """A small window to pick the AI service and model. Returns None if cancelled."""
+        win = tk.Toplevel(self.root)
+        win.title(f"{APP_NAME} – AI service")
+        win.configure(bg=BG)
+        win.transient(self.root)
+        win.resizable(False, False)
+        current = self.provider or PROVIDERS["gemini"]
+        choice = tk.StringVar(value=current.id)
+        model = tk.StringVar(value=model_for(current, self.settings))
+        result: list = []
+
+        tk.Label(win, text="Which AI should JARVIS use?", bg=BG, fg=FG,
+                 font=("Segoe UI", 11, "bold")).pack(anchor="w", padx=14, pady=(12, 6))
+
+        def picked() -> None:
+            model.set(model_for(PROVIDERS[choice.get()], self.settings))
+
+        for p in PROVIDERS.values():
+            tk.Radiobutton(win, text=p.name, value=p.id, variable=choice, command=picked, bg=BG, fg=FG,
+                           selectcolor=PANEL, activebackground=BG, activeforeground=FG,
+                           font=("Segoe UI", 10, "bold"), anchor="w").pack(fill="x", padx=14)
+            tk.Label(win, text=p.blurb, bg=BG, fg=DIM, wraplength=420, justify="left",
+                     font=("Segoe UI", 9)).pack(anchor="w", padx=38, pady=(0, 8))
+
+        row = tk.Frame(win, bg=BG)
+        row.pack(fill="x", padx=14, pady=(2, 8))
+        tk.Label(row, text="Model", bg=BG, fg=DIM).pack(side="left")
+        tk.Entry(row, textvariable=model, width=32).pack(side="left", padx=6)
+
+        def ok() -> None:
+            result.append((PROVIDERS[choice.get()], model.get().strip() or PROVIDERS[choice.get()].model))
+            win.destroy()
+
+        btns = tk.Frame(win, bg=BG)
+        btns.pack(fill="x", padx=14, pady=(0, 12))
+        ttk.Button(btns, text="Cancel", command=win.destroy).pack(side="right")
+        ttk.Button(btns, text="OK", command=ok).pack(side="right", padx=6)
+        win.grab_set()
+        self.root.wait_window(win)
+        return result[0] if result else None
+
+    def _ask_for_key(self, provider: Provider) -> str | None:
         key = simpledialog.askstring(
             APP_NAME,
-            "Paste your Anthropic API key (from console.anthropic.com → API Keys).\n"
-            "It is saved in Windows Credential Manager, not in a file.",
+            f"{provider.key_help}\nIt is saved in Windows Credential Manager, not in a file.",
             show="•", parent=self.root,
         )
         if key and key.strip():
             key = key.strip()
             try:
-                save_key(key)
+                save_key(provider, key)
             except Exception:
                 log.exception("Could not save the API key")
                 messagebox.showwarning(APP_NAME, "The key works for now but could not be saved; "
@@ -322,7 +363,6 @@ class JarvisApp:
         self.root.after(600, self.worker.start)
 
     def _work(self, text: str) -> None:
-        import anthropic
         import pyautogui
 
         from .agent import Stopped
@@ -336,22 +376,14 @@ class JarvisApp:
         except pyautogui.FailSafeException:
             self.jarvis.interrupted()
             outcome = "Emergency stop (mouse in a screen corner). Nothing further will run."
-        except anthropic.AuthenticationError:
-            self.jarvis.interrupted()
-            outcome = "The API key was rejected. Use Settings → Change API key…"
-        except anthropic.RateLimitError:
-            self.jarvis.interrupted()
-            outcome = "Rate limited by the API. Wait a moment and try again."
-        except anthropic.APIStatusError as err:
-            self.jarvis.interrupted()
-            outcome = f"API error {err.status_code}: {err.message}"
-        except anthropic.APIConnectionError:
-            self.jarvis.interrupted()
-            outcome = "Could not reach the API. Check your internet connection."
         except Exception as err:
-            log.exception("Task failed")
             self.jarvis.interrupted()
-            outcome = f"Something went wrong: {err}"
+            outcome = friendly_error(err, self.provider)
+            if outcome is None:
+                log.exception("Task failed")
+                outcome = f"Something went wrong: {err}"
+            else:
+                log.warning("Task failed: %s", err)
         self.events.put(("done", outcome))
 
     def _finish(self, outcome: str | None) -> None:
@@ -362,7 +394,7 @@ class JarvisApp:
         self.send_btn.config(state="normal")
         self.new_btn.config(state="normal")
         self.stop_btn.config(state="disabled")
-        self.status.config(text="Ready")
+        self.status.config(text=getattr(self, "ready_text", "Ready"))
         self.entry.focus_set()
 
     def stop(self) -> None:
@@ -378,22 +410,46 @@ class JarvisApp:
             self.log.configure(state="disabled")
             self._write("New conversation.\n\n", "note")
 
-    def change_key(self) -> None:
-        if self.worker and self.worker.is_alive():
+    def _busy(self) -> bool:
+        return bool(self.worker and self.worker.is_alive())
+
+    def choose_provider(self) -> None:
+        if self._busy():
             return
-        key = self._ask_for_key()
+        chosen = self._ask_provider()
+        if not chosen:
+            return
+        self._set_provider(*chosen)
+        self._client = None
+        self.jarvis = None
+        self._write(f"\nSwitched to {chosen[0].name}. Starting a new conversation.\n", "note")
+        self._start()
+
+    def change_key(self) -> None:
+        if self._busy():
+            return
+        if self.provider is None:
+            self.choose_provider()
+            return
+        if not self.provider.needs_key:
+            messagebox.showinfo(APP_NAME, f"{self.provider.name} doesn't need an API key.", parent=self.root)
+            return
+        key = self._ask_for_key(self.provider)
         if key:
-            import anthropic
+            from .providers import make_client
 
             if self.jarvis:
-                self.jarvis.client = anthropic.Anthropic(api_key=key)
+                self.jarvis.client = make_client(self.provider, key)
                 self._write("API key updated.\n", "note")
             else:
                 self._start()
 
     def remove_key(self) -> None:
-        if messagebox.askyesno(APP_NAME, "Remove the saved API key from this computer?", parent=self.root):
-            forget_key()
+        if self.provider is None or not self.provider.needs_key:
+            return
+        if messagebox.askyesno(APP_NAME, f"Remove the saved {self.provider.name.split(' –')[0]} API key "
+                                         f"from this computer?", parent=self.root):
+            forget_key(self.provider)
             self._write("Saved API key removed. It is still used until you close JARVIS.\n", "note")
 
     @staticmethod

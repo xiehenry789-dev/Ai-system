@@ -5,8 +5,6 @@ from __future__ import annotations
 import argparse
 import sys
 
-import anthropic
-
 BOLD, DIM, YELLOW, RESET = "\033[1m", "\033[2m", "\033[33m", "\033[0m"
 
 BANNER = f"""{BOLD}JARVIS{RESET} — your computer assistant.
@@ -51,19 +49,34 @@ def main() -> None:
     parser.add_argument("--step", action="store_true",
                         help="Ask before every click, key press and typed text, not only consequential actions.")
     parser.add_argument("--max-steps", type=int, default=60, help="Model requests per task before pausing.")
+    parser.add_argument("--provider", choices=["claude", "gemini", "ollama"],
+                        help="Which AI to use: claude (paid), gemini (free tier, needs GEMINI_API_KEY) "
+                             "or ollama (free, local). Default: the one chosen in the app, else claude.")
+    parser.add_argument("--model", help="Model name for the provider, e.g. gemini-3.8-flash or qwen3-vl:8b.")
     parser.add_argument("task", nargs="*", help="Optional first request, e.g. jarvis 'what is on my screen?'")
     args = parser.parse_args()
 
     # Imported late so --help works without a display.
     import pyautogui
 
-    from .agent import UI, Jarvis
+    from .agent import UI
+    from .providers import (DEFAULT_PROVIDER, PROVIDERS, friendly_error, load_key, load_settings,
+                            make_agent, model_for)
+
+    settings = load_settings()
+    provider = PROVIDERS[args.provider or settings.get("provider") or DEFAULT_PROVIDER]
+    key = load_key(provider)
+    if provider.needs_key and not key and provider.id != "claude":
+        sys.exit(f"No API key for {provider.name}. Set {provider.key_env}, or add one in the JARVIS app.\n"
+                 f"{provider.key_help}")
 
     ui = UI(say=say, note=note, confirm=confirm, approve_action=approve_action if args.step else None)
     try:
-        jarvis = Jarvis(ui=ui, effort=args.effort, max_steps=args.max_steps)
-    except anthropic.AnthropicError as err:
-        sys.exit(f"Could not start: {err}\nSign in with `ant auth login`, or set ANTHROPIC_API_KEY.")
+        jarvis = make_agent(provider, key, ui, model=args.model or model_for(provider, settings),
+                            effort=args.effort, max_steps=args.max_steps)
+    except Exception as err:
+        sys.exit(f"Could not start: {err}\nSign in with `ant auth login`, or set {provider.key_env or 'an API key'}.")
+    note(f"Using {provider.name}.")
 
     print(BANNER)
     note(f"Screen {jarvis.computer.screen_w}x{jarvis.computer.screen_h}, "
@@ -95,15 +108,12 @@ def main() -> None:
         except pyautogui.FailSafeException:
             jarvis.interrupted()
             note("\nEmergency stop (mouse in a screen corner). Nothing further will run.")
-        except anthropic.RateLimitError:
+        except Exception as err:
             jarvis.interrupted()
-            note("\nRate limited by the API. Wait a moment and try again.")
-        except anthropic.APIStatusError as err:
-            jarvis.interrupted()
-            note(f"\nAPI error {err.status_code}: {err.message}")
-        except anthropic.APIConnectionError:
-            jarvis.interrupted()
-            note("\nCould not reach the API. Check your connection.")
+            message = friendly_error(err, provider)
+            if message is None:
+                raise
+            note("\n" + message)
 
 
 if __name__ == "__main__":

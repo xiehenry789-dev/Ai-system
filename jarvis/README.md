@@ -1,7 +1,28 @@
 # JARVIS — personal computer assistant
 
-JARVIS runs on your own computer. It takes screenshots, sends them to Claude, and carries out
-the clicks, typing, key presses and scrolling Claude asks for. You talk to it in a terminal.
+JARVIS runs on your own computer. It takes screenshots, sends them to an AI, and carries out
+the clicks, typing, key presses and scrolling the AI asks for. You talk to it in a window or a terminal.
+
+## Choose an AI: free or paid
+
+| AI service | Cost | Notes |
+|---|---|---|
+| **Google Gemini** (`gemini-3.8-flash`) | Free tier, no card | Get a key at [aistudio.google.com/apikey](https://aistudio.google.com/apikey). Daily limits apply (Google shows yours at aistudio.google.com/rate-limit). On the free tier Google may use and have people review what you send, **including screenshots of your screen**, so close anything private first. |
+| **Ollama** (`qwen3-vl:8b`) | Free | Runs on your own PC, so nothing leaves it. Install [Ollama](https://ollama.com), then run `ollama pull qwen3-vl:8b`. Needs a strong graphics card, and is slower and less accurate than the others. |
+| **Claude** (`claude-opus-5-5`) | Paid | The most capable. Needs an Anthropic API key with credit on it. |
+
+In the app, pick one under **Settings → AI service (free or paid)…**. You can also change the
+model name there. Free models make more mistakes than Claude, so keep "Ask before every action" on.
+
+### Getting a free Gemini key, step by step
+
+1. Go to [aistudio.google.com/apikey](https://aistudio.google.com/apikey) and sign in with a Google account.
+2. Click **Create API key**, then copy the key.
+3. Open JARVIS, choose **Google Gemini – free tier**, and paste the key when asked.
+   It is saved in Windows Credential Manager, not in a file.
+
+If JARVIS says the free limit was reached, wait a minute. If it keeps saying so, the daily
+limit is used up, and it resets at midnight US Pacific time.
 
 ## What keeps you in control
 
@@ -20,9 +41,8 @@ the clicks, typing, key presses and scrolling Claude asks for. You talk to it in
 1. Download this repository (or `git clone` it).
 2. In the `jarvis` folder, double-click **`Install JARVIS.bat`**. It installs Python if needed,
    sets up JARVIS's own environment, and puts a **JARVIS** icon on your desktop and in the Start menu.
-3. Open JARVIS from that icon. The first time, it asks for your Anthropic API key
-   (console.anthropic.com → API Keys) and saves it in Windows Credential Manager.
-   Settings → Forget API key removes it.
+3. Open JARVIS from that icon. The first time, it asks which AI to use and for that service's
+   API key, and saves the key in Windows Credential Manager. Settings → Forget API key removes it.
 
 In the app: type a request and press Enter (Shift+Enter for a new line). **Stop** halts JARVIS
 between steps. "Ask before every action" is on by default. Untick it once you trust it.
@@ -40,7 +60,9 @@ source .venv/bin/activate          # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 ```
 
-Sign in to the Claude API with `ant auth login`, or set `ANTHROPIC_API_KEY` (from the Claude Console). Use of the API is billed to that account.
+For Claude, sign in with `ant auth login` or set `ANTHROPIC_API_KEY` (billed to that account).
+For the free Gemini tier, set `GEMINI_API_KEY` and run with `--provider gemini`.
+For Ollama, start Ollama and run with `--provider ollama`.
 
 **Permissions by system:**
 - **macOS:** give your terminal app *Screen Recording* and *Accessibility* permission
@@ -66,6 +88,8 @@ In the conversation: `/new` starts fresh, `/quit` exits.
 | Option | Meaning |
 |---|---|
 | `--effort low\|medium\|high\|xhigh\|max` | How hard JARVIS thinks. `medium` is the default. Use `high` for long multi-app tasks. |
+| `--provider claude\|gemini\|ollama` | Which AI to use (default: the one chosen in the app, else Claude). |
+| `--model NAME` | A different model for that provider. |
 | `--step` | Approve every individual action. |
 | `--max-steps N` | Model requests per task before pausing (default 60). |
 
@@ -75,6 +99,11 @@ In the conversation: `/new` starts fresh, `/quit` exits.
 - `jarvis/agent.py`: the agent loop on Claude Opus 5.5 with the computer-use toolset, plus a
   `confirm_with_user` tool that asks you in the terminal. Old screenshots are cleared server-side
   when the conversation gets long.
+- `jarvis/free_agent.py`: the same loop for OpenAI-compatible services (Gemini's free tier,
+  Ollama). They get JARVIS's own `computer` function with positions on a 0-1000 grid, the same
+  `confirm_with_user` tool and the same rules. A screenshot is sent back after each batch of
+  actions, and only the last two are kept, to save the free quota.
+- `jarvis/providers.py`: the list of AI services, the saved choice, and API keys.
 - `jarvis/gui.py`: the desktop app window.
 - `jarvis/computer.py`: screenshots (resized to fit the model's image limits) and mouse/keyboard
   control via `pyautogui`. Coordinates are scaled between screenshot and screen, which also

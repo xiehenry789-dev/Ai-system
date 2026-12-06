@@ -137,9 +137,12 @@ def parse_combo(text: str) -> list[str]:
 
 
 class Computer:
-    def __init__(self) -> None:
+    def __init__(self, max_edge: int = MAX_EDGE, max_tokens: int = MAX_VISUAL_TOKENS,
+                 image_format: str = "PNG") -> None:
         self.screen_w, self.screen_h = pyautogui.size()  # logical coordinates the mouse uses
-        self.image_w, self.image_h = resized_size(self.screen_w, self.screen_h)
+        self.max_edge, self.max_tokens = max_edge, max_tokens
+        self.image_format = image_format  # "PNG", or "JPEG" for smaller uploads
+        self.image_w, self.image_h = resized_size(self.screen_w, self.screen_h, max_edge, max_tokens)
         self._sct = mss.MSS() if hasattr(mss, "MSS") else mss.mss()
 
     # ---- coordinates -------------------------------------------------------------------
@@ -166,15 +169,17 @@ class Computer:
         shot = self._sct.grab(monitor)
         return Image.frombytes("RGB", shot.size, shot.bgra, "raw", "BGRX")
 
-    @staticmethod
-    def _image_block(img: Image.Image) -> dict:
+    def _image_block(self, img: Image.Image) -> dict:
         buf = io.BytesIO()
-        img.save(buf, format="PNG", optimize=True)
+        if self.image_format == "JPEG":
+            img.convert("RGB").save(buf, format="JPEG", quality=80)
+        else:
+            img.save(buf, format="PNG", optimize=True)
         return {
             "type": "image",
             "source": {
                 "type": "base64",
-                "media_type": "image/png",
+                "media_type": f"image/{self.image_format.lower()}",
                 "data": base64.b64encode(buf.getvalue()).decode(),
             },
         }
@@ -195,7 +200,8 @@ class Computer:
         crop = full.crop((round(x0 * fx), round(y0 * fy), round(x1 * fx), round(y1 * fy)))
         # Scale the region to fill the usual screenshot size, keeping its aspect ratio.
         scale = min(self.image_w / crop.width, self.image_h / crop.height)
-        w, h = resized_size(max(1, round(crop.width * scale)), max(1, round(crop.height * scale)))
+        w, h = resized_size(max(1, round(crop.width * scale)), max(1, round(crop.height * scale)),
+                            self.max_edge, self.max_tokens)
         return [self._image_block(crop.resize((w, h), Image.LANCZOS))]
 
     # ---- input -------------------------------------------------------------------------
