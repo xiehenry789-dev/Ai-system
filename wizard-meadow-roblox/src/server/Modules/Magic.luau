@@ -174,17 +174,16 @@ local function plant(id, pos, folder)
 	local color = item and item.color or C(200, 255, 200)
 	local stem = Util.part({ Size = Vector3.new(0.3, 2.2, 0.3), Position = pos + Vector3.new(0, 1.1, 0), Material = Enum.Material.Grass, Color = C(70, 130, 60), CanCollide = false, Parent = folder })
 	local head = Util.ball(pos + Vector3.new(0, 2.5, 0), 0.6, { Material = Enum.Material.Neon, Color = color, CanCollide = false, Parent = stem })
-	for k = 1, 3 do
-		Util.part({ Size = Vector3.new(1.1, 0.1, 0.5), CFrame = CFrame.new(pos + Vector3.new(0, 0.6 + k * 0.35, 0)) * CFrame.Angles(0, k * 2.1, 0.4) * CFrame.new(0.5, 0, 0),
-			Material = Enum.Material.Grass, Color = C(80, 150, 66), CanCollide = false, Parent = stem })
-	end
+	-- one leaf, not three: there are hundreds of these (fewer parts for slower machines)
+	Util.part({ Size = Vector3.new(1.4, 0.1, 0.6), CFrame = CFrame.new(pos + Vector3.new(0, 0.9, 0)) * CFrame.Angles(0, math.random() * 6, 0.4) * CFrame.new(0.5, 0, 0),
+		Material = Enum.Material.Grass, Color = C(80, 150, 66), CanCollide = false, CanQuery = false, CastShadow = false, Parent = stem })
 	local light = Instance.new("PointLight")
 	light.Color = color
 	light.Range = 8
 	light.Brightness = 1.2
 	light.Parent = head
 	nodes[#nodes + 1] = { id = id, pos = pos, stem = stem, head = head, light = light, up = true }
-	if #nodes % 3 ~= 0 then
+	if #nodes % 6 ~= 0 then
 		-- hundreds of lights are too many: only some of them glow on the ground round them
 		light.Enabled = false
 	end

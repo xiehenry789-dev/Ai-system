@@ -82,6 +82,8 @@ function Enemies.spawn(kind, pos, home, guardian, level)
 	local scale = guardian and guardian.scale or 1
 	local size = meshSize(cfg.mesh) * scale
 	local model = Instance.new("Model")
+	-- with streaming, a monster arrives on a player's screen all at once, never in pieces
+	model.ModelStreamingMode = Enum.ModelStreamingMode.Atomic
 	model.Name = cfg.name
 	local rootY = math.clamp(size.Y * 0.35, 2, 10)
 	local hover = (cfg.fly or 0)

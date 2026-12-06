@@ -77,6 +77,14 @@ function Util.groundY(x, z)
 	return hit and hit.Position.Y or 0
 end
 
+-- With streaming on, a player's machine only holds the world near them: before moving someone
+-- far away, ask for the land there first (waits a few seconds at most)
+function Util.streamTo(player, pos)
+	pcall(function()
+		player:RequestStreamAroundAsync(pos, 5)
+	end)
+end
+
 -- The player's character root and humanoid, if alive.
 function Util.alive(player)
 	local c = player.Character

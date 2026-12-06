@@ -106,7 +106,7 @@ function Biomes.start(HUD)
 			pe.Acceleration = d.dir * d.speed * 0.3
 			pe.LightEmission = d.glow and 1 or 0
 			pe.SpreadAngle = Vector2.new(25, 25)
-			pe.Rate = d.rate
+			pe.Rate = require(script.Parent:WaitForChild("Perf")).low and d.rate * 0.3 or d.rate
 			drift.CFrame = CFrame.new(camera.CFrame.Position + Vector3.new(0, 20, 0))
 		else
 			pe.Rate = 0

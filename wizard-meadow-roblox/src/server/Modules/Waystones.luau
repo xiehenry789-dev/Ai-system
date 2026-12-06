@@ -81,6 +81,7 @@ function Waystones.start()
 		root = Util.alive(player)
 		if root then
 			local w = W.ways[i]
+			Util.streamTo(player, w.pos)
 			root.CFrame = CFrame.new(w.pos + Vector3.new(6, 4, 6))
 			root.AssemblyLinearVelocity = Vector3.zero
 			Net.notify(player, w.name, C(106, 180, 255), "banner")

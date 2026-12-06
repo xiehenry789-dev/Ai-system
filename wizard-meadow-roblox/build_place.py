@@ -29,7 +29,8 @@ def from_path(name, path):
     raise ValueError(path)
 
 # enum properties Studio cannot set from a script, written into the place instead
-ENUMS = {'Technology': {'Legacy': 0, 'Voxel': 1, 'Compatibility': 2, 'ShadowMap': 3, 'Future': 4}}
+ENUMS = {'Technology': {'Legacy': 0, 'Voxel': 1, 'Compatibility': 2, 'ShadowMap': 3, 'Future': 4},
+         'StreamingIntegrityMode': {'Default': 0, 'Disabled': 1, 'MinimumRadiusPause': 2, 'PauseOutsideLoadedArea': 3}}
 
 def node(name, spec):
     if '$path' in spec:
@@ -39,6 +40,7 @@ def node(name, spec):
     props = spec.get('$properties', {})
     extra = ''.join(f'<token name="{k}">{ENUMS[k][v]}</token>' for k, v in props.items() if k in ENUMS)
     extra += ''.join(f'<bool name="{k}">{"true" if v else "false"}</bool>' for k, v in props.items() if isinstance(v, bool))
+    extra += ''.join(f'<int name="{k}">{v}</int>' for k, v in props.items() if isinstance(v, int) and not isinstance(v, bool))
     return x.replace('</Properties>', extra + '</Properties>', 1)
 
 tree = json.load(open(os.path.join(HERE, 'default.project.json')))['tree']

@@ -137,7 +137,11 @@ local function shockwave(pos, radius, color, t)
 	Debris:AddItem(r, (t or 0.45) + 0.1)
 end
 
+local Perf = require(script.Parent:WaitForChild("Perf"))
 local function particles(pos, color, st, n, speed)
+	if Perf.low then
+		n = math.ceil(n * 0.35)
+	end
 	local holder = part({ Transparency = 1, Size = Vector3.one, Position = pos })
 	local pe = emitter(holder, color, st, { Rate = 0, Speed = NumberRange.new(speed * 0.4, speed), Lifetime = NumberRange.new(0.4, 0.9), Drag = 3,
 		Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, st.size * 1.5), NumberSequenceKeypoint.new(1, 0) }) })
@@ -150,6 +154,9 @@ local function particles(pos, color, st, n, speed)
 end
 
 local function debris(pos, color, st, n, power)
+	if Perf.low then
+		n = math.floor(n / 3)
+	end
 	for _ = 1, n do
 		local s = math.random() * 0.6 + 0.3
 		local p = Instance.new("Part")
@@ -213,7 +220,7 @@ local function startShot(id, from, vel, size, color, school, target)
 	trail.WidthScale = NumberSequence.new(1, 0)
 	trail.FaceCamera = true
 	trail.Parent = core
-	emitter(core, color, st, { Rate = 90 })
+	emitter(core, color, st, { Rate = Perf.low and 25 or 90 })
 	local light = Instance.new("PointLight")
 	light.Color = color
 	light.Range = 14

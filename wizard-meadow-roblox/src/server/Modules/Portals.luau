@@ -95,7 +95,7 @@ local function travel(player, root, to, facing, realm)
 		Land.buildNear(to, 260)
 	end
 	Net.get("Fade"):FireClient(player, 0.9)
-	task.wait(0.35)
+	Util.streamTo(player, to)
 	if root.Parent then
 		root.CFrame = CFrame.lookAt(to, to + facing)
 		root.AssemblyLinearVelocity = Vector3.zero
@@ -172,6 +172,7 @@ function Portals.start()
 				task.wait(0.1)
 				if root then
 					local to = landing(p.realm.arrive, p.awayFromHub)
+					Util.streamTo(player, to)
 					root.CFrame = CFrame.lookAt(to, to + p.awayFromHub)
 				end
 			end
@@ -221,6 +222,7 @@ function Portals.start()
 						else
 							to = Vector3.new(start.X, Ground.h(start.X, start.Z) + 5, start.Z)
 						end
+						task.spawn(Util.streamTo, player, to)
 						root.CFrame = CFrame.new(to)
 						root.AssemblyLinearVelocity = Vector3.zero
 						if hum then

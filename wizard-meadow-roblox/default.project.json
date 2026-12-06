@@ -6,10 +6,10 @@
       "Loading": { "$path": "src/first/Loading.client.luau" }
     },
     "Workspace": {
-      "$properties": { "StreamingEnabled": false }
+      "$properties": { "StreamingEnabled": true, "StreamingTargetRadius": 900, "StreamingMinRadius": 192, "StreamingIntegrityMode": "PauseOutsideLoadedArea" }
     },
     "Lighting": {
-      "$properties": { "Technology": "Future" }
+      "$properties": { "Technology": "ShadowMap" }
     },
     "ReplicatedStorage": {
       "Shared": { "$path": "src/shared" },

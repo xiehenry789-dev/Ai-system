@@ -11,6 +11,7 @@
 --   dying: legs buckle, it keels over, sinks and fades
 --   appearing: it fades in and rises up
 local RunService = game:GetService("RunService")
+local Perf = require(script.Parent:WaitForChild("Perf"))
 
 local MonsterRig = {}
 local rigs = {}
@@ -228,7 +229,7 @@ end)
 function MonsterRig.step(r, marker, now, dt, camPos, ease)
 	do
 		local base = marker.CFrame
-		local near = (base.Position - camPos).Magnitude < 340
+		local near = (base.Position - camPos).Magnitude < (Perf.low and 140 or 340)
 		-- speed, and how fast it is turning (for banking)
 		local speed = 0
 		if r.root and r.root.Parent then

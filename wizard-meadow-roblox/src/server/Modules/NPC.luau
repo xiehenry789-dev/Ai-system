@@ -31,6 +31,7 @@ function NPC.make(pos, name, look)
 	d.RightLegColor = pants
 	d.HeightScale = 0.92 + math.random() * 0.14
 	local model = Players:CreateHumanoidModelFromDescription(d, Enum.HumanoidRigType.R15)
+	model.ModelStreamingMode = Enum.ModelStreamingMode.Atomic
 	model.Name = name
 	local hum = model:FindFirstChildOfClass("Humanoid")
 	hum.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
