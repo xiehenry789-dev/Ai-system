@@ -15,6 +15,8 @@ corner emergency stop.
 from __future__ import annotations
 
 import json
+import logging
+import re
 import threading
 import time
 from dataclasses import dataclass, field
@@ -26,7 +28,10 @@ from .agent import CONFIRM_TOOL, NOT_EXECUTED, UI, Stopped
 from .computer import Computer, ComputerError, describe_action
 from .prompt import SYSTEM_PROMPT
 
+log = logging.getLogger("jarvis")
+
 GRID = 1000
+RETRIES = 3  # visible retries after a rate limit, timeout or dropped connection
 KEEP_SCREENSHOTS = 2  # older screenshots are removed from the conversation to save the quota
 SETTLE_SECONDS = 0.6  # wait after acting so the screenshot shows the result
 
@@ -179,20 +184,70 @@ class OpenAIJarvis:
 
     # ---- one model request ---------------------------------------------------------------
 
+    def _sleep(self, seconds: float) -> None:
+        """Wait, but give up at once if the user presses Stop."""
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
+            if self.stop_event.wait(0.25):
+                raise Stopped()
+
+    @staticmethod
+    def _retry_delay(err: Exception, attempt: int) -> float | None:
+        """Seconds to wait before retrying a rate-limited request, or None if retrying is pointless."""
+        text = str(err)
+        if "limit: 0" in text:
+            return None  # this model has no free quota at all
+        if re.search(r"per ?day", text, re.I):
+            return None  # the daily free limit is used up
+        m = re.search(r"retry(?:Delay)?\D{0,12}?(\d+(?:\.\d+)?)\s*s", text, re.I)
+        delay = float(m.group(1)) + 1 if m else 15.0 * (attempt + 1)
+        return min(delay, 65.0)
+
     def _request(self):
+        import openai
+
         extra: dict = {}
         if self.provider.id == "gemini":
             extra["reasoning_effort"] = REASONING.get(self.effort, "medium")
-        response = self.client.chat.completions.create(
-            model=self.model,
-            messages=self.messages,
-            tools=TOOLS,
-            tool_choice="auto",
-            **extra,
-        )
-        if not response.choices:
-            raise RuntimeError("The AI service sent back an empty reply. Try again.")
-        return response.choices[0]
+        label = self.provider.name.split(" –")[0]
+        for attempt in range(RETRIES + 1):
+            if self.stop_event.is_set():
+                raise Stopped()
+            started = time.monotonic()
+            log.info("Request %d to %s (%s), %d messages", attempt + 1, label, self.model, len(self.messages))
+            try:
+                response = self.client.chat.completions.create(
+                    model=self.model,
+                    messages=self.messages,
+                    tools=TOOLS,
+                    tool_choice="auto",
+                    **extra,
+                )
+            except openai.RateLimitError as err:
+                log.warning("Rate limited: %s", err)
+                delay = self._retry_delay(err, attempt)
+                if delay is None or attempt == RETRIES:
+                    raise
+                self.ui.note(f"  {label}'s free limit was hit. Trying again in {round(delay)} seconds…")
+                self._sleep(delay)
+            except (openai.APITimeoutError, openai.APIConnectionError) as err:
+                log.warning("No answer from %s: %r", label, err)
+                if attempt == RETRIES:
+                    raise
+                self.ui.note(f"  No answer from {label} yet. Trying again…")
+                self._sleep(3)
+            except openai.InternalServerError as err:  # 500/503: the service is busy
+                log.warning("%s is busy: %s", label, err)
+                if attempt == RETRIES:
+                    raise
+                self.ui.note(f"  {label} is busy. Trying again in 10 seconds…")
+                self._sleep(10)
+            else:
+                log.info("Answer in %.1fs", time.monotonic() - started)
+                if not response.choices:
+                    raise RuntimeError("The AI service sent back an empty reply. Try again.")
+                return response.choices[0]
+        raise RuntimeError("unreachable")
 
     @staticmethod
     def _assistant_dict(message: Any) -> dict:
@@ -296,6 +351,7 @@ class OpenAIJarvis:
             if self.stop_event.is_set():
                 raise Stopped()
             self._prune_old_screenshots()
+            self.ui.note("  … thinking")
             choice = self._request()
             message = choice.message
             self.messages.append(self._assistant_dict(message))

@@ -154,8 +154,11 @@ def make_client(provider: Provider, key: str | None):
         return anthropic.Anthropic(api_key=key)
     import openai
 
-    # Free tiers hit rate limits often: retry a few times with back-off before giving up.
-    return openai.OpenAI(api_key=key or "not-needed", base_url=provider.base_url, max_retries=4)
+    # The agent retries itself and says so in the chat, so the app never looks frozen. A local
+    # model can be slow to load the first time, so Ollama gets longer.
+    timeout = 300.0 if provider.id == "ollama" else 90.0
+    return openai.OpenAI(api_key=key or "not-needed", base_url=provider.base_url,
+                         max_retries=0, timeout=timeout)
 
 
 def make_agent(provider: Provider, key: str | None, ui, model: str | None = None, **kwargs):
@@ -194,6 +197,9 @@ def friendly_error(err: Exception, provider: Provider) -> str | None:
                 and "api key" in str(err).lower()):
             return "The API key was rejected. Use Settings → Change API key…"
         if isinstance(err, mod.RateLimitError):
+            if free and "limit: 0" in str(err):
+                return ("This Gemini model isn't included in your free plan. Open Settings → AI service… "
+                        "and try the model gemini-3.5-flash.")
             if free:
                 return ("Google's free limit was reached. Wait a minute and try again. If it keeps "
                         "happening, the daily free limit is used up: it resets at midnight US Pacific time.")
@@ -205,6 +211,8 @@ def friendly_error(err: Exception, provider: Provider) -> str | None:
             return "That model wasn't found. Check the model name in Settings → AI service…."
         if isinstance(err, mod.APIStatusError):
             return f"API error {err.status_code}: {getattr(err, 'message', err)}"
+        if isinstance(err, mod.APITimeoutError):
+            return f"{provider.name.split(' –')[0]} took too long to answer. Try again in a minute."
         if isinstance(err, mod.APIConnectionError):
             if provider.id == "ollama":
                 return "Could not reach Ollama. Make sure the Ollama app is installed and running."
