@@ -149,6 +149,57 @@ window.__exportModels = function () {
   }
   files.World = W;
 
+  // a mesh as simple shapes Roblox can make from ordinary parts (no EditableMesh needed): its kind,
+  // size in studs, where it sits relative to `frame`, its colour and whether it glows
+  function shapesOf(mesh, frame) {
+    const out = [];
+    const geo = mesh.geometry;
+    if (!geo || !geo.attributes || !geo.attributes.position) return out;
+    const mat = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material;
+    if (!mat || mat === OUTLINE_MAT || mat.isShaderMaterial || mesh.isPoints || mesh.isLine || mesh.isSprite) return out;
+    if (mat.transparent && mat.opacity < 0.3) return out;
+    if (mat.blending === THREE.AdditiveBlending) return out;
+    const P = geo.parameters || {};
+    const t = geo.type;
+    let kind, size, extra = new THREE.Matrix4();
+    if (t === 'BoxGeometry') { kind = 'box'; size = [P.width, P.height, P.depth]; }
+    else if (t === 'SphereGeometry') { kind = 'ball'; size = [P.radius * 2, P.radius * 2, P.radius * 2]; }
+    else if (t === 'CylinderGeometry') { kind = Math.abs(P.radiusTop - P.radiusBottom) > 0.3 * Math.max(P.radiusTop, P.radiusBottom) ? 'cone' : 'cyl'; size = [Math.max(P.radiusTop, P.radiusBottom) * 2, P.height, Math.max(P.radiusTop, P.radiusBottom) * 2]; if (kind === 'cone') { size.push(P.radiusTop < P.radiusBottom ? 1 : -1); } }
+    else if (t === 'ConeGeometry') { kind = 'cone'; size = [P.radius * 2, P.height, P.radius * 2, 1]; }
+    else if (t === 'IcosahedronGeometry' || t === 'DodecahedronGeometry' || t === 'OctahedronGeometry' || t === 'TetrahedronGeometry') { kind = t === 'OctahedronGeometry' ? 'gem' : 'ball'; size = [P.radius * 2, P.radius * 2, P.radius * 2]; }
+    else if (t === 'TorusGeometry') { kind = 'ring'; size = [(P.radius + P.tube) * 2, P.tube * 2, (P.radius + P.tube) * 2]; extra.makeRotationX(Math.PI / 2); }
+    else if (t === 'PlaneGeometry') { kind = 'box'; size = [P.width, P.height, 0.02]; }
+    else if (t === 'CircleGeometry') { kind = 'cyl'; size = [P.radius * 2, 0.02, P.radius * 2]; extra.makeRotationX(Math.PI / 2); }
+    else {
+      // anything else: the box round it, rounded if it is a smooth shape
+      geo.computeBoundingBox();
+      const b = geo.boundingBox, c = new THREE.Vector3(); b.getCenter(c);
+      kind = geo.attributes.position.count > 60 ? 'ball' : 'box';
+      size = [b.max.x - b.min.x, b.max.y - b.min.y, b.max.z - b.min.z].map(v => Math.max(v, 0.02));
+      extra.makeTranslation(c.x, c.y, c.z);
+    }
+    const base = mat.color ? mat.color.clone() : new THREE.Color(0.7, 0.7, 0.7);
+    let col = base, glow = false;
+    if (col && mat.vertexColors && geo.attributes.color) { const cc = geo.attributes.color; col = new THREE.Color(cc.getX(0), cc.getY(0), cc.getZ(0)).multiply(base); }
+    const ei = mat.emissiveIntensity == null ? 1 : mat.emissiveIntensity;
+    if (mat.emissive && (mat.emissive.r + mat.emissive.g + mat.emissive.b) * ei > 0.6) { glow = true; col = col.clone().add(mat.emissive.clone().multiplyScalar(ei)); }
+    if (mat.isMeshBasicMaterial) glow = true;
+    const lin2s = c => (c <= 0.0031308 ? c * 12.92 : 1.055 * Math.pow(c, 1 / 2.4) - 0.055);
+    const rgb = [col.r, col.g, col.b].map(v => Math.round(Math.max(0, Math.min(1, lin2s(v))) * 255));
+    const count = mesh.isInstancedMesh ? mesh.count : 1;
+    const mi = new THREE.Matrix4(), m = new THREE.Matrix4(), Pp = new THREE.Vector3(), Qq = new THREE.Quaternion(), Ss = new THREE.Vector3();
+    for (let k = 0; k < count; k++) {
+      m.copy(mesh.matrixWorld);
+      if (mesh.isInstancedMesh) { mesh.getMatrixAt(k, mi); m.multiply(mi); }
+      m.premultiply(frame).multiply(extra);
+      m.decompose(Pp, Qq, Ss);
+      if (Math.abs(Ss.x * Ss.y * Ss.z) < 1e-6) continue;
+      const sz = [Math.abs(size[0] * Ss.x), Math.abs(size[1] * Ss.y), Math.abs(size[2] * Ss.z)].map(v => +(v * STUDS).toFixed(3));
+      out.push({ k: kind, s: sz, d: size[3] || 0, p: [Pp.x * STUDS, Pp.y * STUDS, Pp.z * STUDS].map(v => +v.toFixed(3)), q: [Qq.x, Qq.y, Qq.z, Qq.w].map(v => +v.toFixed(4)), c: rgb, g: glow ? 1 : 0 });
+    }
+    return out;
+  }
+
   // a monster as a rig: each part the game moves (head, body, limbs, legs, wings, tail segments...)
   // becomes its own mesh around its own joint, with where that joint sits on its parent part
   report.rigs = {};
@@ -188,7 +239,10 @@ window.__exportModels = function () {
       if (n.o) { const pa = owner(n.o.parent) || null; if (pa) { parentName = named.get(pa); parentNode = nodes.find(x => x.o === pa); } }
       const rel = n.o ? new THREE.Matrix4().copy(parentNode.frame).invert().multiply(n.frame) : new THREE.Matrix4();
       rel.decompose(P, Q, Sc);
-      rigInfo.push({ name: n.name, mesh: acc.parts.length ? nodeName : null, parts: acc.parts.length, parent: n.o ? parentName : null,
+      const shapes = [];
+      const invN = new THREE.Matrix4().copy(n.frame).invert();
+      m.g.traverse(o => { if ((o.isMesh || o.isInstancedMesh) && owner(o) === n.o && !(n.o === null && owner(o) !== null)) shapes.push(...shapesOf(o, invN)); });
+      rigInfo.push({ shapes, name: n.name, mesh: acc.parts.length ? nodeName : null, parts: acc.parts.length, parent: n.o ? parentName : null,
         pos: [P.x * STUDS, P.y * STUDS, P.z * STUDS].map(x => +x.toFixed(3)), q: [Q.x, Q.y, Q.z, Q.w].map(x => +x.toFixed(4)),
         side: n.o ? Math.sign(new THREE.Vector3().setFromMatrixPosition(n.frame).x) : 0 });
     }

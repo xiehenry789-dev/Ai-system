@@ -208,6 +208,7 @@ end
 -- the buildings and the trees' trunks, from the browser game's own blocks
 function World.buildBlocks()
 	Blocks.build()
+	Blocks.buildShapes()
 	World.trees = Blocks.trees
 end
 

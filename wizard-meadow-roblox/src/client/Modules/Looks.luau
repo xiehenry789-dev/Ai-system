@@ -10,6 +10,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Looks = { failed = false }
 local Models = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Models"))
 local MonsterRig = require(script.Parent:WaitForChild("MonsterRig"))
+local Shapes = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Shapes"))
 local placeRig
 local DATA = ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Looks")
 local cache, data, building = {}, {}, {}
@@ -172,23 +173,76 @@ local function hideFor(marker)
 		end
 	end
 end
+-- one of the browser game's shapes as ordinary Roblox parts (no EditableMesh, so it works on
+-- every computer): returns a list of { part, offset } placed relative to its joint
+local function shapeParts(sh, scale)
+	local kind, size, cf, color, glow, dir = sh[1], sh[2] * scale, sh[3], sh[4], sh[5], sh[6]
+	cf = CFrame.new(cf.Position * scale) * cf.Rotation
+	local out = {}
+	local function make(props, offset)
+		local p = Instance.new("Part")
+		p.Anchored = true
+		p.CanCollide = false
+		p.CanQuery = false
+		p.CanTouch = false
+		p.TopSurface = Enum.SurfaceType.Smooth
+		p.BottomSurface = Enum.SurfaceType.Smooth
+		p.Material = glow and Enum.Material.Neon or Enum.Material.SmoothPlastic
+		p.Color = color
+		p.CastShadow = not glow and props.Size.Magnitude > 1.5
+		for k, v in pairs(props) do
+			p[k] = v
+		end
+		p.Parent = folder
+		table.insert(out, { part = p, offset = offset })
+		return p
+	end
+	local function round(sz, offset)
+		local p = make({ Size = Vector3.new(math.max(sz.X, 0.05), math.max(sz.Y, 0.05), math.max(sz.Z, 0.05)) }, offset)
+		local m = Instance.new("SpecialMesh")
+		m.MeshType = Enum.MeshType.Sphere
+		m.Parent = p
+	end
+	local function cyl(height, diameter, offset)
+		make({ Shape = Enum.PartType.Cylinder, Size = Vector3.new(math.max(height, 0.05), math.max(diameter, 0.05), math.max(diameter, 0.05)) }, offset * CFrame.Angles(0, 0, math.pi / 2))
+	end
+	if kind == "box" then
+		make({ Size = Vector3.new(math.max(size.X, 0.05), math.max(size.Y, 0.05), math.max(size.Z, 0.05)) }, cf)
+	elseif kind == "ball" then
+		round(size, cf)
+	elseif kind == "cyl" then
+		cyl(size.Y, (size.X + size.Z) / 2, cf)
+	elseif kind == "cone" then
+		-- a cone as three stacked rings narrowing to the tip
+		local h, d = size.Y, (size.X + size.Z) / 2
+		local up = dir >= 0 and 1 or -1
+		for i = 0, 2 do
+			local y = (-h / 2 + h * (i + 0.5) / 3) * up
+			cyl(h / 3 + 0.02, d * (1 - i / 3) * 0.95, cf * CFrame.new(0, y, 0))
+		end
+	elseif kind == "gem" then
+		make({ Size = size * 0.62 }, cf * CFrame.Angles(math.pi / 4, 0, math.pi / 4))
+	elseif kind == "ring" then
+		local r = size.X / 2
+		for i = 0, 9 do
+			local a = i / 10 * math.pi * 2
+			make({ Size = Vector3.new(math.max(size.Y, 0.05), math.max(size.Y, 0.05), r * 0.66) }, cf * CFrame.new(math.cos(a) * r, 0, math.sin(a) * r) * CFrame.Angles(0, -a, 0))
+		end
+	end
+	return out
+end
+
 placeRig = function(marker, name, group)
 	local def = Models.Rigs[name]
+	local shapes = Shapes[name] or {}
 	local scale = marker:GetAttribute("Scale") or 1
 	local built, any = {}, false
 	for _, p in ipairs(def.parts) do
 		local list = {}
-		if p.mesh then
-			for k = 1, p.count do
-				local n = p.count > 1 and (p.mesh .. "_" .. k) or p.mesh
-				local m = Looks.get(group, n)
-				if m then
-					m.Size = m.Size * scale
-					m.CFrame = marker.CFrame
-					m.Parent = folder
-					table.insert(list, { part = m, offset = CFrame.new(Looks.offset(group, n) * scale) })
-					any = true
-				end
+		for _, sh in ipairs(shapes[p.name] or {}) do
+			for _, it in ipairs(shapeParts(sh, scale)) do
+				table.insert(list, it)
+				any = true
 			end
 		end
 		built[p.name] = list

@@ -45,6 +45,78 @@ local function materialFor(c)
 	return M.SmoothPlastic
 end
 
+-- one of the browser game's shapes as ordinary parts (a cone is three stacked rings)
+local KIND = { [0] = "box", "ball", "cyl", "cone", "gem", "ring" }
+local function shape(folder, kind, cf, size, color, glow, up)
+	local function make(props, at)
+		local p = Instance.new("Part")
+		p.Anchored = true
+		p.CanCollide = false
+		p.CanQuery = false
+		p.CanTouch = false
+		p.TopSurface = Enum.SurfaceType.Smooth
+		p.BottomSurface = Enum.SurfaceType.Smooth
+		p.Material = glow and M.Neon or M.SmoothPlastic
+		p.Color = color
+		p.CastShadow = not glow and size.Magnitude > 4
+		for k, v in pairs(props) do
+			p[k] = v
+		end
+		p.CFrame = at
+		p.Parent = folder
+		return p
+	end
+	local function v(x, y, z)
+		return Vector3.new(math.max(x, 0.05), math.max(y, 0.05), math.max(z, 0.05))
+	end
+	if kind == "box" then
+		make({ Size = v(size.X, size.Y, size.Z) }, cf)
+	elseif kind == "ball" then
+		local p = make({ Size = v(size.X, size.Y, size.Z) }, cf)
+		local m = Instance.new("SpecialMesh")
+		m.MeshType = Enum.MeshType.Sphere
+		m.Parent = p
+	elseif kind == "cyl" then
+		local d = (size.X + size.Z) / 2
+		make({ Shape = Enum.PartType.Cylinder, Size = v(size.Y, d, d) }, cf * CFrame.Angles(0, 0, math.pi / 2))
+	elseif kind == "cone" then
+		local h, d = size.Y, (size.X + size.Z) / 2
+		local dir = up and 1 or -1
+		for i = 0, 2 do
+			local w = d * (1 - i / 3) * 0.95
+			make({ Shape = Enum.PartType.Cylinder, Size = v(h / 3 + 0.05, w, w) }, cf * CFrame.new(0, (-h / 2 + h * (i + 0.5) / 3) * dir, 0) * CFrame.Angles(0, 0, math.pi / 2))
+		end
+	elseif kind == "gem" then
+		make({ Size = v(size.X * 0.62, size.Y * 0.62, size.Z * 0.62) }, cf * CFrame.Angles(math.pi / 4, 0, math.pi / 4))
+	elseif kind == "ring" then
+		local r = size.X / 2
+		for i = 0, 9 do
+			local a = i / 10 * math.pi * 2
+			make({ Size = v(size.Y, size.Y, r * 0.66) }, cf * CFrame.new(math.cos(a) * r, 0, math.sin(a) * r) * CFrame.Angles(0, -a, 0))
+		end
+	end
+end
+
+-- the trees, rocks, cacti, crystals, mushrooms, camps and stalls of the browser game, as parts
+function Blocks.buildShapes()
+	local Shapes = require(Shared:WaitForChild("WorldShapes"))
+	local folder = Instance.new("Folder")
+	folder.Name = "Nature"
+	folder.Parent = workspace
+	local buf = decode(Shapes.data)
+	for i = 0, Shapes.count - 1 do
+		local o = i * Shapes.size
+		local x, y, z = buffer.readi32(buf, o) / 64, buffer.readi32(buf, o + 4) / 64, buffer.readi32(buf, o + 8) / 64
+		local sx, sy, sz = buffer.readu16(buf, o + 12) / 256, buffer.readu16(buf, o + 14) / 256, buffer.readu16(buf, o + 16) / 256
+		local qx, qy, qz, qw = buffer.readi16(buf, o + 18) / 32767, buffer.readi16(buf, o + 20) / 32767, buffer.readi16(buf, o + 22) / 32767, buffer.readi16(buf, o + 24) / 32767
+		local r, g, b, glow, kind, up = buffer.readu8(buf, o + 26), buffer.readu8(buf, o + 27), buffer.readu8(buf, o + 28), buffer.readu8(buf, o + 29), buffer.readu8(buf, o + 30), buffer.readu8(buf, o + 31)
+		shape(folder, KIND[kind] or "ball", CFrame.new(x, y, z, qx, qy, qz, qw), Vector3.new(sx, sy, sz), Color3.fromRGB(r, g, b), glow == 1, up == 1)
+		if i % 400 == 399 then
+			task.wait()
+		end
+	end
+end
+
 function Blocks.build()
 	local folder = Instance.new("Folder")
 	folder.Name = "Buildings"

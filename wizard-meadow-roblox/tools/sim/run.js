@@ -3,7 +3,7 @@
 const { Sim } = require('./sim');
 const { isA } = require('./roblox');
 const { fn } = require('./std');
-const dir = process.argv[2] || require('path').join(__dirname, '..', '..');
+const dir = process.argv[2] || '/home/user/Ai-system/wizard-meadow-roblox';
 const secs = +(process.argv[3] || 20);
 const sim = new Sim({ verbose: process.argv.includes('--verbose'), prints: process.argv.includes('--prints') });
 const I = sim.I;
@@ -14,7 +14,7 @@ const patch = (name, from, to) => { const m = sim.game.descendants().find(d => d
 patch('Land', 'Land.chunks = #list', 'while #list > 30 do table.remove(list) end Land.chunks = #list');
 patch('Land', 'Land.buildNear(', 'Land.buildNear(');
 patch('WorldMap', 'local RES = 256', 'local RES = 24');
-patch('LandView', 'LandView.total = #list', 'while #list > 8 do table.remove(list) end LandView.total = #list');
+
 const scripts = (root, cls) => root.descendants().filter(d => d.cls === cls && d.props.Enabled !== false);
 // the server
 sim.threadLimit = 3000;

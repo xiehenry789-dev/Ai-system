@@ -79,11 +79,61 @@ window.__exportWorld = function () {
   const CELL = 300, colors = [], palette = new Map();
   const lin2srgb = c => (c <= 0.0031308 ? c * 12.92 : 1.055 * Math.pow(c, 1 / 2.4) - 0.055);
   const swatch = (r, g, b) => { const q = v => Math.max(0, Math.min(31, Math.round(lin2srgb(Math.max(0, Math.min(1, v))) * 31))); const key = (q(r) << 10) | (q(g) << 5) | q(b); let i = palette.get(key); if (i == null) { i = colors.length; palette.set(key, i); colors.push(key); } return i; };
-  const cells = new Map();
-  const cellOf = (x, z) => { const k = Math.floor(x / CELL) + '_' + Math.floor(z / CELL); let c = cells.get(k); if (!c) { c = { p: [], s: [] }; cells.set(k, c); } return c; };
-  const _m = new T.Matrix4(), _mi = new T.Matrix4(), _v = new T.Vector3(), _w = new T.Vector3(), _c = new T.Color(), _ic = new T.Color();
-  const stats = {};
-  let total = 0;
+  // ── every other static thing, as simple shapes Roblox can build from ordinary parts ──
+  // A mesh made of one primitive (a box, ball, cylinder, cone...) is that shape. A merged mesh (a
+  // tree, a pine, a cactus, a mushroom: several primitives baked together) is split back into the
+  // pieces it was made of, and each piece becomes the shape that fits it best.
+  const STUDS = 3;
+  const lin2s = c => (c <= 0.0031308 ? c * 12.92 : 1.055 * Math.pow(c, 1 / 2.4) - 0.055);
+  const primCache = new Map();
+  function primsOf(geo) {
+    if (primCache.has(geo.uuid)) return primCache.get(geo.uuid);
+    const P = geo.parameters || {}, t = geo.type, out = [];
+    const I = new T.Matrix4();
+    if (t === 'BoxGeometry') out.push({ k: 'box', s: [P.width, P.height, P.depth], m: I });
+    else if (t === 'SphereGeometry') out.push({ k: 'ball', s: [P.radius * 2, P.radius * 2, P.radius * 2], m: I });
+    else if (t === 'CylinderGeometry') { const r = Math.max(P.radiusTop, P.radiusBottom); const cone = Math.abs(P.radiusTop - P.radiusBottom) > 0.3 * r; out.push({ k: cone ? 'cone' : 'cyl', s: [r * 2, P.height, r * 2], d: P.radiusTop < P.radiusBottom ? 1 : -1, m: I }); }
+    else if (t === 'ConeGeometry') out.push({ k: 'cone', s: [P.radius * 2, P.height, P.radius * 2], d: 1, m: I });
+    else if (t === 'IcosahedronGeometry' || t === 'DodecahedronGeometry' || t === 'TetrahedronGeometry') out.push({ k: 'ball', s: [P.radius * 2, P.radius * 2, P.radius * 2], m: I });
+    else if (t === 'OctahedronGeometry') out.push({ k: 'gem', s: [P.radius * 2, P.radius * 2, P.radius * 2], m: I });
+    else if (t === 'TorusGeometry') out.push({ k: 'ring', s: [(P.radius + P.tube) * 2, P.tube * 2, (P.radius + P.tube) * 2], m: new T.Matrix4().makeRotationX(Math.PI / 2) });
+    else {
+      // split a merged mesh into the connected pieces it was built from
+      const pos = geo.attributes.position, idx = geo.index, col = geo.attributes.color;
+      const n = pos.count, parent = new Int32Array(n);
+      for (let a = 0; a < n; a++) parent[a] = a;
+      const find = a => { while (parent[a] !== a) { parent[a] = parent[parent[a]]; a = parent[a]; } return a; };
+      const join = (a, b) => { a = find(a); b = find(b); if (a !== b) parent[a] = b; };
+      const key = new Map();
+      for (let a = 0; a < n; a++) { const k = Math.round(pos.getX(a) * 1000) + ',' + Math.round(pos.getY(a) * 1000) + ',' + Math.round(pos.getZ(a) * 1000); const o = key.get(k); if (o !== undefined) join(a, o); else key.set(k, a); }
+      const tri = idx ? idx.count / 3 : n / 3;
+      for (let f = 0; f < tri; f++) { const a = idx ? idx.getX(f * 3) : f * 3, b = idx ? idx.getX(f * 3 + 1) : f * 3 + 1, c = idx ? idx.getX(f * 3 + 2) : f * 3 + 2; join(a, b); join(b, c); }
+      const groups = new Map();
+      for (let a = 0; a < n; a++) { const r = find(a); let g = groups.get(r); if (!g) { g = []; groups.set(r, g); } g.push(a); }
+      for (const g of groups.values()) {
+        if (g.length < 3) continue;
+        const mn = [1e9, 1e9, 1e9], mx = [-1e9, -1e9, -1e9]; let cr = 0, cg = 0, cb = 0;
+        for (const a of g) { const v = [pos.getX(a), pos.getY(a), pos.getZ(a)]; for (let q = 0; q < 3; q++) { mn[q] = Math.min(mn[q], v[q]); mx[q] = Math.max(mx[q], v[q]); } if (col) { cr += col.getX(a); cg += col.getY(a); cb += col.getZ(a); } }
+        const sz = [mx[0] - mn[0], mx[1] - mn[1], mx[2] - mn[2]].map(v => Math.max(v, 0.02));
+        const cen = [(mn[0] + mx[0]) / 2, (mn[1] + mx[1]) / 2, (mn[2] + mx[2]) / 2];
+        const vc = col ? [cr / g.length, cg / g.length, cb / g.length] : null;
+        let k = 'ball', d = 0;
+        const uniq = new Set(g.map(a => Math.round(pos.getX(a) * 100) + ',' + Math.round(pos.getY(a) * 100) + ',' + Math.round(pos.getZ(a) * 100))).size;
+        if (uniq <= 8) k = 'box';
+        else if (sz[1] > 1.25 * Math.max(sz[0], sz[2])) {
+          // tall: a cylinder, or a cone if one end is much narrower
+          const lowY = mn[1] + sz[1] * 0.2, highY = mx[1] - sz[1] * 0.2; let lo = 0, hi = 0;
+          for (const a of g) { const rr = Math.hypot(pos.getX(a) - cen[0], pos.getZ(a) - cen[2]); if (pos.getY(a) <= lowY) lo = Math.max(lo, rr); if (pos.getY(a) >= highY) hi = Math.max(hi, rr); }
+          if (hi < lo * 0.5) { k = 'cone'; d = 1; } else if (lo < hi * 0.5) { k = 'cone'; d = -1; } else k = 'cyl';
+        }
+        out.push({ k, s: sz, d, m: new T.Matrix4().makeTranslation(cen[0], cen[1], cen[2]), vc });
+      }
+    }
+    primCache.set(geo.uuid, out);
+    return out;
+  }
+  const shapes = [];
+  const _m = new T.Matrix4(), _mi = new T.Matrix4(), _f = new T.Matrix4(), _pp = new T.Vector3(), _q = new T.Quaternion(), _sc = new T.Vector3(), _w = new T.Vector3(), _ic = new T.Color();
   scene.traverse(o => {
     if (!(o.isMesh || o.isInstancedMesh) || o.isSprite || o.isPoints || o.isLine || isSkipped(o)) return;
     for (let p = o; p; p = p.parent) if (!p.visible) return;
@@ -93,45 +143,34 @@ window.__exportWorld = function () {
     if (o.name === 'kcloud' || (o.isInstancedMesh && o.count >= 20000)) return; // the cloud under Aeloria; grass tufts (Roblox terrain grows its own)
     if (mat.transparent && mat.opacity < 0.5) return;
     if (mat.blending === T.AdditiveBlending) return;
-    const g = geo.index ? geo.toNonIndexed() : geo;
-    const pos = g.attributes.position, col = g.attributes.color;
+    const prims = primsOf(geo);
+    if (!prims.length) return;
     const base = mat.color ? mat.color.clone() : new T.Color(0.7, 0.7, 0.7);
-    const em = mat.emissive ? mat.emissive.clone().multiplyScalar(mat.emissiveIntensity == null ? 1 : mat.emissiveIntensity) : new T.Color(0, 0, 0);
+    const ei = mat.emissiveIntensity == null ? 1 : mat.emissiveIntensity;
+    const glow = mat.isMeshBasicMaterial || (mat.emissive && (mat.emissive.r + mat.emissive.g + mat.emissive.b) * ei > 0.6);
     const count = o.isInstancedMesh ? o.count : 1;
-    let n = 0;
     for (let k = 0; k < count; k++) {
       _m.copy(o.matrixWorld);
       if (o.isInstancedMesh) { o.getMatrixAt(k, _mi); _m.multiply(_mi); }
-      if (Math.abs(_m.determinant()) < 1e-6) continue;
+      if (Math.abs(_m.determinant()) < 1e-8) continue;
       _w.setFromMatrixPosition(_m);
       if (inRegion(_w.x, _w.z) || (!o.isInstancedMesh && inHouse(_w.x, _w.z))) continue;
+      if (_w.y > 60 && _w.z > 1400) continue; // Aeloria, the sky kingdom: out of reach in Roblox
       _ic.setRGB(1, 1, 1);
       if (o.isInstancedMesh && o.instanceColor) o.getColorAt(k, _ic);
-      for (let t = 0; t + 2 < pos.count; t += 3) {
-        _c.copy(base).multiply(_ic);
-        if (col && mat.vertexColors) _c.multiply(new T.Color((col.getX(t) + col.getX(t + 1) + col.getX(t + 2)) / 3, (col.getY(t) + col.getY(t + 1) + col.getY(t + 2)) / 3, (col.getZ(t) + col.getZ(t + 1) + col.getZ(t + 2)) / 3));
-        _c.add(em);
-        const sw = swatch(_c.r, _c.g, _c.b);
-        // the triangle goes in the cell of its first corner
-        _v.fromBufferAttribute(pos, t).applyMatrix4(_m);
-        if (_v.y > 60 && _v.z > 1400) continue; // Aeloria, the sky kingdom: out of reach in Roblox
-        const cell = cellOf(_v.x, _v.z);
-        for (let j = 0; j < 3; j++) { _v.fromBufferAttribute(pos, t + j).applyMatrix4(_m); cell.p.push(Math.round(_v.x * 300) / 100, Math.round(_v.y * 300) / 100, Math.round(_v.z * 300) / 100); }
-        cell.s.push(sw);
-        n++;
+      for (const pr of prims) {
+        _f.multiplyMatrices(_m, pr.m);
+        _f.decompose(_pp, _q, _sc);
+        const sz = [Math.abs(pr.s[0] * _sc.x), Math.abs(pr.s[1] * _sc.y), Math.abs(pr.s[2] * _sc.z)];
+        if (Math.max(sz[0], sz[1], sz[2]) < 0.08) continue; // too small to see
+        const c = base.clone().multiply(_ic);
+        if (pr.vc && mat.vertexColors) c.multiply(new T.Color(pr.vc[0], pr.vc[1], pr.vc[2]));
+        if (glow && mat.emissive) c.add(mat.emissive.clone().multiplyScalar(ei));
+        shapes.push([pr.k, +_pp.x.toFixed(3), +_pp.y.toFixed(3), +_pp.z.toFixed(3), ...sz.map(v => +v.toFixed(3)), +_q.x.toFixed(4), +_q.y.toFixed(4), +_q.z.toFixed(4), +_q.w.toFixed(4),
+          ...[c.r, c.g, c.b].map(v => Math.round(Math.max(0, Math.min(1, lin2s(v))) * 255)), glow ? 1 : 0, pr.d || 0]);
       }
     }
-    const key = (o.isInstancedMesh ? 'I' : 'M') + (pos.count / 3) + ':' + (mat.color ? mat.color.getHexString() : '');
-    stats[key] = (stats[key] || 0) + n; total += n;
   });
-  D.meshTris = total;
-  D.meshStats = Object.entries(stats).sort((a, b) => b[1] - a[1]).slice(0, 40);
-  const nodes = [];
-  for (const [k, c] of cells) {
-    const tris = c.s.length;
-    for (let a = 0; a < tris; a += 19000) {
-      nodes.push({ name: 'Cell_' + k + '_' + (a / 19000 + 1), p: c.p.slice(a * 9, Math.min(tris, a + 19000) * 9), s: c.s.slice(a, Math.min(tris, a + 19000)) });
-    }
-  }
-  return JSON.stringify({ data: D, pieces, land: { colors, nodes } });
+  D.shapeCount = shapes.length;
+  return JSON.stringify({ data: D, pieces, shapes });
 };
