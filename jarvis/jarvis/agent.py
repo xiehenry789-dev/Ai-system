@@ -1,0 +1,214 @@
+"""The JARVIS agent loop: send the conversation to Claude, run the computer actions it asks
+for on this machine, and stop for the user's confirmation before consequential actions."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Any, Callable
+
+import anthropic
+import pyautogui
+
+from .computer import Computer, ComputerError, describe_action
+from .prompt import SYSTEM_PROMPT
+
+MODEL = "claude-opus-5-5"
+BETAS = [
+    "thinking-display-updates-2026-08-18",  # progress notes between tool calls come back as text
+    "context-management-2025-06-27",  # server-side clearing of old screenshots
+    "server-side-fallback-2026-07-01",  # retry a declined request on a fallback model
+]
+NOT_EXECUTED = "Not executed: an earlier computer action in this turn failed."
+
+CONFIRM_TOOL = {
+    "name": "confirm_with_user",
+    "description": (
+        "Ask the user to approve one specific consequential action before you take it: sending, "
+        "posting, paying, ordering, booking, deleting, overwriting, submitting a form, accepting "
+        "terms, installing, granting permissions, sharing personal information, or changing "
+        "security, privacy or account settings. Call it just before the committing click or key "
+        "press. Returns 'approved' or 'denied' (with any note from the user). On 'denied', do not "
+        "take the action."
+    ),
+    "input_schema": {
+        "type": "object",
+        "properties": {
+            "action": {
+                "type": "string",
+                "description": "Exactly what will happen, e.g. 'Send the email to sam@example.com with subject \"Notes\"'.",
+            },
+            "details": {
+                "type": "string",
+                "description": "Key details the user should check: recipient, amount, date, file name, final text.",
+            },
+        },
+        "required": ["action", "details"],
+        "additionalProperties": False,
+    },
+    "strict": True,
+}
+
+TOOLS: list[dict] = [
+    {"type": "computer_toolset_20260801"},
+    CONFIRM_TOOL,
+]
+
+CONTEXT_MANAGEMENT = {
+    "edits": [
+        {
+            "type": "clear_tool_uses_20250919",
+            "trigger": {"type": "input_tokens", "value": 120_000},
+            "keep": {"type": "tool_uses", "value": 8},
+            "exclude_tools": ["confirm_with_user"],
+        }
+    ]
+}
+
+
+@dataclass
+class UI:
+    """How the agent talks to the person at the keyboard. The CLI supplies these."""
+
+    say: Callable[[str], None]  # streamed assistant text
+    note: Callable[[str], None]  # progress notes and action log lines
+    confirm: Callable[[str, str], tuple[bool, str]]  # (action, details) -> (approved, note)
+    approve_action: Callable[[str], bool] | None = None  # set in step-by-step mode
+
+
+@dataclass
+class Jarvis:
+    ui: UI
+    effort: str = "medium"
+    max_steps: int = 60
+    client: anthropic.Anthropic = field(default_factory=anthropic.Anthropic)
+    computer: Computer = field(default_factory=Computer)
+    messages: list[dict] = field(default_factory=list)
+
+    # ---- one model request ---------------------------------------------------------------
+
+    def _request(self):
+        with self.client.beta.messages.stream(
+            model=MODEL,
+            max_tokens=64_000,
+            system=SYSTEM_PROMPT,
+            tools=TOOLS,
+            messages=self.messages,
+            thinking={"type": "adaptive", "display": "updates"},
+            output_config={"effort": self.effort},
+            context_management=CONTEXT_MANAGEMENT,
+            fallbacks="default",
+            cache_control={"type": "ephemeral"},
+            betas=BETAS,
+        ) as stream:
+            started_text = False
+            for event in stream:
+                if event.type == "content_block_delta" and event.delta.type == "text_delta":
+                    started_text = True
+                    self.ui.say(event.delta.text)
+                elif event.type == "content_block_stop" and started_text:
+                    self.ui.say("\n")
+                    started_text = False
+            return stream.get_final_message()
+
+    # ---- running the tool calls --------------------------------------------------------
+
+    def _run_tools(self, content: list[Any]) -> list[dict]:
+        results: list[dict] = []
+        failed = False
+        stopped = False
+        for block in content:
+            if block.type != "tool_use":
+                continue
+            toolset = getattr(block, "toolset_name", None)
+            result: dict = {"type": "tool_result", "tool_use_id": block.id}
+            if toolset:
+                result["toolset_name"] = toolset
+
+            if toolset == "computer":
+                if failed or stopped:
+                    result.update(
+                        content=NOT_EXECUTED if failed else "Not executed: the user stopped this action.",
+                        is_error=True,
+                    )
+                else:
+                    desc = describe_action(block.name, block.input)
+                    if self.ui.approve_action and block.name not in ("screenshot", "zoom", "cursor_position") \
+                            and not self.ui.approve_action(desc):
+                        stopped = True
+                        result.update(content="The user declined this action. Stop and ask them how to proceed.", is_error=True)
+                    else:
+                        self.ui.note(f"  · {desc}")
+                        try:
+                            result["content"] = self.computer.run(block.name, block.input)
+                        except pyautogui.FailSafeException:
+                            raise
+                        except (ComputerError, ValueError, TypeError) as err:
+                            failed = True
+                            result.update(content=f"Error: {err}", is_error=True)
+                        except Exception as err:  # display locked, permission missing, etc.
+                            failed = True
+                            result.update(content=f"Error: {type(err).__name__}: {err}", is_error=True)
+            elif block.name == "confirm_with_user":
+                inp = block.input if isinstance(block.input, dict) else {}
+                approved, note = self.ui.confirm(str(inp.get("action", "")), str(inp.get("details", "")))
+                verdict = "approved" if approved else "denied"
+                result["content"] = verdict + (f". User note: {note}" if note else "")
+            else:
+                result.update(content=f"Unknown tool {block.name!r}.", is_error=True)
+            results.append(result)
+        return results
+
+    # ---- one user turn -------------------------------------------------------------------
+
+    def handle(self, user_text: str) -> None:
+        last = self.messages[-1] if self.messages else None
+        if last and last["role"] == "user" and isinstance(last["content"], list):
+            # After an interruption the last turn holds tool results: add the text to it.
+            last["content"].append({"type": "text", "text": user_text})
+        else:
+            self.messages.append({"role": "user", "content": user_text})
+        for _ in range(self.max_steps):
+            response = self._request()
+            # Append the full content (thinking blocks included) unchanged.
+            self.messages.append({"role": "assistant", "content": response.content})
+
+            for block in response.content:
+                if block.type == "thinking" and getattr(block, "thinking", ""):
+                    self.ui.note(f"  … {block.thinking.strip()}")
+                elif block.type == "fallback":
+                    self.ui.note(f"  (answered by {block.to.model} after a decline)")
+
+            if response.stop_reason == "refusal":
+                self.ui.note("JARVIS declined this request.")
+                self._close_open_tool_calls(response.content, "Not executed: the request was declined.")
+                return
+            if response.stop_reason == "max_tokens":
+                self.ui.note("The reply hit the length limit; nothing from it was run.")
+                self._close_open_tool_calls(response.content, "Not executed: the reply was cut off.")
+                return
+            if response.stop_reason != "tool_use":
+                return
+
+            results = self._run_tools(response.content)
+            self.messages.append({"role": "user", "content": results})
+        self.ui.note(f"Stopped after {self.max_steps} steps. Say 'continue' to keep going.")
+
+    def _close_open_tool_calls(self, content: list[Any], reason: str) -> None:
+        """Answer any tool calls left in the last turn so the next request is valid."""
+        results = []
+        for block in content:
+            if block.type == "tool_use":
+                r = {"type": "tool_result", "tool_use_id": block.id, "content": reason, "is_error": True}
+                if getattr(block, "toolset_name", None):
+                    r["toolset_name"] = block.toolset_name
+                results.append(r)
+        if results:
+            self.messages.append({"role": "user", "content": results})
+
+    def interrupted(self) -> None:
+        """After Ctrl+C mid-turn, make the history valid again."""
+        if self.messages and self.messages[-1]["role"] == "user" and isinstance(self.messages[-1]["content"], str):
+            self.messages.pop()  # no reply yet: drop the unanswered request
+        elif self.messages and self.messages[-1]["role"] == "assistant":
+            self._close_open_tool_calls(self.messages[-1]["content"], "Not executed: the user interrupted.")
+

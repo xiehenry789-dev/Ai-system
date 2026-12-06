@@ -1,0 +1,333 @@
+"""Screen capture and input on the local machine, for the computer_toolset_20260801 member tools.
+
+Coordinates Claude sends are in the pixel space of the screenshots we return. Screenshots are
+resized to fit the model's image limits, so every coordinate is scaled back to the screen's
+own (logical) coordinate space before the mouse moves.
+"""
+
+from __future__ import annotations
+
+import base64
+import io
+import math
+import time
+from typing import Any
+
+import mss
+import pyautogui
+from PIL import Image
+
+# Moving the mouse into a screen corner raises pyautogui.FailSafeException: an emergency stop.
+pyautogui.FAILSAFE = True
+pyautogui.PAUSE = 0.05
+
+# High-resolution image tier (Claude 4.7 and later models).
+MAX_EDGE = 2576
+MAX_VISUAL_TOKENS = 4784
+
+MODIFIERS = {"shift", "ctrl", "alt", "super"}
+
+# xdotool-style key names Claude uses -> pyautogui key names.
+KEY_NAMES = {
+    "return": "enter",
+    "enter": "enter",
+    "kp_enter": "enter",
+    "escape": "esc",
+    "esc": "esc",
+    "backspace": "backspace",
+    "delete": "delete",
+    "tab": "tab",
+    "space": "space",
+    "up": "up",
+    "down": "down",
+    "left": "left",
+    "right": "right",
+    "home": "home",
+    "end": "end",
+    "page_up": "pageup",
+    "prior": "pageup",
+    "page_down": "pagedown",
+    "next": "pagedown",
+    "insert": "insert",
+    "ctrl": "ctrl",
+    "control": "ctrl",
+    "control_l": "ctrl",
+    "control_r": "ctrl",
+    "shift": "shift",
+    "shift_l": "shift",
+    "shift_r": "shift",
+    "alt": "alt",
+    "alt_l": "alt",
+    "alt_r": "alt",
+    "option": "option",
+    "super": "win",
+    "super_l": "win",
+    "super_r": "win",
+    "win": "win",
+    "meta": "win",
+    "cmd": "command",
+    "command": "command",
+    "caps_lock": "capslock",
+    "print": "printscreen",
+    "minus": "-",
+    "plus": "+",
+    "equal": "=",
+    "comma": ",",
+    "period": ".",
+    "slash": "/",
+    "backslash": "\\",
+    "semicolon": ";",
+    "apostrophe": "'",
+    "grave": "`",
+    "bracketleft": "[",
+    "bracketright": "]",
+}
+
+
+class ComputerError(Exception):
+    """An action that could not run; reported to Claude as an is_error tool result."""
+
+
+def resized_size(width: int, height: int, max_edge: int = MAX_EDGE, max_tokens: int = MAX_VISUAL_TOKENS) -> tuple[int, int]:
+    """The largest aspect-preserving size that fits the model's image limits."""
+
+    def fits(w: int, h: int) -> bool:
+        return (
+            math.ceil(w / 28) * 28 <= max_edge
+            and math.ceil(h / 28) * 28 <= max_edge
+            and math.ceil(w / 28) * math.ceil(h / 28) <= max_tokens
+        )
+
+    if fits(width, height):
+        return width, height
+    if height > width:
+        h, w = resized_size(height, width, max_edge, max_tokens)
+        return w, h
+    aspect = width / height
+    lo, hi = 1, width
+    while lo + 1 < hi:
+        mid = (lo + hi) // 2
+        if fits(mid, max(round(mid / aspect), 1)):
+            lo = mid
+        else:
+            hi = mid
+    return lo, max(round(lo / aspect), 1)
+
+
+def to_pyautogui_key(name: str) -> str:
+    key = name.strip()
+    mapped = KEY_NAMES.get(key.lower())
+    if mapped:
+        return mapped
+    if len(key) == 1:
+        return key.lower() if key.isalpha() else key
+    lowered = key.lower()
+    if lowered.startswith("f") and lowered[1:].isdigit():
+        return lowered
+    if lowered in pyautogui.KEYBOARD_KEYS:
+        return lowered
+    raise ComputerError(f"Unknown key name: {name!r}")
+
+
+def parse_combo(text: str) -> list[str]:
+    parts = [p for p in text.split("+") if p.strip()]
+    if not parts:
+        raise ComputerError("Empty key name")
+    return [to_pyautogui_key(p) for p in parts]
+
+
+class Computer:
+    def __init__(self) -> None:
+        self.screen_w, self.screen_h = pyautogui.size()  # logical coordinates the mouse uses
+        self.image_w, self.image_h = resized_size(self.screen_w, self.screen_h)
+        self._sct = mss.mss()
+
+    # ---- coordinates -------------------------------------------------------------------
+
+    def to_screen(self, coordinate: Any) -> tuple[int, int]:
+        if not (isinstance(coordinate, (list, tuple)) and len(coordinate) == 2):
+            raise ComputerError(f"coordinate must be [x, y], got {coordinate!r}")
+        x, y = coordinate
+        if not (0 <= x <= self.image_w and 0 <= y <= self.image_h):
+            raise ComputerError(
+                f"coordinate {coordinate} is outside the screenshot ({self.image_w}x{self.image_h})"
+            )
+        sx = round(x * self.screen_w / self.image_w)
+        sy = round(y * self.screen_h / self.image_h)
+        return min(sx, self.screen_w - 1), min(sy, self.screen_h - 1)
+
+    def to_image(self, sx: int, sy: int) -> tuple[int, int]:
+        return round(sx * self.image_w / self.screen_w), round(sy * self.image_h / self.screen_h)
+
+    # ---- capture -----------------------------------------------------------------------
+
+    def _grab(self) -> Image.Image:
+        monitor = self._sct.monitors[1]  # primary display
+        shot = self._sct.grab(monitor)
+        return Image.frombytes("RGB", shot.size, shot.bgra, "raw", "BGRX")
+
+    @staticmethod
+    def _image_block(img: Image.Image) -> dict:
+        buf = io.BytesIO()
+        img.save(buf, format="PNG", optimize=True)
+        return {
+            "type": "image",
+            "source": {
+                "type": "base64",
+                "media_type": "image/png",
+                "data": base64.b64encode(buf.getvalue()).decode(),
+            },
+        }
+
+    def screenshot(self) -> list[dict]:
+        img = self._grab().resize((self.image_w, self.image_h), Image.LANCZOS)
+        return [self._image_block(img)]
+
+    def zoom(self, region: Any) -> list[dict]:
+        if not (isinstance(region, (list, tuple)) and len(region) == 4):
+            raise ComputerError(f"region must be [x0, y0, x1, y1], got {region!r}")
+        x0, y0, x1, y1 = region
+        if x1 <= x0 or y1 <= y0:
+            raise ComputerError("region must have x1 > x0 and y1 > y0")
+        full = self._grab()
+        # The capture can be larger than logical coordinates (HiDPI); scale from image space to it.
+        fx, fy = full.width / self.image_w, full.height / self.image_h
+        crop = full.crop((round(x0 * fx), round(y0 * fy), round(x1 * fx), round(y1 * fy)))
+        # Scale the region to fill the usual screenshot size, keeping its aspect ratio.
+        scale = min(self.image_w / crop.width, self.image_h / crop.height)
+        w, h = resized_size(max(1, round(crop.width * scale)), max(1, round(crop.height * scale)))
+        return [self._image_block(crop.resize((w, h), Image.LANCZOS))]
+
+    # ---- input -------------------------------------------------------------------------
+
+    def _with_modifiers(self, modifiers: str | None, action) -> None:
+        keys = parse_combo(modifiers) if modifiers else []
+        for k in keys:
+            pyautogui.keyDown(k)
+        try:
+            action()
+        finally:
+            for k in reversed(keys):
+                pyautogui.keyUp(k)
+
+    def _click(self, inp: dict, button: str, clicks: int) -> str:
+        def act() -> None:
+            if "coordinate" in inp and inp["coordinate"] is not None:
+                x, y = self.to_screen(inp["coordinate"])
+                pyautogui.click(x=x, y=y, clicks=clicks, interval=0.08, button=button)
+            else:
+                pyautogui.click(clicks=clicks, interval=0.08, button=button)
+
+        self._with_modifiers(inp.get("text"), act)
+        return "OK"
+
+    def run(self, name: str, inp: dict) -> str | list[dict]:
+        """Run one member tool. Returns text or image content for the tool_result."""
+        if name == "screenshot":
+            return self.screenshot()
+        if name == "zoom":
+            return self.zoom(inp.get("region"))
+        if name == "left_click":
+            return self._click(inp, "left", 1)
+        if name == "right_click":
+            return self._click(inp, "right", 1)
+        if name == "middle_click":
+            return self._click(inp, "middle", 1)
+        if name == "double_click":
+            return self._click(inp, "left", 2)
+        if name == "triple_click":
+            return self._click(inp, "left", 3)
+        if name == "left_click_drag":
+            sx, sy = self.to_screen(inp.get("start_coordinate"))
+            ex, ey = self.to_screen(inp.get("coordinate"))
+
+            def drag() -> None:
+                pyautogui.moveTo(sx, sy)
+                pyautogui.dragTo(ex, ey, duration=0.4, button="left")
+
+            self._with_modifiers(inp.get("text"), drag)
+            return "OK"
+        if name == "mouse_move":
+            x, y = self.to_screen(inp.get("coordinate"))
+            pyautogui.moveTo(x, y, duration=0.1)
+            return "OK"
+        if name == "left_mouse_down":
+            pyautogui.mouseDown(button="left")
+            return "OK"
+        if name == "left_mouse_up":
+            pyautogui.mouseUp(button="left")
+            return "OK"
+        if name == "cursor_position":
+            sx, sy = pyautogui.position()
+            x, y = self.to_image(sx, sy)
+            return f"[{x}, {y}]"
+        if name == "scroll":
+            direction = inp.get("scroll_direction")
+            amount = int(inp.get("scroll_amount", 3))
+            if direction not in ("up", "down", "left", "right"):
+                raise ComputerError(f"scroll_direction must be up, down, left or right, got {direction!r}")
+
+            def act() -> None:
+                if inp.get("coordinate") is not None:
+                    x, y = self.to_screen(inp["coordinate"])
+                    pyautogui.moveTo(x, y)
+                if direction == "up":
+                    pyautogui.scroll(amount)
+                elif direction == "down":
+                    pyautogui.scroll(-amount)
+                elif direction == "left":
+                    pyautogui.hscroll(-amount)
+                else:
+                    pyautogui.hscroll(amount)
+
+            self._with_modifiers(inp.get("text"), act)
+            return "OK"
+        if name == "type":
+            text = inp.get("text")
+            if not isinstance(text, str):
+                raise ComputerError("type needs a text string")
+            pyautogui.write(text, interval=0.01)
+            return "OK"
+        if name == "key":
+            keys = parse_combo(str(inp.get("text", "")))
+            repeat = max(1, min(int(inp.get("repeat", 1)), 100))
+            for _ in range(repeat):
+                pyautogui.hotkey(*keys)
+            return "OK"
+        if name == "hold_key":
+            keys = parse_combo(str(inp.get("text", "")))
+            duration = max(0.0, min(float(inp.get("duration", 0.5)), 300.0))
+            for k in keys:
+                pyautogui.keyDown(k)
+            try:
+                time.sleep(duration)
+            finally:
+                for k in reversed(keys):
+                    pyautogui.keyUp(k)
+            return "OK"
+        if name == "wait":
+            time.sleep(max(0.0, min(float(inp.get("duration", 1)), 300.0)))
+            return "OK"
+        raise ComputerError(f"Unsupported computer action: {name}")
+
+
+def describe_action(name: str, inp: dict) -> str:
+    """A one-line, human-readable description of an action, for logs and approvals."""
+    if name in ("type",):
+        text = inp.get("text", "")
+        shown = text if len(text) <= 80 else text[:77] + "..."
+        return f"type {shown!r}"
+    if name in ("key", "hold_key"):
+        return f"{name} {inp.get('text')}" + (f" x{inp['repeat']}" if inp.get("repeat", 1) != 1 else "")
+    if name == "scroll":
+        return f"scroll {inp.get('scroll_direction')} {inp.get('scroll_amount')} at {inp.get('coordinate', 'cursor')}"
+    if name == "left_click_drag":
+        return f"drag {inp.get('start_coordinate')} -> {inp.get('coordinate')}"
+    if name == "zoom":
+        return f"zoom {inp.get('region')}"
+    if name == "wait":
+        return f"wait {inp.get('duration')}s"
+    if "coordinate" in inp:
+        mods = f" with {inp['text']}" if inp.get("text") else ""
+        return f"{name} at {inp['coordinate']}{mods}"
+    return name
