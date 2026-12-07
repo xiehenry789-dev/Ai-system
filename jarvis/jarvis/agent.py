@@ -10,6 +10,7 @@ from typing import Any, Callable
 import anthropic
 import pyautogui
 
+from . import knowledge
 from .computer import Computer, ComputerError, describe_action
 from .guidance import Watcher, image_fingerprint, task_context
 from .prompt import SYSTEM_PROMPT
@@ -68,9 +69,16 @@ CONFIRM_TOOL = {
     "strict": True,
 }
 
+RESEARCH_TOOL = {
+    "name": "research",
+    "description": knowledge.DESCRIPTION,
+    "input_schema": {**knowledge.SCHEMA, "additionalProperties": False},
+}
+
 TOOLS: list[dict] = [
     {"type": "computer_toolset_20260801"},
     CONFIRM_TOOL,
+    RESEARCH_TOOL,
 ]
 
 CONTEXT_MANAGEMENT = {
@@ -204,6 +212,10 @@ class Jarvis:
                 approved, note = self.ui.confirm(str(inp.get("action", "")), str(inp.get("details", "")))
                 verdict = "approved" if approved else "denied"
                 result["content"] = verdict + (f". User note: {note}" if note else "")
+            elif block.name == "research":
+                inp = block.input if isinstance(block.input, dict) else {}
+                self.ui.note(f"  · {knowledge.describe(inp)}")
+                result["content"] = knowledge.run(inp)
             else:
                 result.update(content=f"Unknown tool {block.name!r}.", is_error=True)
             results.append(result)

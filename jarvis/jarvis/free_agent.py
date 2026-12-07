@@ -29,6 +29,7 @@ from typing import Any
 import pyautogui
 
 from .agent import CONFIRM_TOOL, NOT_EXECUTED, UI, Stopped
+from . import knowledge
 from .computer import Computer, ComputerError, describe_action
 from .guidance import Watcher, image_fingerprint, task_context
 from .prompt import SYSTEM_PROMPT
@@ -95,7 +96,14 @@ CONFIRM_FUNCTION = {
     },
 }
 
-TOOLS = [COMPUTER_FUNCTION, CONFIRM_FUNCTION]
+RESEARCH_FUNCTION = {
+    "type": "function",
+    "function": {"name": "research", "description": knowledge.DESCRIPTION,
+                 "parameters": knowledge.SCHEMA},
+}
+
+TOOLS = [COMPUTER_FUNCTION, CONFIRM_FUNCTION, RESEARCH_FUNCTION]
+KEEP_LOOKUPS = 3  # older lookup results are shortened, to keep requests small
 
 PROMPT_ADDENDUM = """
 
@@ -114,6 +122,9 @@ example click a search box, type the text, press enter). You see the result once
 Only group steps that don't depend on seeing the result of the one before, and never group a \
 step with confirm_with_user.
 - Look at the new screenshot to check the result before going on.
+- `research` looks things up on the internet (web search, web pages, Wikipedia, books) as \
+text, without the screen, in one step. Use it instead of the browser when the user only needs \
+information.
 - `confirm_with_user` asks the user before a consequential action (see the list above). Call it \
 on its own, and wait for its answer before the committing click or key press.
 - When the task is done, or you need the user, reply in plain text without calling a tool.
@@ -294,6 +305,14 @@ class OpenAIJarvis:
         src = block["source"]
         return {"type": "image_url",
                 "image_url": {"url": f"data:{src['media_type']};base64,{src['data']}"}}
+
+    def _prune_old_lookups(self) -> None:
+        seen = 0
+        for msg in reversed(self.messages):
+            if msg.get("role") == "tool" and str(msg.get("content", "")).startswith("[Internet content"):
+                seen += 1
+                if seen > KEEP_LOOKUPS:
+                    msg["content"] = "[older lookup result removed to save space; look it up again if needed]"
 
     def _prune_old_screenshots(self) -> None:
         seen = 0
@@ -537,8 +556,11 @@ class OpenAIJarvis:
                 approved, note = self.ui.confirm(str(args.get("action", "")), str(args.get("details", "")))
                 verdict = "approved" if approved else "denied"
                 results.append({**out, "content": verdict + (f". User note: {note}" if note else "")})
+            elif name == "research":
+                self.ui.note(f"  · {knowledge.describe(args)}")
+                results.append({**out, "content": knowledge.run(args)})
             else:
-                results.append({**out, "content": f"Error: unknown tool {name!r}. Use computer or confirm_with_user."})
+                results.append({**out, "content": f"Error: unknown tool {name!r}. Use computer, confirm_with_user or research."})
 
         if any(c.function.name == "computer" for c in tool_calls):
             self.watcher.step_result(failed)
@@ -575,6 +597,7 @@ class OpenAIJarvis:
             if self.stop_event.is_set():
                 raise Stopped()
             self._prune_old_screenshots()
+            self._prune_old_lookups()
             self.ui.note("  … thinking")
             choice = self._request()
             message = choice.message

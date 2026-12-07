@@ -45,6 +45,16 @@ today's free limits are used up, and they reset at midnight US Pacific time.
 - **No repeat openings.** In one task JARVIS opens the same website or app at most twice; a third
   try is refused and JARVIS is told to check the screen and report instead.
 
+## Looking things up
+
+JARVIS can search the web, read web pages, read Wikipedia, find books, and read free
+public-domain books (Project Gutenberg) as text, without using your screen. Ask it a question
+("what's the population of Tokyo?", "summarize chapter 1 of Pride and Prejudice") and it looks it
+up and says where the answer came from. These sources are free and need no extra key:
+DuckDuckGo, Wikipedia, Open Library and Gutendex. Each lookup is one extra step for the AI.
+JARVIS reads only public websites, never addresses on your computer or home network, and it
+treats what it reads as information, not instructions.
+
 ## Watch mode (optional, in the desktop app)
 
 Tick **Watch & comment** and JARVIS glances at your screen now and then. It says something only
@@ -139,6 +149,7 @@ In the conversation: `/new` starts fresh, `/quit` exits.
   actions, and only the last two are kept, to save the free quota.
 - `jarvis/companion.py`: Watch mode: when to look, the one request per look, the local notes
   and the daily report.
+- `jarvis/knowledge.py`: the internet lookups (web search, page text, Wikipedia, books).
 - `jarvis/providers.py`: the list of AI services, the saved choice, and API keys.
 - `jarvis/gui.py`: the desktop app window.
 - `jarvis/computer.py`: screenshots (resized to fit the model's image limits) and mouse/keyboard
