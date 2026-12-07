@@ -1,0 +1,138 @@
+"""Small, free nudges that help the model decide well, shared by every AI service.
+
+None of these makes an extra request to the AI service: they add a line of text to messages that
+are being sent anyway. That keeps the free Gemini quota intact while giving the model facts it
+would otherwise have to guess or spend a request finding out:
+
+- what time it is and which window is in front when a task starts;
+- that the screen did not change after its actions (so it doesn't assume they worked);
+- that it is repeating the same action, or failing again and again (so it changes approach);
+- that it is close to the step limit (so it wraps up and reports instead of being cut off).
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import sys
+import time
+from dataclasses import dataclass, field
+
+REPEAT_LIMIT = 3  # the same action this many times in a row gets a warning
+FAILURE_LIMIT = 2  # this many failed steps in a row gets a warning
+WRAP_UP_STEPS = 4  # with this many steps left, the model is asked to wrap up
+
+
+def foreground_window_title() -> str | None:
+    """The title of the window in front, on Windows. None elsewhere or if it can't be read."""
+    if sys.platform != "win32":
+        return None
+    try:
+        import ctypes
+
+        user32 = ctypes.windll.user32  # type: ignore[attr-defined]
+        hwnd = user32.GetForegroundWindow()
+        if not hwnd:
+            return None
+        length = user32.GetWindowTextLengthW(hwnd)
+        buf = ctypes.create_unicode_buffer(length + 1)
+        user32.GetWindowTextW(hwnd, buf, length + 1)
+        return buf.value.strip() or None
+    except Exception:
+        return None
+
+
+def task_context() -> str:
+    """One line of facts for the start of a task. Sent with the user's message, not in the system
+    prompt, so the prompt cache stays warm."""
+    now = time.localtime()
+    parts = [f"Local time: {time.strftime('%A %d %B %Y, %H:%M', now)}"]
+    title = foreground_window_title()
+    if title:
+        parts.append(f"window in front: {title[:120]!r}")
+    return "[JARVIS context: " + "; ".join(parts) + "]"
+
+
+def image_fingerprint(blocks: list[dict] | None) -> str | None:
+    """A short hash of a screenshot's image data, to tell whether the screen changed."""
+    if not blocks:
+        return None
+    try:
+        data = blocks[0]["source"]["data"]
+    except (KeyError, IndexError, TypeError):
+        return None
+    return hashlib.sha1(data.encode() if isinstance(data, str) else data).hexdigest()
+
+
+def action_key(name: str, inp: dict) -> str:
+    """A stable key for 'the same action', ignoring argument order."""
+    try:
+        return name + json.dumps(inp, sort_keys=True, default=str)
+    except Exception:
+        return name + repr(inp)
+
+
+@dataclass
+class Watcher:
+    """Watches one task's actions and produces short notes for the model."""
+
+    max_steps: int = 60
+    last_action: str | None = None
+    repeats: int = 0
+    failures: int = 0
+    last_screen: str | None = None
+    notes: list[str] = field(default_factory=list)
+
+    def start_task(self, screen: str | None = None) -> None:
+        self.last_action, self.repeats, self.failures = None, 0, 0
+        self.last_screen = screen
+        self.notes = []
+
+    # ---- recording -------------------------------------------------------------------------
+
+    def action(self, name: str, inp: dict) -> None:
+        if name in ("screenshot", "zoom", "cursor_position", "wait"):
+            return
+        key = action_key(name, inp)
+        self.repeats = self.repeats + 1 if key == self.last_action else 1
+        self.last_action = key
+        if self.repeats >= REPEAT_LIMIT:
+            self.notes.append(
+                f"You have now done the same action ({name}) {self.repeats} times in a row. It is "
+                "probably not working. Look carefully at the screen and try a different approach, "
+                "or stop and tell the user what is wrong.")
+
+    def step_result(self, failed: bool) -> None:
+        self.failures = self.failures + 1 if failed else 0
+        if self.failures >= FAILURE_LIMIT:
+            self.notes.append(
+                f"{self.failures} steps in a row have failed. Don't keep trying the same thing: "
+                "change approach once more, or stop and explain to the user what went wrong.")
+
+    def screen(self, fingerprint: str | None, acted: bool) -> None:
+        """Call with each new screenshot taken after actions."""
+        if fingerprint and acted and fingerprint == self.last_screen:
+            self.notes.append(
+                "The screen looks exactly the same as before your last actions. They may not have "
+                "worked, or the app may still be loading. Check before you go on, and don't assume "
+                "the step succeeded.")
+        if fingerprint:
+            self.last_screen = fingerprint
+
+    def step(self, step: int) -> None:
+        """Call before each request, with the 0-based step number."""
+        left = self.max_steps - step
+        if left == WRAP_UP_STEPS:
+            self.notes.append(
+                f"Only {left} steps are left for this request. Finish the current step if it is "
+                "nearly done, then stop and report where things stand and what is left to do.")
+
+    # ---- reading ---------------------------------------------------------------------------
+
+    def take_notes(self) -> str | None:
+        """All notes since the last call, as one text, or None."""
+        if not self.notes:
+            return None
+        text = "[JARVIS note: " + " ".join(dict.fromkeys(self.notes)) + "]"
+        self.notes = []
+        return text

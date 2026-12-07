@@ -30,6 +30,7 @@ import pyautogui
 
 from .agent import CONFIRM_TOOL, NOT_EXECUTED, UI, Stopped
 from .computer import Computer, ComputerError, describe_action
+from .guidance import Watcher, image_fingerprint, task_context
 from .prompt import SYSTEM_PROMPT
 
 log = logging.getLogger("jarvis")
@@ -106,7 +107,9 @@ screenshot action just to look again.
   - To open a website use open_url (with browser "edge" if the user wants Microsoft Edge), and \
 to start an app use open_app. Don't click through the Start menu or the taskbar.
   - When you're sure of the next few steps, send several computer calls in one reply (for \
-example click a search box, type the text, press enter). You see the result once, afterwards.
+example click a search box, type the text, press enter). You see the result once, afterwards. \
+Only group steps that don't depend on seeing the result of the one before, and never group a \
+step with confirm_with_user.
 - Look at the new screenshot to check the result before going on.
 - `confirm_with_user` asks the user before a consequential action (see the list above). Call it \
 on its own, and wait for its answer before the committing click or key press.
@@ -169,6 +172,7 @@ class OpenAIJarvis:
     last_call: dict = field(default_factory=dict)
     active_model: str | None = None
     task_index: int | None = None
+    watcher: Watcher = field(default_factory=Watcher)
 
     # ---- helpers -------------------------------------------------------------------------
 
@@ -421,6 +425,7 @@ class OpenAIJarvis:
                     results.append({**out, "content": "The user declined this action. Stop and ask them how to proceed."})
                     continue
                 self.ui.note(f"  · {desc}")
+                self.watcher.action(action, inp)
                 try:
                     if action == "open_url":
                         value = open_url(inp.get("text", ""), inp.get("browser"))
@@ -440,6 +445,8 @@ class OpenAIJarvis:
                 else:
                     if isinstance(value, list):  # screenshot or zoom
                         images = value
+                        if action == "screenshot":
+                            self.watcher.screen(image_fingerprint(value), acted=False)
                         out["content"] = ("Zoomed image attached below." if action == "zoom"
                                           else "Screenshot attached below.")
                     else:
@@ -454,10 +461,13 @@ class OpenAIJarvis:
             else:
                 results.append({**out, "content": f"Error: unknown tool {name!r}. Use computer or confirm_with_user."})
 
+        if any(c.function.name == "computer" for c in tool_calls):
+            self.watcher.step_result(failed)
         if acted and not stopped:
             time.sleep(SETTLE_SECONDS)
             try:
                 images = self.computer.screenshot()
+                self.watcher.screen(image_fingerprint(images), acted=True)
             except Exception as err:
                 self.ui.note(f"    ✗ Could not take a screenshot: {err}")
         return results, images
@@ -470,14 +480,18 @@ class OpenAIJarvis:
         self.stop_event.clear()
         # Send the current screen with the request, so the model needn't spend a request asking.
         try:
-            shot = [self._image_part(b) for b in self.computer.screenshot()]
+            raw = self.computer.screenshot()
         except Exception as err:
             log.warning("No screenshot for the request: %r", err)
-            shot = []
+            raw = []
+        shot = [self._image_part(b) for b in raw]
+        self.watcher.max_steps = self.max_steps
+        self.watcher.start_task(image_fingerprint(raw))
+        text = f"{user_text}\n\n{task_context()}"
         self.task_index = len(self.messages)
-        self.messages.append({"role": "user", "content": [{"type": "text", "text": user_text}, *shot]}
-                             if shot else {"role": "user", "content": user_text})
-        for _ in range(self.max_steps):
+        self.messages.append({"role": "user", "content": [{"type": "text", "text": text}, *shot]}
+                             if shot else {"role": "user", "content": text})
+        for step in range(self.max_steps):
             if self.stop_event.is_set():
                 raise Stopped()
             self._prune_old_screenshots()
@@ -498,11 +512,16 @@ class OpenAIJarvis:
 
             results, images = self._run_tools(calls)
             self.messages.extend(results)
+            self.watcher.step(step + 1)
+            notes = self.watcher.take_notes()
             if images:
+                label = "The screen now:" if len(images) == 1 else "Images:"
                 self.messages.append({"role": "user", "content": [
-                    {"type": "text", "text": "The screen now:" if len(images) == 1 else "Images:"},
+                    {"type": "text", "text": f"{notes}\n\n{label}" if notes else label},
                     *[self._image_part(b) for b in images],
                 ]})
+            elif notes:
+                self.messages.append({"role": "user", "content": notes})
             if self.stop_event.is_set():
                 raise Stopped()
         self.ui.note(f"Stopped after {self.max_steps} steps. Say 'continue' to keep going.")

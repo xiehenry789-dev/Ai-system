@@ -11,14 +11,33 @@ import anthropic
 import pyautogui
 
 from .computer import Computer, ComputerError, describe_action
+from .guidance import Watcher, image_fingerprint, task_context
 from .prompt import SYSTEM_PROMPT
 
 MODEL = "claude-opus-5-5"
-BETAS = [
-    "thinking-display-updates-2026-08-18",  # progress notes between tool calls come back as text
-    "context-management-2025-06-27",  # server-side clearing of old screenshots
-    "server-side-fallback-2026-07-01",  # retry a declined request on a fallback model
-]
+# Models that return their progress notes between tool calls (thinking display "updates"), and
+# models that can retry a declined request on another model server-side. Others, such as Claude
+# Haiku 5.5, get readable thinking summaries and no fallback.
+UPDATES_MODELS = ("claude-opus-5-5", "claude-sonnet-5-5", "claude-fable-5", "claude-mythos-5")
+FALLBACK_MODELS = ("claude-opus-5-5", "claude-opus-5", "claude-sonnet-5-5", "claude-fable-5-1",
+                   "claude-fable-5-2")
+
+
+def request_options(model: str) -> dict:
+    """The model-specific parts of a request, so any current Claude model works."""
+    betas = ["context-management-2025-06-27"]  # server-side clearing of old screenshots
+    options: dict = {}
+    if model.startswith(UPDATES_MODELS):
+        betas.append("thinking-display-updates-2026-08-18")
+        options["thinking"] = {"type": "adaptive", "display": "updates"}
+    else:
+        options["thinking"] = {"type": "adaptive", "display": "summarized"}
+    if model in FALLBACK_MODELS:
+        betas.append("server-side-fallback-2026-07-01")
+        options["fallbacks"] = "default"
+    options["betas"] = betas
+    return options
+
 NOT_EXECUTED = "Not executed: an earlier computer action in this turn failed."
 
 CONFIRM_TOOL = {
@@ -83,28 +102,29 @@ class UI:
 @dataclass
 class Jarvis:
     ui: UI
+    model: str = MODEL
     effort: str = "medium"
     max_steps: int = 60
     client: anthropic.Anthropic = field(default_factory=anthropic.Anthropic)
     computer: Computer = field(default_factory=Computer)
     messages: list[dict] = field(default_factory=list)
     stop_event: threading.Event = field(default_factory=threading.Event)
+    watcher: Watcher = field(default_factory=Watcher)
+    acted_since_screenshot: bool = False
 
     # ---- one model request ---------------------------------------------------------------
 
     def _request(self):
         with self.client.beta.messages.stream(
-            model=MODEL,
+            model=self.model,
             max_tokens=64_000,
             system=SYSTEM_PROMPT,
             tools=TOOLS,
             messages=self.messages,
-            thinking={"type": "adaptive", "display": "updates"},
             output_config={"effort": self.effort},
             context_management=CONTEXT_MANAGEMENT,
-            fallbacks="default",
             cache_control={"type": "ephemeral"},
-            betas=BETAS,
+            **request_options(self.model),
         ) as stream:
             started_text = False
             for event in stream:
@@ -146,8 +166,15 @@ class Jarvis:
                         result.update(content="The user declined this action. Stop and ask them how to proceed.", is_error=True)
                     else:
                         self.ui.note(f"  · {desc}")
+                        self.watcher.action(block.name, block.input)
                         try:
-                            result["content"] = self.computer.run(block.name, block.input)
+                            value = self.computer.run(block.name, block.input)
+                            result["content"] = value
+                            if block.name == "screenshot":
+                                self.watcher.screen(image_fingerprint(value), self.acted_since_screenshot)
+                                self.acted_since_screenshot = False
+                            elif block.name not in ("zoom", "cursor_position", "wait"):
+                                self.acted_since_screenshot = True
                         except pyautogui.FailSafeException:
                             raise
                         except (ComputerError, ValueError, TypeError) as err:
@@ -165,11 +192,17 @@ class Jarvis:
             else:
                 result.update(content=f"Unknown tool {block.name!r}.", is_error=True)
             results.append(result)
+        if any(getattr(b, "toolset_name", None) == "computer" for b in content if b.type == "tool_use"):
+            self.watcher.step_result(failed)
         return results
 
     # ---- one user turn -------------------------------------------------------------------
 
     def handle(self, user_text: str) -> None:
+        self.watcher.max_steps = self.max_steps
+        self.watcher.start_task()
+        self.acted_since_screenshot = True  # the first screenshot is compared with nothing
+        user_text = f"{user_text}\n\n{task_context()}"
         last = self.messages[-1] if self.messages else None
         if last and last["role"] == "user" and isinstance(last["content"], list):
             # After an interruption the last turn holds tool results: add the text to it.
@@ -177,7 +210,7 @@ class Jarvis:
         else:
             self.messages.append({"role": "user", "content": user_text})
         self.stop_event.clear()
-        for _ in range(self.max_steps):
+        for step in range(self.max_steps):
             if self.stop_event.is_set():
                 raise Stopped()
             response = self._request()
@@ -202,7 +235,11 @@ class Jarvis:
                 return
 
             results = self._run_tools(response.content)
-            self.messages.append({"role": "user", "content": results})
+            self.watcher.step(step + 1)
+            notes = self.watcher.take_notes()
+            # A text block after the tool results reaches the model with them, at no extra request.
+            self.messages.append({"role": "user", "content": results + (
+                [{"type": "text", "text": notes}] if notes else [])})
             if self.stop_event.is_set():
                 raise Stopped()
         self.ui.note(f"Stopped after {self.max_steps} steps. Say 'continue' to keep going.")

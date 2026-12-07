@@ -225,6 +225,7 @@ class JarvisApp:
 
         def picked() -> None:
             model.set(model_for(PROVIDERS[choice.get()], self.settings))
+            model_box.config(values=PROVIDERS[choice.get()].model_choices)
 
         for p in PROVIDERS.values():
             tk.Radiobutton(win, text=p.name, value=p.id, variable=choice, command=picked, bg=BG, fg=FG,
@@ -236,7 +237,9 @@ class JarvisApp:
         row = tk.Frame(win, bg=BG)
         row.pack(fill="x", padx=14, pady=(2, 8))
         tk.Label(row, text="Model", bg=BG, fg=DIM).pack(side="left")
-        tk.Entry(row, textvariable=model, width=32).pack(side="left", padx=6)
+        model_box = ttk.Combobox(row, textvariable=model, width=30,
+                                 values=PROVIDERS[choice.get()].model_choices)
+        model_box.pack(side="left", padx=6)
 
         def ok() -> None:
             result.append((PROVIDERS[choice.get()], model.get().strip() or PROVIDERS[choice.get()].model))

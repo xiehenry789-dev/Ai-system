@@ -37,6 +37,11 @@ class Provider:
     # free tier each model has its own limits, so switching keeps a task going.
     fallback_models: tuple[str, ...] = ()
     min_gap: float = 0.0  # seconds between requests to one model, to stay under per-minute limits
+    suggested_models: tuple[str, ...] = ()  # offered in the model list; any name can be typed
+
+    @property
+    def model_choices(self) -> list[str]:
+        return list(dict.fromkeys((self.model, *self.suggested_models, *self.fallback_models)))
 
     @property
     def needs_key(self) -> bool:
@@ -49,7 +54,10 @@ PROVIDERS: dict[str, Provider] = {
         name="Claude (Anthropic) – paid",
         kind="anthropic",
         model="claude-opus-5-5",
-        blurb="The most capable choice. Needs an Anthropic API key with credit on it.",
+        blurb=("The most capable choice. Needs an Anthropic API key with credit on it. Opus 5.5 is "
+               "the strongest; Sonnet 5.5 costs about half as much; Haiku 5.5 is by far the "
+               "cheapest and fine for simple tasks."),
+        suggested_models=("claude-sonnet-5-5", "claude-haiku-5-5"),
         key_user="anthropic-api-key",
         key_env="ANTHROPIC_API_KEY",
         key_help="Paste your Anthropic API key (from console.anthropic.com → API Keys).",
@@ -175,7 +183,7 @@ def make_agent(provider: Provider, key: str | None, ui, model: str | None = None
     if provider.kind == "anthropic":
         from .agent import Jarvis
 
-        return Jarvis(ui=ui, client=client, **kwargs)
+        return Jarvis(ui=ui, client=client, model=model or provider.model, **kwargs)
     from .free_agent import OpenAIJarvis
 
     computer = kwargs.pop("computer", None) or Computer(
