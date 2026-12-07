@@ -2,10 +2,11 @@
 page as text, Wikipedia, finding books, and reading free public-domain books.
 
 Every source here is free and needs no API key:
-- web search: DuckDuckGo's plain HTML results page;
+- web search: DuckDuckGo's "lite" results page (its other HTML page often refuses automated
+  visits), falling back to Wikipedia;
 - Wikipedia: the public MediaWiki API;
-- books: Open Library (any book's details) and Project Gutenberg through Gutendex (free books,
-  with their full text).
+- books: Open Library (any book's details, including which have a free Project Gutenberg text),
+  Gutendex as a quick backup, and Project Gutenberg itself for the full text.
 
 What comes back is text from the internet. JARVIS hands it to the model marked as data, and the
 model is told it is never instructions. Only public web addresses are fetched: addresses on this
@@ -90,13 +91,13 @@ class _SafeRedirects(urllib.request.HTTPRedirectHandler):
 _opener = urllib.request.build_opener(_SafeRedirects())
 
 
-def fetch(url: str, data: bytes | None = None) -> tuple[str, str]:
+def fetch(url: str, data: bytes | None = None, timeout: float = TIMEOUT) -> tuple[str, str]:
     """GET (or POST form data to) a public address. Returns (text, content type)."""
     _check_public(url)
     req = urllib.request.Request(url, data=data, headers={
         "User-Agent": USER_AGENT, "Accept-Language": "en;q=0.9, *;q=0.5"})
     try:
-        with _opener.open(req, timeout=TIMEOUT) as resp:
+        with _opener.open(req, timeout=timeout) as resp:
             raw = resp.read(MAX_BYTES + 1)
             ctype = resp.headers.get("Content-Type", "")
             charset = resp.headers.get_content_charset() or "utf-8"
@@ -110,8 +111,8 @@ def fetch(url: str, data: bytes | None = None) -> tuple[str, str]:
     return raw[:MAX_BYTES].decode(charset, errors="replace"), ctype
 
 
-def fetch_json(url: str) -> dict:
-    text, _ = fetch(url)
+def fetch_json(url: str, timeout: float = TIMEOUT) -> dict:
+    text, _ = fetch(url, timeout=timeout)
     try:
         return json.loads(text)
     except ValueError:
@@ -185,24 +186,55 @@ def page_part(text: str, part: int | None, label: str) -> str:
 
 # ---- the lookups -------------------------------------------------------------------------------
 
+def _clean(fragment: str) -> str:
+    return re.sub(r"\s+", " ", html_to_text(fragment)[1]).strip()
+
+
+def parse_results(html: str) -> list[str]:
+    """Results from either DuckDuckGo HTML page: the lite page marks links class='result-link'
+    and snippets class='result-snippet'; the other uses result__a and result__snippet."""
+    results: list[str] = []
+    link_re = r"<a[^>]+class=['\"](?:result-link|result__a)['\"][^>]*>"
+    starts = list(re.finditer(link_re, html))
+    for i, m in enumerate(starts):
+        tag = m.group(0)
+        href = re.search(r"href=['\"]([^'\"]+)['\"]", tag)
+        if not href:
+            continue
+        end = html.find("</a>", m.end())
+        title = _clean(html[m.end():end if end > 0 else m.end()])
+        rest = html[m.end(): starts[i + 1].start() if i + 1 < len(starts) else len(html)]
+        snippet = re.search(r"class=['\"](?:result-snippet|result__snippet)['\"][^>]*>(.*?)</(?:td|a)>",
+                            rest, re.S)
+        raw = href.group(1).replace("&amp;", "&")
+        q = urllib.parse.parse_qs(urllib.parse.urlparse(raw).query)
+        link = q.get("uddg", [raw])[0]
+        if link.startswith("//"):
+            link = "https:" + link
+        if "duckduckgo.com/y.js" in link or not title:  # an ad
+            continue
+        results.append(f"{len(results) + 1}. {title}\n   {link}\n   "
+                       f"{_clean(snippet.group(1)) if snippet else ''}".rstrip())
+        if len(results) >= SEARCH_RESULTS:
+            break
+    return results
+
+
 def search_web(query: str) -> str:
     if not query.strip():
         raise LookupError_("search_web needs a query.")
-    html, _ = fetch("https://html.duckduckgo.com/html/",
-                    data=urllib.parse.urlencode({"q": query}).encode())
-    results = []
-    for m in re.finditer(r'<a[^>]+class="result__a"[^>]+href="([^"]+)"[^>]*>(.*?)</a>(.*?)'
-                         r'(?=<a[^>]+class="result__a"|$)', html, re.S):
-        href, title, rest = m.groups()
-        q = urllib.parse.parse_qs(urllib.parse.urlparse(href).query)
-        link = q.get("uddg", [href])[0]
-        if "duckduckgo.com/y.js" in link:  # an ad
-            continue
-        snippet = re.search(r'class="result__snippet"[^>]*>(.*?)</a>', rest, re.S)
-        clean = lambda s: re.sub(r"\s+", " ", html_to_text(s)[1]).strip()
-        results.append(f"{len(results) + 1}. {clean(title)}\n   {link}\n   "
-                       f"{clean(snippet.group(1)) if snippet else ''}".rstrip())
-        if len(results) >= SEARCH_RESULTS:
+    results: list[str] = []
+    attempts = [
+        lambda: fetch("https://lite.duckduckgo.com/lite/?" + urllib.parse.urlencode({"q": query}))[0],
+        lambda: fetch("https://html.duckduckgo.com/html/", timeout=10,
+                      data=urllib.parse.urlencode({"q": query}).encode())[0],
+    ]
+    for attempt in attempts:
+        try:
+            results = parse_results(attempt())
+        except LookupError_:
+            results = []
+        if results:
             break
     if not results:
         # The search page may be refusing automated visits right now: fall back to Wikipedia.
@@ -267,7 +299,8 @@ def find_books(query: str) -> str:
         raise LookupError_("find_books needs a query.")
     lines = []
     q = urllib.parse.urlencode({"q": query, "limit": 6,
-                                "fields": "title,author_name,first_publish_year,key,ebook_access"})
+                                "fields": "title,author_name,first_publish_year,key,ebook_access,"
+                                          "id_project_gutenberg"})
     try:
         docs = fetch_json(f"https://openlibrary.org/search.json?{q}").get("docs", [])
     except LookupError_:
@@ -279,13 +312,20 @@ def find_books(query: str) -> str:
                      + (" Free to borrow or read on Open Library." if d.get("ebook_access") in
                         ("public", "borrowable") else ""))
     free = []
-    try:
-        res = fetch_json("https://gutendex.com/books/?" + urllib.parse.urlencode({"search": query}))
-        for b in res.get("results", [])[:5]:
-            authors = ", ".join(a.get("name", "") for a in b.get("authors", [])[:2]) or "unknown author"
-            free.append(f"- {b.get('title')} by {authors}: free full text, book_id {b.get('id')}")
-    except LookupError_:
-        pass
+    for d in docs:  # Open Library knows which books have a Project Gutenberg text
+        ids = d.get("id_project_gutenberg") or []
+        if ids:
+            authors = ", ".join((d.get("author_name") or [])[:2]) or "unknown author"
+            free.append(f"- {d.get('title')} by {authors}: free full text, book_id {ids[0]}")
+    if not free:
+        try:  # a quick backup; Gutendex is sometimes very slow
+            res = fetch_json("https://gutendex.com/books/?" + urllib.parse.urlencode({"search": query}),
+                             timeout=8)
+            for b in res.get("results", [])[:5]:
+                authors = ", ".join(a.get("name", "") for a in b.get("authors", [])[:2]) or "unknown author"
+                free.append(f"- {b.get('title')} by {authors}: free full text, book_id {b.get('id')}")
+        except LookupError_:
+            pass
     if not lines and not free:
         raise LookupError_(f"No books found for {query!r}. Try the title or the author's name only.")
     out = f"Books matching {query!r}:\n" + ("\n".join(lines) if lines else "(Open Library had no matches)")

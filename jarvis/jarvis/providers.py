@@ -36,7 +36,8 @@ class Provider:
     # Other models to switch to when the chosen one is busy or out of free quota. On Google's
     # free tier each model has its own limits, so switching keeps a task going.
     fallback_models: tuple[str, ...] = ()
-    min_gap: float = 0.0  # seconds between requests to one model, to stay under per-minute limits
+    min_gap: float = 0.0  # shortest time between two requests to one model, in seconds
+    rpm: int = 0  # most requests to one model per minute (0: no limit), to stay under free limits
     suggested_models: tuple[str, ...] = ()  # offered in the model list; any name can be typed
 
     @property
@@ -78,7 +79,8 @@ PROVIDERS: dict[str, Provider] = {
         image_format="JPEG",
         fallback_models=("gemini-3.6-flash", "gemini-3.5-flash", "gemini-3.5-flash-lite",
                          "gemini-3.1-flash-lite"),
-        min_gap=4.0,
+        min_gap=1.0,
+        rpm=10,
     ),
     "ollama": Provider(
         id="ollama",
@@ -171,7 +173,7 @@ def make_client(provider: Provider, key: str | None):
 
     # The agent retries itself and says so in the chat, so the app never looks frozen. A local
     # model can be slow to load the first time, so Ollama gets longer.
-    timeout = 300.0 if provider.id == "ollama" else 90.0
+    timeout = 300.0 if provider.id == "ollama" else 60.0
     return openai.OpenAI(api_key=key or "not-needed", base_url=provider.base_url,
                          max_retries=0, timeout=timeout)
 

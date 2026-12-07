@@ -31,17 +31,20 @@ import pyautogui
 from .agent import CONFIRM_TOOL, NOT_EXECUTED, UI, Stopped
 from . import knowledge
 from .computer import Computer, ComputerError, describe_action
-from .guidance import Watcher, image_fingerprint, task_context
+from .guidance import Watcher, image_fingerprint, plain_lookup, plain_step, task_context
 from .prompt import SYSTEM_PROMPT
 
 log = logging.getLogger("jarvis")
 
 GRID = 1000
 MAX_WAIT = 180.0  # longest JARVIS waits in one step for a model to come free before giving up
-BUSY_COOLDOWN = 60.0  # after a busy/timeout error, leave that model alone this long
+BUSY_COOLDOWN = 300.0  # after a busy/timeout error, stay on the next model this long
 SIGNATURE_DUMMY = "skip_thought_signature_validator"  # Google's documented value for foreign history
 KEEP_SCREENSHOTS = 2  # older screenshots are removed from the conversation to save the quota
-SETTLE_SECONDS = 0.6  # wait after acting so the screenshot shows the result
+# After acting, JARVIS waits until the screen stops changing (min, max seconds) before it takes
+# the screenshot, so the model sees the result without long fixed pauses.
+SETTLE = (0.3, 2.0)
+SETTLE_OPEN = (1.0, 6.0)  # opening a website or app
 
 ACTIONS = [
     "screenshot", "left_click", "double_click", "triple_click", "right_click", "middle_click",
@@ -203,7 +206,6 @@ def open_url(url: str, browser: str | None, new_window: bool = False) -> str:
         os.startfile("microsoft-edge:" + url)  # type: ignore[attr-defined]
     elif not webbrowser.open(url, new=1 if new_window else 2):
         raise ComputerError("No web browser could be opened")
-    time.sleep(2.5)  # let the page start loading before the screenshot
     where = " in a new window" if command else (" (as a new tab; a new window wasn't possible)"
                                                 if new_window else "")
     return (f"Opened {url}{where}. Look at the new screenshot: if the page is showing, this part "
@@ -217,11 +219,10 @@ def open_app(name: str) -> str:
     if sys.platform != "win32":
         raise ComputerError("open_app works on Windows only. Use the screen instead.")
     pyautogui.press("win")
-    time.sleep(0.8)
-    pyautogui.write(name, interval=0.02)
-    time.sleep(1.2)  # let Windows search find it
+    time.sleep(0.6)
+    pyautogui.write(name, interval=0.01)
+    time.sleep(1.0)  # let Windows search find it
     pyautogui.press("enter")
-    time.sleep(2.0)
     return "OK"
 
 
@@ -242,6 +243,7 @@ class OpenAIJarvis:
     cooldown: dict = field(default_factory=dict)
     dead: set = field(default_factory=set)
     last_call: dict = field(default_factory=dict)
+    call_times: dict = field(default_factory=dict)  # model -> times of recent requests
     active_model: str | None = None
     task_index: int | None = None
     watcher: Watcher = field(default_factory=Watcher)
@@ -365,9 +367,20 @@ class OpenAIJarvis:
                 call.setdefault("extra_content", {}).setdefault("google", {})["thought_signature"] = SIGNATURE_DUMMY
 
     def _pace(self, model: str) -> None:
-        gap = getattr(self.provider, "min_gap", 0.0) - (time.monotonic() - self.last_call.get(model, -1e9))
+        """Stay under the per-minute limit without pausing when there's room: requests go out at
+        once until `rpm` have been sent to this model in the last minute, then JARVIS waits."""
+        now = time.monotonic()
+        gap = getattr(self.provider, "min_gap", 0.0) - (now - self.last_call.get(model, -1e9))
+        rpm = getattr(self.provider, "rpm", 0)
+        if rpm:
+            recent = [t for t in self.call_times.get(model, []) if now - t < 60.0]
+            self.call_times[model] = recent
+            if len(recent) >= rpm:
+                gap = max(gap, 60.0 - (now - recent[-rpm]) + 0.2)
+                self.ui.note(f"  Pausing {round(gap)} s to stay under the free per-minute limit…")
         if gap > 0:
             self._sleep(gap)
+        self.call_times.setdefault(model, []).append(time.monotonic())
 
     def _request(self, messages: list[dict] | None = None, effort: str | None = None):
         import openai
@@ -479,6 +492,7 @@ class OpenAIJarvis:
         results: list[dict] = []
         images: list[dict] = []
         acted = False
+        opened = False
         failed = False
         stopped = False
         for call in tool_calls:
@@ -522,9 +536,10 @@ class OpenAIJarvis:
                         results.append({**out, "content": refusal})
                         failed = True  # run nothing else from this reply
                         continue
-                self.ui.note(f"  · {desc}")
+                self.ui.doing(plain_step(action, inp))
                 self.watcher.action(action, inp)
                 try:
+                    opened = opened or action in ("open_url", "open_app")
                     if action == "open_url":
                         value = open_url(inp.get("text", ""), inp.get("browser"), inp.get("new_window", False))
                     elif action == "open_app":
@@ -557,7 +572,7 @@ class OpenAIJarvis:
                 verdict = "approved" if approved else "denied"
                 results.append({**out, "content": verdict + (f". User note: {note}" if note else "")})
             elif name == "research":
-                self.ui.note(f"  · {knowledge.describe(args)}")
+                self.ui.doing(plain_lookup(args))
                 results.append({**out, "content": knowledge.run(args)})
             else:
                 results.append({**out, "content": f"Error: unknown tool {name!r}. Use computer, confirm_with_user or research."})
@@ -565,7 +580,8 @@ class OpenAIJarvis:
         if any(c.function.name == "computer" for c in tool_calls):
             self.watcher.step_result(failed)
         if acted and not stopped:
-            time.sleep(SETTLE_SECONDS)
+            low, high = SETTLE_OPEN if opened else SETTLE
+            self.computer.settle(low, high)
             try:
                 images = self.computer.screenshot()
                 self.watcher.screen(image_fingerprint(images), acted=True)
@@ -598,7 +614,7 @@ class OpenAIJarvis:
                 raise Stopped()
             self._prune_old_screenshots()
             self._prune_old_lookups()
-            self.ui.note("  … thinking")
+            self.ui.doing("Thinking…" if step == 0 else "Checking the result…")
             choice = self._request()
             message = choice.message
             self.messages.append(self._assistant_dict(message))

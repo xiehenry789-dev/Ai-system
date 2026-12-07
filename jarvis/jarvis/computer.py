@@ -187,6 +187,28 @@ class Computer:
             },
         }
 
+    def settle(self, min_wait: float = 0.3, max_wait: float = 2.0, step: float = 0.25) -> float:
+        """Wait until the screen stops changing (a page has loaded, a window has opened), at least
+        min_wait and at most max_wait seconds. Much faster than a fixed long pause when the app is
+        quick, and still patient when it's slow. Returns the seconds waited."""
+        start = time.monotonic()
+        time.sleep(min_wait)
+        previous = None
+        while True:
+            try:
+                thumb = self._grab().convert("L").resize((96, 54))
+            except Exception:
+                break
+            if previous is not None:
+                diff = sum(abs(a - b) for a, b in zip(thumb.getdata(), previous.getdata()))
+                if diff / (96 * 54) < 1.5:  # practically still: a blinking cursor is fine
+                    break
+            previous = thumb
+            if time.monotonic() - start + step > max_wait:
+                break
+            time.sleep(step)
+        return time.monotonic() - start
+
     def screenshot(self) -> list[dict]:
         img = self._grab().resize((self.image_w, self.image_h), Image.LANCZOS)
         return [self._image_block(img)]

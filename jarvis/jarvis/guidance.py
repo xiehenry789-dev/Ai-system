@@ -182,3 +182,68 @@ class Watcher:
         text = "[JARVIS note: " + " ".join(dict.fromkeys(self.notes)) + "]"
         self.notes = []
         return text
+
+
+# ---- saying what JARVIS is doing, in plain words ---------------------------------------------
+
+def _host(url: str) -> str:
+    t = target_key(url)
+    return t.split("/")[0] or url
+
+
+def _keys(text: str) -> str:
+    return "+".join(p.strip().capitalize() if len(p.strip()) > 1 else p.strip().upper()
+                    for p in str(text or "").split("+") if p.strip())
+
+
+def plain_step(name: str, inp: dict) -> str:
+    """'Opening youtube.com…', 'Typing "hello"…' and so on, for the chat and the status bar."""
+    inp = inp or {}
+    text = str(inp.get("text") or "")
+    if name == "open_url":
+        where = " in a new window" if inp.get("new_window") else ""
+        return f"Opening {_host(text)}{where}…"
+    if name == "open_app":
+        return f"Starting {text}…"
+    if name == "type":
+        shown = text if len(text) <= 40 else text[:37] + "…"
+        return f"Typing “{shown}”…"
+    if name in ("key", "hold_key"):
+        return f"Pressing {_keys(text)}…"
+    if name == "scroll":
+        return f"Scrolling {inp.get('scroll_direction') or 'down'}…"
+    if name in ("left_click", "double_click", "triple_click", "right_click", "middle_click"):
+        kind = {"left_click": "Clicking", "double_click": "Double-clicking",
+                "triple_click": "Selecting a line", "right_click": "Right-clicking",
+                "middle_click": "Middle-clicking"}[name]
+        return f"{kind}{' with ' + _keys(text) if text else ''}…"
+    if name == "left_click_drag":
+        return "Dragging…"
+    if name == "mouse_move":
+        return "Moving the mouse…"
+    if name == "zoom":
+        return "Taking a closer look…"
+    if name == "screenshot":
+        return "Looking at the screen…"
+    if name == "wait":
+        return "Waiting for the screen to catch up…"
+    return f"{name.replace('_', ' ').capitalize()}…"
+
+
+def plain_lookup(args: dict) -> str:
+    args = args or {}
+    action = args.get("action")
+    query = str(args.get("query") or "")[:60]
+    part = args.get("part")
+    more = f" (part {part})" if part and part != 1 else ""
+    if action == "search_web":
+        return f"Searching the web for “{query}”…"
+    if action == "read_page":
+        return f"Reading {_host(str(args.get('url') or query))}{more}…"
+    if action == "wikipedia":
+        return f"Looking up “{query}” on Wikipedia{more}…"
+    if action == "find_books":
+        return f"Looking for books: “{query}”…"
+    if action == "read_book":
+        return f"Reading book #{args.get('book_id')}{more}…"
+    return "Looking something up…"

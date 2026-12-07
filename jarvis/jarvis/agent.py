@@ -12,7 +12,7 @@ import pyautogui
 
 from . import knowledge
 from .computer import Computer, ComputerError, describe_action
-from .guidance import Watcher, image_fingerprint, task_context
+from .guidance import Watcher, image_fingerprint, plain_lookup, plain_step, task_context
 from .prompt import SYSTEM_PROMPT
 
 MODEL = "claude-opus-5-5"
@@ -105,6 +105,13 @@ class UI:
     note: Callable[[str], None]  # progress notes and action log lines
     confirm: Callable[[str, str], tuple[bool, str]]  # (action, details) -> (approved, note)
     approve_action: Callable[[str], bool] | None = None  # set in step-by-step mode
+    status: Callable[[str], None] | None = None  # one short line: what JARVIS is doing right now
+
+    def doing(self, text: str) -> None:
+        """Show what JARVIS is doing now, in plain words, in the chat and the status bar."""
+        self.note(f"  {text}")
+        if self.status:
+            self.status(text)
 
 
 @dataclass
@@ -188,7 +195,7 @@ class Jarvis:
                         stopped = True
                         result.update(content="The user declined this action. Stop and ask them how to proceed.", is_error=True)
                     else:
-                        self.ui.note(f"  · {desc}")
+                        self.ui.doing(plain_step(block.name, block.input))
                         self.watcher.action(block.name, block.input)
                         try:
                             value = self.computer.run(block.name, block.input)
@@ -214,7 +221,7 @@ class Jarvis:
                 result["content"] = verdict + (f". User note: {note}" if note else "")
             elif block.name == "research":
                 inp = block.input if isinstance(block.input, dict) else {}
-                self.ui.note(f"  · {knowledge.describe(inp)}")
+                self.ui.doing(plain_lookup(inp))
                 result["content"] = knowledge.run(inp)
             else:
                 result.update(content=f"Unknown tool {block.name!r}.", is_error=True)
@@ -247,7 +254,7 @@ class Jarvis:
 
             for block in response.content:
                 if block.type == "thinking" and getattr(block, "thinking", ""):
-                    self.ui.note(f"  … {block.thinking.strip()}")
+                    self.ui.doing(block.thinking.strip())
                 elif block.type == "fallback":
                     self.ui.note(f"  (answered by {block.to.model} after a decline)")
 

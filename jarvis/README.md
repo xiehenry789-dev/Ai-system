@@ -55,6 +55,13 @@ DuckDuckGo, Wikipedia, Open Library and Gutendex. Each lookup is one extra step 
 JARVIS reads only public websites, never addresses on your computer or home network, and it
 treats what it reads as information, not instructions.
 
+## Seeing what it's doing
+
+While it works, JARVIS says each step in plain words ("Opening youtube.com in a new window…",
+"Searching the web for “weather”…") in the chat. When its window is hidden, the same line shows
+in a small status bar near the bottom-right corner of the screen. Clicks pass straight through
+the bar. Turn it off under **Settings → Show what JARVIS is doing while its window is hidden**.
+
 ## Watch mode (optional, in the desktop app)
 
 Tick **Watch & comment** and JARVIS glances at your screen now and then. It says something only

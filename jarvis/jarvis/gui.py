@@ -31,6 +31,63 @@ logging.basicConfig(
 log = logging.getLogger("jarvis")
 
 
+# ---- the status bar shown while the main window is hidden ------------------------------------
+
+class StatusBar:
+    """A small always-on-top line near the bottom-right corner saying what JARVIS is doing.
+
+    Mouse clicks go straight through it (on Windows), so JARVIS can't click it by mistake and it
+    never takes the keyboard focus from the app JARVIS is working in."""
+
+    def __init__(self, root: tk.Tk) -> None:
+        self.win = tk.Toplevel(root)
+        self.win.withdraw()
+        self.win.overrideredirect(True)
+        self.win.attributes("-topmost", True)
+        try:
+            self.win.attributes("-alpha", 0.9)
+        except tk.TclError:
+            pass
+        self.win.configure(bg=PANEL, highlightthickness=1, highlightbackground=ACCENT)
+        tk.Label(self.win, text="JARVIS", fg=ACCENT, bg=PANEL,
+                 font=("Segoe UI", 9, "bold")).pack(side="left", padx=(10, 6), pady=6)
+        self.label = tk.Label(self.win, text="", fg=FG, bg=PANEL, font=("Segoe UI", 9), anchor="w")
+        self.label.pack(side="left", padx=(0, 10), pady=6)
+        self.visible = False
+        self._click_through()
+
+    def _click_through(self) -> None:
+        if sys.platform != "win32":
+            return
+        try:
+            import ctypes
+
+            self.win.update_idletasks()
+            hwnd = ctypes.windll.user32.GetParent(self.win.winfo_id()) or self.win.winfo_id()
+            GWL_EXSTYLE, LAYERED, TRANSPARENT, TOOLWINDOW, NOACTIVATE = -20, 0x80000, 0x20, 0x80, 0x8000000
+            style = ctypes.windll.user32.GetWindowLongW(hwnd, GWL_EXSTYLE)
+            ctypes.windll.user32.SetWindowLongW(hwnd, GWL_EXSTYLE,
+                                                style | LAYERED | TRANSPARENT | TOOLWINDOW | NOACTIVATE)
+        except Exception:
+            log.exception("Could not make the status bar click-through")
+
+    def show(self, text: str) -> None:
+        text = " ".join(text.split())
+        self.label.config(text=text if len(text) <= 70 else text[:67] + "…")
+        self.win.update_idletasks()
+        w, h = self.win.winfo_reqwidth(), self.win.winfo_reqheight()
+        sw, sh = self.win.winfo_screenwidth(), self.win.winfo_screenheight()
+        self.win.geometry(f"+{sw - w - 16}+{sh - h - 64}")  # above the taskbar
+        if not self.visible:
+            self.win.deiconify()
+            self.visible = True
+
+    def hide(self) -> None:
+        if self.visible:
+            self.win.withdraw()
+            self.visible = False
+
+
 # ---- the window -------------------------------------------------------------------------------
 
 BG = "#0f172a"
@@ -66,6 +123,7 @@ class JarvisApp:
 
         self._build_menu()
         self._build_widgets()
+        self.status_bar = StatusBar(root)
         root.protocol("WM_DELETE_WINDOW", self.on_close)
         root.after(50, self._drain)
         root.after(100, self._start)
@@ -80,6 +138,10 @@ class JarvisApp:
         settings.add_command(label="AI service (free or paid)…", command=self.choose_provider)
         settings.add_command(label="Change API key…", command=self.change_key)
         settings.add_command(label="Forget API key", command=self.remove_key)
+        settings.add_separator()
+        self.bar_var = tk.BooleanVar(value=self.settings.get("status_bar", True))
+        settings.add_checkbutton(label="Show what JARVIS is doing while its window is hidden",
+                                 variable=self.bar_var, command=self._toggle_bar)
         settings.add_separator()
         settings.add_command(label="Open log folder", command=lambda: self._open(app_dir()))
         bar.add_cascade(label="Settings", menu=settings)
@@ -188,6 +250,7 @@ class JarvisApp:
 
         ui = UI(say=lambda t: self.events.put(("say", t)),
                 note=lambda t: self.events.put(("note", t)),
+                status=lambda t: self.events.put(("status", t)),
                 confirm=self._confirm_from_worker,
                 approve_action=self._approve_from_worker)
         try:
@@ -324,6 +387,11 @@ class JarvisApp:
                     reply.put(ok)
                 elif kind == "done":
                     self._finish(item[1])
+                elif kind == "status":  # what JARVIS is doing right now
+                    if self._busy():
+                        self.status.config(text=item[1])
+                        if self.bar_var.get() and self.root.state() == "iconic":
+                            self.status_bar.show(item[1])
                 elif kind == "aside":  # watch mode has something to say
                     if self.jarvis:
                         self.jarvis.aside = item[1]
@@ -360,6 +428,7 @@ class JarvisApp:
             self.root.iconify()
 
     def _show(self) -> None:
+        self.status_bar.hide()
         self.root.deiconify()
         self.root.lift()
 
@@ -416,6 +485,7 @@ class JarvisApp:
         self.events.put(("done", outcome))
 
     def _finish(self, outcome: str | None) -> None:
+        self.status_bar.hide()
         self._show()
         if outcome:
             self._write("\n" + outcome + "\n", "warn")
@@ -441,6 +511,12 @@ class JarvisApp:
 
     def _busy(self) -> bool:
         return bool(self.worker and self.worker.is_alive())
+
+    def _toggle_bar(self) -> None:
+        self.settings["status_bar"] = self.bar_var.get()
+        self._save_settings()
+        if not self.bar_var.get():
+            self.status_bar.hide()
 
     # -- watch mode --
 
