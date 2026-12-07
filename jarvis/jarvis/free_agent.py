@@ -40,6 +40,8 @@ GRID = 1000
 MAX_WAIT = 180.0  # longest JARVIS waits in one step for a model to come free before giving up
 BUSY_COOLDOWN = 300.0  # after a busy/timeout error, stay on the next model this long
 SIGNATURE_DUMMY = "skip_thought_signature_validator"  # Google's documented value for foreign history
+UNKNOWN_SPEED = 12.0  # assumed seconds per answer for a model JARVIS hasn't timed yet
+RECENT_FAIL = 15 * 60  # a timeout or "busy" within this many seconds counts against a model
 KEEP_SCREENSHOTS = 2  # older screenshots are removed from the conversation to save the quota
 # After acting, JARVIS waits until the screen stops changing (min, max seconds) before it takes
 # the screenshot, so the model sees the result without long fixed pauses.
@@ -226,6 +228,55 @@ def open_app(name: str) -> str:
     return "OK"
 
 
+class ModelStats:
+    """How fast each model has been answering, and when it last failed, saved between runs so
+    JARVIS starts each session on the model that has actually been quick (on the free tier the
+    newest model is often the slowest or the most overloaded)."""
+
+    def __init__(self, path=None) -> None:
+        self.path = path
+        self.data: dict = {}
+        if path:
+            try:
+                self.data = json.loads(path.read_text(encoding="utf-8"))
+            except Exception:
+                self.data = {}
+
+    def _save(self) -> None:
+        if self.path:
+            try:
+                self.path.write_text(json.dumps(self.data, indent=1), encoding="utf-8")
+            except Exception:
+                log.exception("Could not save model stats")
+
+    def answered(self, model: str, seconds: float) -> None:
+        d = self.data.setdefault(model, {})
+        d["ema"] = round(seconds if "ema" not in d else 0.6 * d["ema"] + 0.4 * seconds, 2)
+        d["ok"] = d.get("ok", 0) + 1
+        self._save()
+
+    def failed(self, model: str) -> None:
+        d = self.data.setdefault(model, {})
+        d["fails"] = d.get("fails", 0) + 1
+        d["last_fail"] = time.time()
+        self._save()
+
+    def score(self, model: str) -> float:
+        """Expected seconds to get an answer: lower is better."""
+        d = self.data.get(model, {})
+        score = d.get("ema", UNKNOWN_SPEED)
+        if time.time() - d.get("last_fail", 0) < RECENT_FAIL:
+            score += 45.0  # it timed out or was busy recently
+        return score
+
+    def timeout(self, model: str, ceiling: float) -> float:
+        """How long to wait for this model before trying the next one."""
+        d = self.data.get(model, {})
+        if "ema" not in d:
+            return min(ceiling, 40.0)
+        return min(ceiling, max(20.0, d["ema"] * 3 + 5))
+
+
 @dataclass
 class OpenAIJarvis:
     ui: UI
@@ -246,6 +297,8 @@ class OpenAIJarvis:
     call_times: dict = field(default_factory=dict)  # model -> times of recent requests
     active_model: str | None = None
     task_index: int | None = None
+    stats: ModelStats = field(default_factory=ModelStats)
+    request_lock: threading.Lock = field(default_factory=threading.Lock)  # one request at a time
     watcher: Watcher = field(default_factory=Watcher)
     aside: str | None = None  # what watch mode last said, so "yes, do it" makes sense
 
@@ -347,9 +400,21 @@ class OpenAIJarvis:
         m = re.search(r"retry(?:Delay)?\D{0,12}?(\d+(?:\.\d+)?)\s*s", text, re.I)
         return min(float(m.group(1)) + 1 if m else 30.0, 120.0)
 
+    def _timeout(self, model: str) -> float:
+        ceiling = getattr(self.client, "timeout", None)
+        ceiling = float(ceiling) if isinstance(ceiling, (int, float)) else 60.0
+        if self.provider.id == "ollama":
+            return ceiling  # a local model can be slow to load; never cut it short
+        return self.stats.timeout(model, ceiling)
+
     def _models(self) -> list[str]:
         fallbacks = getattr(self.provider, "fallback_models", ()) or ()
-        return [self.model] + [m for m in fallbacks if m != self.model]
+        models = [self.model] + [m for m in fallbacks if m != self.model]
+        if getattr(self.provider, "fastest_first", False):
+            # Quickest recent answers first; the chosen model wins ties.
+            order = {m: i for i, m in enumerate(models)}
+            models.sort(key=lambda m: (self.stats.score(m), order[m]))
+        return models
 
     def _pick_model(self) -> str | None:
         now = time.monotonic()
@@ -421,11 +486,14 @@ class OpenAIJarvis:
             self.last_call[model] = started
             log.info("Request to %s (%s), %d messages", label, model, len(messages))
             try:
-                response = self.client.chat.completions.create(
-                    model=model,
-                    messages=messages,
-                    **extra,
-                )
+                with self.request_lock:  # a watch-mode look and a task never ask at the same time
+                    started = time.monotonic()
+                    response = self.client.chat.completions.create(
+                        model=model,
+                        messages=messages,
+                        timeout=self._timeout(model),
+                        **extra,
+                    )
             except openai.RateLimitError as err:
                 last_err = err
                 wait = self._rate_limit_wait(err)
@@ -447,6 +515,7 @@ class OpenAIJarvis:
             except (openai.APITimeoutError, openai.APIConnectionError, openai.InternalServerError) as err:
                 last_err = err
                 log.warning("%s busy or not answering: %r", model, err)
+                self.stats.failed(model)
                 if self.provider.id == "ollama":
                     raise  # a local server that isn't answering won't start answering by waiting
                 self.cooldown[model] = time.monotonic() + (BUSY_COOLDOWN if can_switch else 10.0)
@@ -460,7 +529,9 @@ class OpenAIJarvis:
                     continue
                 raise
             else:
-                log.info("Answer from %s in %.1fs", model, time.monotonic() - started)
+                took = time.monotonic() - started
+                log.info("Answer from %s in %.1fs", model, took)
+                self.stats.answered(model, took)
                 if not response.choices:
                     raise RuntimeError("The AI service sent back an empty reply. Try again.")
                 return response.choices[0]

@@ -28,6 +28,10 @@ Google's free limits can't be turned off, but JARVIS works around them:
 - It uses fewer requests per task: it opens websites and apps in one step, sends the screen
   with each request, and does several sure steps at once.
 
+JARVIS times how fast each free model answers and remembers it between runs, so it starts with
+the one that's been quickest and gives up sooner on one that's overloaded. Only one request goes
+to Google at a time (a Watch mode look waits for a task, and the other way round).
+
 If every model is at its limit, JARVIS says so. Wait a few minutes. If it keeps happening,
 today's free limits are used up, and they reset at midnight US Pacific time.
 

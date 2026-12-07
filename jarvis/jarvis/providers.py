@@ -39,6 +39,7 @@ class Provider:
     min_gap: float = 0.0  # shortest time between two requests to one model, in seconds
     rpm: int = 0  # most requests to one model per minute (0: no limit), to stay under free limits
     suggested_models: tuple[str, ...] = ()  # offered in the model list; any name can be typed
+    fastest_first: bool = False  # try the model that has been answering quickest first
 
     @property
     def model_choices(self) -> list[str]:
@@ -81,6 +82,7 @@ PROVIDERS: dict[str, Provider] = {
                          "gemini-3.1-flash-lite"),
         min_gap=1.0,
         rpm=10,
+        fastest_first=True,
     ),
     "ollama": Provider(
         id="ollama",
@@ -190,8 +192,11 @@ def make_agent(provider: Provider, key: str | None, ui, model: str | None = None
 
     computer = kwargs.pop("computer", None) or Computer(
         max_edge=provider.max_edge, max_tokens=10**9, image_format=provider.image_format)
+    from .free_agent import ModelStats
+
+    stats = kwargs.pop("stats", None) or ModelStats(app_dir() / f"model_stats_{provider.id}.json")
     return OpenAIJarvis(ui=ui, client=client, model=model or provider.model, provider=provider,
-                        computer=computer, **kwargs)
+                        computer=computer, stats=stats, **kwargs)
 
 
 def friendly_error(err: Exception, provider: Provider) -> str | None:

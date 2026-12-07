@@ -110,6 +110,8 @@ class JarvisApp:
         self.provider: Provider | None = PROVIDERS.get(self.settings.get("provider", ""))
         self.companion = Companion(ObservationLog(app_dir() / "observations.jsonl"), self.settings)
         self.side_worker: threading.Thread | None = None  # watch-mode looks and daily reports
+        if self.companion.enabled:  # first look a few minutes after start, not during start-up
+            self.companion.last_look = self.companion.clock() - max(0, self.companion.interval * 60 - 180)
 
         root.title(APP_NAME)
         root.geometry("560x680")
