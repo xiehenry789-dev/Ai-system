@@ -55,6 +55,22 @@ DuckDuckGo, Wikipedia, Open Library and Gutendex. Each lookup is one extra step 
 JARVIS reads only public websites, never addresses on your computer or home network, and it
 treats what it reads as information, not instructions.
 
+## JARVIS on your desktop
+
+JARVIS lives on your desktop as a small round orb (bottom-right; drag it anywhere). Its ring is
+blue when it's free, pulses amber while it works, and shows a violet eye while Watch mode is on.
+
+- **Click the orb, or press Ctrl+Alt+J anywhere**, to ask something in a small box. The answer
+  appears in a text bubble by the orb, so you don't need speakers, and the big window stays out
+  of the way.
+- **Double-click the orb** to open the full window. **Right-click it** for a menu: ask, open,
+  Watch & comment, hide the orb for an hour, quit.
+- Closing the window keeps JARVIS running as the orb. Quit from the orb's menu.
+- **Settings → Start JARVIS with Windows** (off until you turn it on) starts it at sign-in as
+  just the orb. **Settings → Show the JARVIS orb on the desktop** turns the orb off.
+- While JARVIS works, clicks pass straight through the orb and its bubble, so it can't click
+  itself by mistake.
+
 ## Seeing what it's doing
 
 While it works, JARVIS says each step in plain words ("Opening youtube.com in a new window…",

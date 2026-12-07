@@ -1,0 +1,368 @@
+"""JARVIS on the desktop: a small floating orb that's always there, speech bubbles, a quick-ask
+box, a global keyboard shortcut, and an optional start with Windows.
+
+- The orb sits in a corner of the screen (drag it anywhere). Its ring shows what JARVIS is doing:
+  calm blue when idle, a pulsing amber ring while working, a violet eye while Watch mode is on.
+- Click the orb (or press Ctrl+Alt+J anywhere) to ask JARVIS something in a small box. Double-click
+  it to open the full window. Right-click it for a menu (open, ask, watch mode, hide, quit).
+- JARVIS talks back in a text bubble next to the orb, so no speakers are needed.
+- While JARVIS is working, the orb and the bubble let clicks pass straight through them (on
+  Windows), so JARVIS can't click its own orb, and they never take focus from the app it's using.
+
+Everything is plain Tkinter and the Windows API through ctypes, so nothing new to install.
+"""
+
+from __future__ import annotations
+
+import logging
+import os
+import subprocess
+import sys
+import threading
+import tkinter as tk
+from pathlib import Path
+from typing import Callable
+
+log = logging.getLogger("jarvis")
+
+BG = "#0f172a"
+PANEL = "#111827"
+FG = "#e5e7eb"
+DIM = "#94a3b8"
+ACCENT = "#38bdf8"
+WORK = "#fbbf24"
+WATCH = "#a78bfa"
+KEY = "#010203"  # drawn as transparent around the round orb on Windows
+
+ORB = 58  # size in pixels
+HOTKEY_TEXT = "Ctrl+Alt+J"
+
+# Windows extended window styles
+GWL_EXSTYLE, WS_EX_LAYERED, WS_EX_TRANSPARENT, WS_EX_TOOLWINDOW, WS_EX_NOACTIVATE = (
+    -20, 0x80000, 0x20, 0x80, 0x8000000)
+
+
+def _hwnd(win: tk.Misc) -> int | None:
+    if sys.platform != "win32":
+        return None
+    import ctypes
+
+    win.update_idletasks()
+    return ctypes.windll.user32.GetParent(win.winfo_id()) or win.winfo_id()
+
+
+def set_click_through(win: tk.Misc, on: bool, no_activate: bool = True) -> None:
+    """Let mouse clicks pass through a window (Windows only; ignored elsewhere)."""
+    hwnd = _hwnd(win)
+    if not hwnd:
+        return
+    try:
+        import ctypes
+
+        style = ctypes.windll.user32.GetWindowLongW(hwnd, GWL_EXSTYLE)
+        style |= WS_EX_LAYERED | WS_EX_TOOLWINDOW | (WS_EX_NOACTIVATE if no_activate else 0)
+        style = style | WS_EX_TRANSPARENT if on else style & ~WS_EX_TRANSPARENT
+        ctypes.windll.user32.SetWindowLongW(hwnd, GWL_EXSTYLE, style)
+    except Exception:
+        log.exception("Could not change click-through")
+
+
+class Hotkey:
+    """A system-wide keyboard shortcut (Ctrl+Alt+J) on Windows. Calls `on_press` from its own
+    thread, so the callback should only post to the app's queue."""
+
+    MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, WM_HOTKEY = 0x1, 0x2, 0x4000, 0x0312
+
+    def __init__(self, on_press: Callable[[], None], key: str = "J") -> None:
+        self.on_press, self.key = on_press, key
+        self.ok = False
+        if sys.platform == "win32":
+            threading.Thread(target=self._loop, daemon=True, name="jarvis-hotkey").start()
+
+    def _loop(self) -> None:
+        import ctypes
+        from ctypes import wintypes
+
+        user32 = ctypes.windll.user32
+        if not user32.RegisterHotKey(None, 1, self.MOD_CONTROL | self.MOD_ALT | self.MOD_NOREPEAT,
+                                     ord(self.key)):
+            log.warning("Could not register the %s shortcut (another app may use it)", HOTKEY_TEXT)
+            return
+        self.ok = True
+        msg = wintypes.MSG()
+        while user32.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
+            if msg.message == self.WM_HOTKEY:
+                try:
+                    self.on_press()
+                except Exception:
+                    log.exception("Hotkey handler failed")
+
+
+class Bubble:
+    """A speech bubble next to the orb. Clicks pass through it."""
+
+    def __init__(self, root: tk.Tk) -> None:
+        self.win = tk.Toplevel(root)
+        self.win.withdraw()
+        self.win.overrideredirect(True)
+        self.win.attributes("-topmost", True)
+        try:
+            self.win.attributes("-alpha", 0.94)
+        except tk.TclError:
+            pass
+        self.win.configure(bg=PANEL, highlightthickness=1, highlightbackground=ACCENT)
+        self.label = tk.Label(self.win, text="", fg=FG, bg=PANEL, font=("Segoe UI", 10),
+                              wraplength=300, justify="left", anchor="w")
+        self.label.pack(padx=12, pady=8)
+        self.visible = False
+        self._timer: str | None = None
+        set_click_through(self.win, True)
+
+    def show(self, text: str, anchor: tuple[int, int, int, int], seconds: float | None = None,
+             color: str = ACCENT) -> None:
+        """Show text beside the orb's box (x, y, w, h). seconds=None keeps it up."""
+        text = text.strip()
+        if len(text) > 400:
+            text = text[:397] + "…"
+        self.label.config(text=text)
+        self.win.configure(highlightbackground=color)
+        self.win.update_idletasks()
+        w, h = self.win.winfo_reqwidth(), self.win.winfo_reqheight()
+        ox, oy, ow, oh = anchor
+        sw = self.win.winfo_screenwidth()
+        x = ox - w - 8 if ox - w - 8 >= 0 else min(ox + ow + 8, sw - w)
+        y = max(0, oy + oh // 2 - h // 2)
+        self.win.geometry(f"+{x}+{y}")
+        if not self.visible:
+            self.win.deiconify()
+            self.visible = True
+        self.win.lift()
+        if self._timer:
+            self.win.after_cancel(self._timer)
+            self._timer = None
+        if seconds:
+            self._timer = self.win.after(int(seconds * 1000), self.hide)
+
+    def hide(self) -> None:
+        if self._timer:
+            self.win.after_cancel(self._timer)
+            self._timer = None
+        if self.visible:
+            self.win.withdraw()
+            self.visible = False
+
+
+class QuickAsk:
+    """A small box beside the orb to type a request. Enter sends, Esc closes."""
+
+    def __init__(self, root: tk.Tk, on_submit: Callable[[str], None]) -> None:
+        self.on_submit = on_submit
+        self.win = tk.Toplevel(root)
+        self.win.withdraw()
+        self.win.overrideredirect(True)
+        self.win.attributes("-topmost", True)
+        self.win.configure(bg=PANEL, highlightthickness=1, highlightbackground=ACCENT)
+        tk.Label(self.win, text="Ask JARVIS", fg=ACCENT, bg=PANEL,
+                 font=("Segoe UI", 9, "bold")).pack(anchor="w", padx=10, pady=(6, 0))
+        self.entry = tk.Entry(self.win, width=42, bg=BG, fg=FG, insertbackground=FG, relief="flat",
+                              font=("Segoe UI", 11))
+        self.entry.pack(padx=10, pady=(2, 4), ipady=4)
+        tk.Label(self.win, text="Enter to send · Esc to close", fg=DIM, bg=PANEL,
+                 font=("Segoe UI", 8)).pack(anchor="e", padx=10, pady=(0, 6))
+        self.entry.bind("<Return>", self._submit)
+        self.entry.bind("<Escape>", lambda _e: self.hide())
+        self.visible = False
+
+    def show(self, anchor: tuple[int, int, int, int]) -> None:
+        self.win.update_idletasks()
+        w, h = self.win.winfo_reqwidth(), self.win.winfo_reqheight()
+        ox, oy, ow, oh = anchor
+        x = ox - w - 8 if ox - w - 8 >= 0 else ox + ow + 8
+        y = max(0, oy + oh // 2 - h // 2)
+        self.win.geometry(f"+{x}+{y}")
+        self.win.deiconify()
+        self.win.lift()
+        self.visible = True
+        self.win.after(30, self._focus)
+
+    def _focus(self) -> None:
+        try:
+            self.win.focus_force()
+            self.entry.focus_force()
+        except tk.TclError:
+            pass
+
+    def hide(self) -> None:
+        if self.visible:
+            self.win.withdraw()
+            self.visible = False
+
+    def _submit(self, _e=None) -> str:
+        text = self.entry.get().strip()
+        if text:
+            self.entry.delete(0, "end")
+            self.hide()
+            self.on_submit(text)
+        return "break"
+
+
+class Orb:
+    """The floating orb. `actions` holds the callbacks for clicks and the menu."""
+
+    def __init__(self, root: tk.Tk, actions: dict[str, Callable], position: tuple[int, int] | None,
+                 on_moved: Callable[[int, int], None]) -> None:
+        self.root, self.actions, self.on_moved = root, actions, on_moved
+        self.win = tk.Toplevel(root)
+        self.win.overrideredirect(True)
+        self.win.attributes("-topmost", True)
+        self.win.configure(bg=KEY)
+        try:
+            self.win.attributes("-transparentcolor", KEY)
+        except tk.TclError:  # not on this system: the orb gets a dark square behind it
+            self.win.configure(bg=BG)
+        self.canvas = tk.Canvas(self.win, width=ORB, height=ORB, bg=self.win.cget("bg"),
+                                highlightthickness=0, cursor="hand2")
+        self.canvas.pack()
+        self.state = "idle"
+        self.watching = False
+        self._phase = 0
+        self._press: tuple[int, int] | None = None
+        self._dragged = False
+        sw, sh = root.winfo_screenwidth(), root.winfo_screenheight()
+        x, y = position if position else (sw - ORB - 24, sh - ORB - 110)
+        x, y = min(max(0, x), sw - ORB), min(max(0, y), sh - ORB)
+        self.win.geometry(f"{ORB}x{ORB}+{x}+{y}")
+        self.canvas.bind("<ButtonPress-1>", self._on_press)
+        self.canvas.bind("<B1-Motion>", self._on_drag)
+        self.canvas.bind("<ButtonRelease-1>", self._on_release)
+        self.canvas.bind("<Double-Button-1>", lambda _e: self.actions["open"]())
+        self.canvas.bind("<Button-3>", self._menu)
+        self.menu = tk.Menu(self.win, tearoff=0)
+        self.menu.add_command(label="Ask JARVIS…  (" + HOTKEY_TEXT + ")", command=lambda: self.actions["ask"]())
+        self.menu.add_command(label="Open JARVIS", command=lambda: self.actions["open"]())
+        self.menu.add_separator()
+        self.watch_var = tk.BooleanVar(value=False)
+        self.menu.add_checkbutton(label="Watch & comment", variable=self.watch_var,
+                                  command=lambda: self.actions["watch"](self.watch_var.get()))
+        self.menu.add_command(label="Hide the orb for an hour", command=self.snooze)
+        self.menu.add_separator()
+        self.menu.add_command(label="Quit JARVIS", command=lambda: self.actions["quit"]())
+        set_click_through(self.win, False)
+        self._draw()
+        self._tick()
+
+    # -- geometry --
+
+    def box(self) -> tuple[int, int, int, int]:
+        self.win.update_idletasks()
+        return self.win.winfo_rootx(), self.win.winfo_rooty(), ORB, ORB
+
+    # -- drawing --
+
+    def set_state(self, state: str) -> None:
+        """'idle' or 'working'. While working, clicks pass through the orb."""
+        if state != self.state:
+            self.state = state
+            set_click_through(self.win, state == "working")
+            self._draw()
+
+    def set_watching(self, on: bool) -> None:
+        self.watching = on
+        self.watch_var.set(on)
+        self._draw()
+
+    def _draw(self) -> None:
+        c, s = self.canvas, ORB
+        c.delete("all")
+        working = self.state == "working"
+        ring = WORK if working else (WATCH if self.watching else ACCENT)
+        pulse = (self._phase % 20) / 20
+        width = 3 + (3 * (1 - abs(pulse * 2 - 1)) if working else 0)
+        pad = 4
+        c.create_oval(pad, pad, s - pad, s - pad, fill="#0b1220", outline=ring, width=width)
+        c.create_oval(s * 0.30, s * 0.30, s * 0.70, s * 0.70, fill=ring, outline="")
+        c.create_oval(s * 0.40, s * 0.40, s * 0.60, s * 0.60, fill="#e0f2fe", outline="")
+        if self.watching and not working:  # a small eye under the core
+            c.create_oval(s * 0.42, s * 0.76, s * 0.58, s * 0.84, fill=WATCH, outline="")
+
+    def _tick(self) -> None:
+        if self.state == "working":
+            self._phase += 1
+            self._draw()
+        self.win.after(60, self._tick)
+
+    # -- mouse --
+
+    def _on_press(self, e) -> None:
+        self._press = (e.x_root - self.win.winfo_x(), e.y_root - self.win.winfo_y())
+        self._dragged = False
+
+    def _on_drag(self, e) -> None:
+        if not self._press:
+            return
+        x, y = e.x_root - self._press[0], e.y_root - self._press[1]
+        if abs(x - self.win.winfo_x()) + abs(y - self.win.winfo_y()) > 2:
+            self._dragged = True
+        self.win.geometry(f"+{x}+{y}")
+
+    def _on_release(self, _e) -> None:
+        if self._dragged:
+            self.on_moved(self.win.winfo_x(), self.win.winfo_y())
+        else:
+            self.root.after(250, self._single_click)  # wait to see if it's a double-click
+        self._press = None
+
+    def _single_click(self) -> None:
+        if not self._dragged:
+            self.actions["ask"]()
+
+    def _menu(self, e) -> None:
+        try:
+            self.menu.tk_popup(e.x_root, e.y_root)
+        finally:
+            self.menu.grab_release()
+
+    def snooze(self, minutes: int = 60) -> None:
+        self.win.withdraw()
+        self.actions["hidden"]()
+        self.win.after(minutes * 60_000, self.win.deiconify)
+
+    def show(self) -> None:
+        self.win.deiconify()
+
+
+# ---- start with Windows ------------------------------------------------------------------------
+
+def startup_shortcut() -> Path | None:
+    appdata = os.environ.get("APPDATA")
+    if sys.platform != "win32" or not appdata:
+        return None
+    return Path(appdata) / "Microsoft" / "Windows" / "Start Menu" / "Programs" / "Startup" / "JARVIS.lnk"
+
+
+def starts_with_windows() -> bool:
+    path = startup_shortcut()
+    return bool(path and path.exists())
+
+
+def set_start_with_windows(on: bool) -> None:
+    """Add or remove a shortcut in the user's Startup folder that starts JARVIS as just the orb."""
+    path = startup_shortcut()
+    if path is None:
+        raise RuntimeError("Starting with Windows is only available on Windows.")
+    if not on:
+        path.unlink(missing_ok=True)
+        return
+    exe = Path(sys.executable)
+    pythonw = exe.with_name("pythonw.exe") if exe.with_name("pythonw.exe").exists() else exe
+    app_folder = Path(__file__).resolve().parent.parent
+    icon = Path(__file__).with_name("jarvis.ico")
+    # Values go to PowerShell through environment variables, so no path is parsed as code.
+    script = ("$s = (New-Object -ComObject WScript.Shell).CreateShortcut($env:J_LNK); "
+              "$s.TargetPath = $env:J_EXE; $s.Arguments = '-m jarvis.gui --background'; "
+              "$s.WorkingDirectory = $env:J_DIR; $s.IconLocation = $env:J_ICO; "
+              "$s.Description = 'JARVIS computer assistant'; $s.Save()")
+    env = {**os.environ, "J_LNK": str(path), "J_EXE": str(pythonw), "J_DIR": str(app_folder),
+           "J_ICO": str(icon)}
+    subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", script], env=env,
+                   check=True, timeout=30, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
