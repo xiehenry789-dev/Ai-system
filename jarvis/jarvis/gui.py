@@ -92,12 +92,8 @@ class StatusBar:
 
 # ---- the window -------------------------------------------------------------------------------
 
-BG = "#0f172a"
-PANEL = "#111827"
-FG = "#e5e7eb"
-DIM = "#94a3b8"
-ACCENT = "#38bdf8"
-WARN = "#fbbf24"
+from .theme import (ACCENT, BG, DIM, FG, GLOW, LINE, PANEL, PANEL_2, TITLE_FONT, WARN, WORK,  # noqa: E402
+                    draw_reactor, font, style_ttk)
 
 
 class JarvisApp:
@@ -172,28 +168,42 @@ class JarvisApp:
         self.root.config(menu=bar)
 
     def _build_widgets(self) -> None:
+        style_ttk(self.root)
         top = tk.Frame(self.root, bg=BG)
-        top.pack(fill="x", padx=12, pady=(10, 4))
-        tk.Label(top, text="JARVIS", fg=ACCENT, bg=BG, font=("Segoe UI", 16, "bold")).pack(side="left")
-        self.status = tk.Label(top, text="Starting…", fg=DIM, bg=BG, font=("Segoe UI", 9))
-        self.status.pack(side="left", padx=10)
+        top.pack(fill="x", padx=16, pady=(14, 8))
+        self.emblem = tk.Canvas(top, width=38, height=38, bg=BG, highlightthickness=0)
+        self.emblem.pack(side="left")
+        self._emblem_phase = 0.0
+        draw_reactor(self.emblem, 38, ACCENT, bg=BG)
+        titles = tk.Frame(top, bg=BG)
+        titles.pack(side="left", padx=(10, 0))
+        tk.Label(titles, text="J.A.R.V.I.S.", fg=FG, bg=BG, font=TITLE_FONT).pack(anchor="w")
+        self.status = tk.Label(titles, text="Starting…", fg=DIM, bg=BG, font=font(9))
+        self.status.pack(anchor="w")
         self.new_btn = ttk.Button(top, text="New chat", command=self.new_chat)
         self.new_btn.pack(side="right")
+        tk.Frame(self.root, bg=LINE, height=1).pack(fill="x", padx=16)
 
         self.log = ScrolledText(
-            self.root, wrap="word", bg=PANEL, fg=FG, insertbackground=FG, relief="flat",
-            font=("Segoe UI", 10), padx=10, pady=8, state="disabled",
+            self.root, wrap="word", bg=PANEL, fg=FG, insertbackground=FG, relief="flat", bd=0,
+            font=font(10), padx=14, pady=12, state="disabled", highlightthickness=0,
+            spacing1=2, spacing3=2,
         )
-        self._log_pack = dict(fill="both", expand=True, padx=12, pady=4)
-        self.log.tag_config("you", foreground=ACCENT, font=("Segoe UI", 10, "bold"))
-        self.log.tag_config("jarvis", foreground=FG)
-        self.log.tag_config("name", foreground=ACCENT, font=("Segoe UI", 10, "bold"))
-        self.log.tag_config("note", foreground=DIM, font=("Segoe UI", 9))
+        try:
+            self.log.vbar.configure(bg=PANEL, troughcolor=PANEL, activebackground=LINE, bd=0,
+                                    highlightthickness=0, width=10, relief="flat")
+        except tk.TclError:
+            pass
+        self._log_pack = dict(fill="both", expand=True, padx=16, pady=10)
+        self.log.tag_config("you", foreground=ACCENT, font=font(10, "bold"), spacing1=12)
+        self.log.tag_config("jarvis", foreground=FG, lmargin2=4)
+        self.log.tag_config("name", foreground=GLOW, font=font(10, "bold"), spacing1=12)
+        self.log.tag_config("note", foreground=DIM, font=font(9), lmargin1=14, lmargin2=14)
         self.log.tag_config("warn", foreground=WARN)
-        self.log.tag_config("aside", foreground="#a5b4fc", font=("Segoe UI", 10, "italic"))
+        self.log.tag_config("aside", foreground="#c4b5fd", font=font(10, slant="italic"))
 
         opts = tk.Frame(self.root, bg=BG)
-        opts.pack(fill="x", padx=12)
+        opts.pack(fill="x", padx=16)
         self.step_var = tk.BooleanVar(value=True)
         self.hide_var = tk.BooleanVar(value=True)
         self.effort_var = tk.StringVar(value="medium")
@@ -201,31 +211,45 @@ class JarvisApp:
         for text, var, cmd in (("Ask before every action", self.step_var, None),
                                ("Hide while working", self.hide_var, None),
                                ("Watch & comment", self.watch_var, self._toggle_watch)):
-            tk.Checkbutton(opts, text=text, variable=var, bg=BG, fg=DIM, selectcolor=PANEL,
+            tk.Checkbutton(opts, text=text, variable=var, bg=BG, fg=DIM, selectcolor=PANEL_2,
                            activebackground=BG, activeforeground=FG, highlightthickness=0,
-                           bd=0, command=cmd).pack(side="left", padx=(0, 10))
-        ttk.Combobox(opts, textvariable=self.effort_var, width=7, state="readonly",
-                     values=["low", "medium", "high", "xhigh", "max"]).pack(side="right")
-        tk.Label(opts, text="Effort", bg=BG, fg=DIM).pack(side="right", padx=4)
+                           bd=0, font=font(9), command=cmd).pack(side="left", padx=(0, 12))
+        ttk.Combobox(top, textvariable=self.effort_var, width=7, state="readonly",
+                     values=["low", "medium", "high", "xhigh", "max"]).pack(side="right", padx=(0, 10))
+        tk.Label(top, text="Effort", bg=BG, fg=DIM, font=font(9)).pack(side="right", padx=4)
 
         bottom = tk.Frame(self.root, bg=BG)
-        bottom.pack(fill="x", padx=12, pady=(6, 12))
         btns = tk.Frame(bottom, bg=BG)
-        btns.pack(side="right", fill="y", padx=(8, 0))
-        self.send_btn = ttk.Button(btns, text="Send", command=self.send)
+        btns.pack(side="right", fill="y", padx=(10, 0))
+        self.send_btn = ttk.Button(btns, text="Send", command=self.send, style="Accent.TButton")
         self.send_btn.pack(fill="x")
-        self.stop_btn = ttk.Button(btns, text="Stop", command=self.stop, state="disabled")
+        self.stop_btn = ttk.Button(btns, text="Stop", command=self.stop, state="disabled",
+                                   style="Stop.TButton")
         self.stop_btn.pack(fill="x", pady=(6, 0))
-        self.entry = tk.Text(bottom, height=3, wrap="word", bg=PANEL, fg=FG, insertbackground=FG,
-                             relief="flat", font=("Segoe UI", 10), padx=8, pady=6)
-        self.entry.pack(side="left", fill="both", expand=True)
+        box = tk.Frame(bottom, bg=PANEL, highlightthickness=1, highlightbackground=LINE,
+                       highlightcolor=ACCENT)
+        box.pack(side="left", fill="both", expand=True)
+        self.entry = tk.Text(box, height=3, wrap="word", bg=PANEL, fg=FG, insertbackground=ACCENT,
+                             relief="flat", bd=0, font=font(11), padx=10, pady=8, highlightthickness=0)
+        self.entry.pack(fill="both", expand=True)
         self.entry.bind("<Return>", self._on_enter)
+        self.entry.bind("<FocusIn>", lambda _e: box.configure(highlightbackground=ACCENT))
+        self.entry.bind("<FocusOut>", lambda _e: box.configure(highlightbackground=LINE))
 
         # Pack the log last so it, not the controls, gives up space in a small window.
-        bottom.pack_forget(); opts.pack_forget()
-        bottom.pack(side="bottom", fill="x", padx=12, pady=(6, 12))
-        opts.pack(side="bottom", fill="x", padx=12)
+        opts.pack_forget()
+        bottom.pack(side="bottom", fill="x", padx=16, pady=(8, 16))
+        opts.pack(side="bottom", fill="x", padx=16)
         self.log.pack(**self._log_pack)
+        self._animate_emblem()
+
+    def _animate_emblem(self) -> None:
+        """The header emblem turns while JARVIS works and rests otherwise."""
+        busy = bool(getattr(self, "worker", None) and self.worker.is_alive())
+        if busy or self._emblem_phase % 360:
+            self._emblem_phase = (self._emblem_phase + 9) % 360 if busy else 0.0
+            draw_reactor(self.emblem, 38, WORK if busy else ACCENT, self._emblem_phase, busy, bg=BG)
+        self.root.after(70, self._animate_emblem)
 
     # -- writing to the log (main thread only) --
 

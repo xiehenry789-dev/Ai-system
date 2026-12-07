@@ -25,16 +25,10 @@ from typing import Callable
 
 log = logging.getLogger("jarvis")
 
-BG = "#0f172a"
-PANEL = "#111827"
-FG = "#e5e7eb"
-DIM = "#94a3b8"
-ACCENT = "#38bdf8"
-WORK = "#fbbf24"
-WATCH = "#a78bfa"
-KEY = "#010203"  # drawn as transparent around the round orb on Windows
+from .theme import (ACCENT, BG, DIM, FG, KEY, LINE, PANEL, PANEL_2, WATCH, WORK, draw_reactor, font,
+                    rounded_rect)
 
-ORB = 58  # size in pixels
+ORB = 64  # size in pixels
 HOTKEY_TEXT = "Ctrl+Alt+J"
 
 # Windows extended window styles
@@ -99,24 +93,45 @@ class Hotkey:
 
 
 class Bubble:
-    """A speech bubble next to the orb. Clicks pass through it."""
+    """A rounded speech bubble next to the orb. Clicks pass through it."""
+
+    WIDTH = 320
 
     def __init__(self, root: tk.Tk) -> None:
         self.win = tk.Toplevel(root)
         self.win.withdraw()
         self.win.overrideredirect(True)
         self.win.attributes("-topmost", True)
+        self.win.configure(bg=KEY)
+        self.rounded = True
         try:
-            self.win.attributes("-alpha", 0.94)
-        except tk.TclError:
-            pass
-        self.win.configure(bg=PANEL, highlightthickness=1, highlightbackground=ACCENT)
-        self.label = tk.Label(self.win, text="", fg=FG, bg=PANEL, font=("Segoe UI", 10),
-                              wraplength=300, justify="left", anchor="w")
-        self.label.pack(padx=12, pady=8)
+            self.win.attributes("-transparentcolor", KEY)
+            self.win.attributes("-alpha", 0.96)
+        except tk.TclError:  # no see-through corners here: draw a plain box instead
+            self.rounded = False
+            self.win.configure(bg=PANEL)
+        self.canvas = tk.Canvas(self.win, bg=self.win.cget("bg"), highlightthickness=0, bd=0)
+        self.canvas.pack()
+        self.text = ""
         self.visible = False
         self._timer: str | None = None
         set_click_through(self.win, True)
+
+    def _paint(self, text: str, color: str) -> tuple[int, int]:
+        c = self.canvas
+        c.delete("all")
+        pad = 14
+        item = c.create_text(pad + 2, pad + 16, text=text, fill=FG, font=font(10), anchor="nw",
+                             width=self.WIDTH - 2 * pad - 4)
+        c.update_idletasks()
+        _x0, _y0, _x1, y1 = c.bbox(item)
+        w, h = self.WIDTH, y1 + pad
+        body = rounded_rect(c, 1, 1, w - 2, h - 2, 14 if self.rounded else 0, fill=PANEL,
+                            outline=color, width=1)
+        c.create_text(pad + 2, pad - 3, text="JARVIS", fill=color, font=font(8, "bold"), anchor="nw")
+        c.tag_lower(body)
+        c.configure(width=w, height=h)
+        return w, h
 
     def show(self, text: str, anchor: tuple[int, int, int, int], seconds: float | None = None,
              color: str = ACCENT) -> None:
@@ -124,15 +139,13 @@ class Bubble:
         text = text.strip()
         if len(text) > 400:
             text = text[:397] + "…"
-        self.label.config(text=text)
-        self.win.configure(highlightbackground=color)
-        self.win.update_idletasks()
-        w, h = self.win.winfo_reqwidth(), self.win.winfo_reqheight()
+        self.text = text
+        w, h = self._paint(text, color)
         ox, oy, ow, oh = anchor
         sw = self.win.winfo_screenwidth()
-        x = ox - w - 8 if ox - w - 8 >= 0 else min(ox + ow + 8, sw - w)
+        x = ox - w - 10 if ox - w - 10 >= 0 else min(ox + ow + 10, sw - w)
         y = max(0, oy + oh // 2 - h // 2)
-        self.win.geometry(f"+{x}+{y}")
+        self.win.geometry(f"{w}x{h}+{x}+{y}")
         if not self.visible:
             self.win.deiconify()
             self.visible = True
@@ -162,13 +175,15 @@ class QuickAsk:
         self.win.overrideredirect(True)
         self.win.attributes("-topmost", True)
         self.win.configure(bg=PANEL, highlightthickness=1, highlightbackground=ACCENT)
-        tk.Label(self.win, text="Ask JARVIS", fg=ACCENT, bg=PANEL,
-                 font=("Segoe UI", 9, "bold")).pack(anchor="w", padx=10, pady=(6, 0))
-        self.entry = tk.Entry(self.win, width=42, bg=BG, fg=FG, insertbackground=FG, relief="flat",
-                              font=("Segoe UI", 11))
-        self.entry.pack(padx=10, pady=(2, 4), ipady=4)
-        tk.Label(self.win, text="Enter to send · Esc to close", fg=DIM, bg=PANEL,
-                 font=("Segoe UI", 8)).pack(anchor="e", padx=10, pady=(0, 6))
+        tk.Label(self.win, text="ASK JARVIS", fg=ACCENT, bg=PANEL,
+                 font=font(8, "bold")).pack(anchor="w", padx=12, pady=(8, 2))
+        field = tk.Frame(self.win, bg=PANEL_2, highlightthickness=1, highlightbackground=LINE)
+        field.pack(padx=12, pady=(0, 4))
+        self.entry = tk.Entry(field, width=40, bg=PANEL_2, fg=FG, insertbackground=ACCENT, relief="flat",
+                              bd=0, font=font(12))
+        self.entry.pack(padx=8, pady=6)
+        tk.Label(self.win, text="Enter to send  ·  Esc to close", fg=DIM, bg=PANEL,
+                 font=font(8)).pack(anchor="e", padx=12, pady=(0, 8))
         self.entry.bind("<Return>", self._submit)
         self.entry.bind("<Escape>", lambda _e: self.hide())
         self.visible = False
@@ -272,23 +287,21 @@ class Orb:
         self._draw()
 
     def _draw(self) -> None:
-        c, s = self.canvas, ORB
-        c.delete("all")
         working = self.state == "working"
-        ring = WORK if working else (WATCH if self.watching else ACCENT)
-        pulse = (self._phase % 20) / 20
-        width = 3 + (3 * (1 - abs(pulse * 2 - 1)) if working else 0)
-        pad = 4
-        c.create_oval(pad, pad, s - pad, s - pad, fill="#0b1220", outline=ring, width=width)
-        c.create_oval(s * 0.30, s * 0.30, s * 0.70, s * 0.70, fill=ring, outline="")
-        c.create_oval(s * 0.40, s * 0.40, s * 0.60, s * 0.60, fill="#e0f2fe", outline="")
-        if self.watching and not working:  # a small eye under the core
-            c.create_oval(s * 0.42, s * 0.76, s * 0.58, s * 0.84, fill=WATCH, outline="")
+        color = WORK if working else (WATCH if self.watching else ACCENT)
+        draw_reactor(self.canvas, ORB, color, self._phase, working, bg=self.canvas.cget("bg")
+                     if self.canvas.cget("bg") != KEY else "#06101f",
+                     eye=WATCH if self.watching and not working else None)
 
     def _tick(self) -> None:
         if self.state == "working":
-            self._phase += 1
+            self._phase = (self._phase + 9) % 360
             self._draw()
+        else:  # a slow, calm turn when idle
+            self._idle = (getattr(self, "_idle", 0) + 1) % 40
+            if self._idle == 0:
+                self._phase = (self._phase + 3) % 360
+                self._draw()
         self.win.after(60, self._tick)
 
     # -- mouse --
