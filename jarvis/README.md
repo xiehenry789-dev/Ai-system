@@ -42,6 +42,27 @@ today's free limits are used up, and they reset at midnight US Pacific time.
 - **Screen content is treated as data.** Instructions on web pages, in emails or pop-ups do not
   override your request. Unexpected dialogs are reported to you, not clicked through.
 - After 60 model requests on one task it pauses. Change this with `--max-steps`.
+- **No repeat openings.** In one task JARVIS opens the same website or app at most twice; a third
+  try is refused and JARVIS is told to check the screen and report instead.
+
+## Watch mode (optional, in the desktop app)
+
+Tick **Watch & comment** and JARVIS glances at your screen now and then. It says something only
+when it's worth it (a tip, a problem it spots, an offer to help, a nudge to take a break), and
+keeps a one-line private note each time. **Watch mode → What did you notice today?** turns
+the day's notes into a short report with suggestions.
+
+- It only looks and talks. It has no controls in this mode, so it can't click, type or open
+  anything. If it offers to do something, it happens only when you say yes in the chat (it
+  remembers what it offered, so "yes, do it" works).
+- It looks about every 15 minutes, at most 30 times a day, and never while it's working on a
+  task. When the screen hasn't changed it skips the look without asking the AI, so it uses
+  little of a free quota. Change both under **Watch mode → How often to look…**.
+- Screenshots are not saved. The notes are kept only on this computer, in `observations.jsonl`
+  in the JARVIS settings folder. **Watch mode → Forget everything noticed** deletes them. The
+  daily report sends the notes (text only) to your AI service.
+- With Google Gemini's free tier, each look sends a screenshot to Google, which may review it.
+  JARVIS warns you before turning Watch mode on.
 
 ## Install on Windows (desktop app)
 
@@ -116,6 +137,8 @@ In the conversation: `/new` starts fresh, `/quit` exits.
   Ollama). They get JARVIS's own `computer` function with positions on a 0-1000 grid, the same
   `confirm_with_user` tool and the same rules. A screenshot is sent back after each batch of
   actions, and only the last two are kept, to save the free quota.
+- `jarvis/companion.py`: Watch mode: when to look, the one request per look, the local notes
+  and the daily report.
 - `jarvis/providers.py`: the list of AI services, the saved choice, and API keys.
 - `jarvis/gui.py`: the desktop app window.
 - `jarvis/computer.py`: screenshots (resized to fit the model's image limits) and mouse/keyboard

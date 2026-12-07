@@ -111,6 +111,21 @@ class Jarvis:
     stop_event: threading.Event = field(default_factory=threading.Event)
     watcher: Watcher = field(default_factory=Watcher)
     acted_since_screenshot: bool = False
+    aside: str | None = None  # what watch mode last said, so "yes, do it" makes sense
+
+    def ask_once(self, system: str, text: str, images: list[dict]) -> str:
+        """One request outside the conversation, without tools (watch mode, daily report)."""
+        response = self.client.beta.messages.create(
+            model=self.model,
+            max_tokens=8000,
+            system=system,
+            messages=[{"role": "user", "content": [*images, {"type": "text", "text": text}]}],
+            output_config={"effort": "low"},
+            **request_options(self.model),
+        )
+        if response.stop_reason == "refusal":
+            return ""
+        return "".join(b.text for b in response.content if b.type == "text")
 
     # ---- one model request ---------------------------------------------------------------
 
@@ -202,7 +217,8 @@ class Jarvis:
         self.watcher.max_steps = self.max_steps
         self.watcher.start_task()
         self.acted_since_screenshot = True  # the first screenshot is compared with nothing
-        user_text = f"{user_text}\n\n{task_context()}"
+        user_text = f"{user_text}\n\n{task_context(self.aside)}"
+        self.aside = None
         last = self.messages[-1] if self.messages else None
         if last and last["role"] == "user" and isinstance(last["content"], list):
             # After an interruption the last turn holds tool results: add the text to it.

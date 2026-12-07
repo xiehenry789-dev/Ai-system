@@ -126,6 +126,9 @@ def to_pyautogui_key(name: str) -> str:
         return lowered
     if lowered in pyautogui.KEYBOARD_KEYS:
         return lowered
+    if "click" in lowered:
+        raise ComputerError(f"{name!r} is a mouse action, not a key. To click while holding a key, "
+                            "use the click action with the key held, e.g. left_click with text 'shift'.")
     raise ComputerError(f"Unknown key name: {name!r}")
 
 

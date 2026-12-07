@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import sys
 import time
 from dataclasses import dataclass, field
@@ -21,6 +22,7 @@ from dataclasses import dataclass, field
 REPEAT_LIMIT = 3  # the same action this many times in a row gets a warning
 FAILURE_LIMIT = 2  # this many failed steps in a row gets a warning
 WRAP_UP_STEPS = 4  # with this many steps left, the model is asked to wrap up
+MAX_OPENS = 2  # the same website or app is opened at most this many times in one task
 
 
 def foreground_window_title() -> str | None:
@@ -42,14 +44,16 @@ def foreground_window_title() -> str | None:
         return None
 
 
-def task_context() -> str:
+def task_context(aside: str | None = None) -> str:
     """One line of facts for the start of a task. Sent with the user's message, not in the system
-    prompt, so the prompt cache stays warm."""
+    prompt, so the prompt cache stays warm. `aside` is what watch mode last said to the user."""
     now = time.localtime()
     parts = [f"Local time: {time.strftime('%A %d %B %Y, %H:%M', now)}"]
     title = foreground_window_title()
     if title:
         parts.append(f"window in front: {title[:120]!r}")
+    if aside:
+        parts.append(f"since the last message, watch mode said to the user: {aside!r}")
     return "[JARVIS context: " + "; ".join(parts) + "]"
 
 
@@ -62,6 +66,14 @@ def image_fingerprint(blocks: list[dict] | None) -> str | None:
     except (KeyError, IndexError, TypeError):
         return None
     return hashlib.sha1(data.encode() if isinstance(data, str) else data).hexdigest()
+
+
+def target_key(text: str) -> str:
+    """'https://www.YouTube.com/' and 'youtube.com' -> 'youtube.com'; 'Notepad ' -> 'notepad'."""
+    t = (text or "").strip().lower()
+    t = re.sub(r"^[a-z]+://", "", t)
+    t = re.sub(r"^www\.", "", t)
+    return t.rstrip("/")
 
 
 def action_key(name: str, inp: dict) -> str:
@@ -82,17 +94,51 @@ class Watcher:
     failures: int = 0
     last_screen: str | None = None
     notes: list[str] = field(default_factory=list)
+    opened: dict = field(default_factory=dict)  # website or app -> times opened in this task
 
     def start_task(self, screen: str | None = None) -> None:
         self.last_action, self.repeats, self.failures = None, 0, 0
         self.last_screen = screen
         self.notes = []
+        self.opened = {}
+
+    def check_open(self, target: str) -> str | None:
+        """Call before opening a website or app. Returns why it must not run, or None to go ahead.
+
+        A model that doesn't notice its page already opened tends to open it again and again in
+        different ways, which piles up windows. The second time gets a warning, the third is
+        refused."""
+        key = target_key(target)
+        if not key:
+            return None
+        count = self.opened.get(key, 0)
+        if count >= MAX_OPENS:
+            return (f"Not executed: {target!r} was already opened {count} times in this task, so it is "
+                    "almost certainly open now. Look at the screenshot. If it is showing, the task is "
+                    "done: stop and tell the user. If it really isn't, stop and tell the user what you "
+                    "see instead of trying again.")
+        self.opened[key] = count + 1
+        if count:
+            self.notes.append(
+                f"You opened {target!r} earlier in this task too. Check the screen before doing "
+                "anything else: if it's showing, the task is done, so stop and report. Don't open it "
+                "a third time.")
+        return None
 
     # ---- recording -------------------------------------------------------------------------
 
     def action(self, name: str, inp: dict) -> None:
         if name in ("screenshot", "zoom", "cursor_position", "wait"):
             return
+        if name == "type":  # typing an address it already opened counts as opening it again
+            typed = str(inp.get("text") or "").lower()
+            for key in self.opened:
+                if "." in key and key in typed:
+                    self.opened[key] += 1
+                    self.notes.append(
+                        f"You are typing {key!r}, which you already opened in this task. If it is on "
+                        "the screen, the task is done: stop and tell the user.")
+                    break
         key = action_key(name, inp)
         self.repeats = self.repeats + 1 if key == self.last_action else 1
         self.last_action = key

@@ -78,6 +78,8 @@ COMPUTER_FUNCTION = {
                 "amount": {"type": "integer", "description": "Scroll notches, default 3"},
                 "duration": {"type": "number", "description": "Seconds, for wait and hold_key"},
                 "browser": {"type": "string", "enum": ["default", "edge"], "description": "For open_url"},
+                "new_window": {"type": "boolean",
+                               "description": "For open_url: open in a new browser window, not a tab"},
             },
             "required": ["action"],
         },
@@ -104,7 +106,8 @@ thing you click.
 - Every request is limited, so use as few replies as you can:
   - You get a screenshot with each new request and after your actions. Don't call the \
 screenshot action just to look again.
-  - To open a website use open_url (with browser "edge" if the user wants Microsoft Edge), and \
+  - To open a website use open_url (with browser "edge" if the user wants Microsoft Edge, and \
+new_window true if they ask for a new window), and \
 to start an app use open_app. Don't click through the Start menu or the taskbar.
   - When you're sure of the next few steps, send several computer calls in one reply (for \
 example click a search box, type the text, press enter). You see the result once, afterwards. \
@@ -123,19 +126,77 @@ REASONING = {"low": "low", "medium": "low", "high": "medium", "xhigh": "high", "
 NO_IMAGE_ACTIONS = {"cursor_position"}
 
 
-def open_url(url: str, browser: str | None) -> str:
+# Windows ProgId of the default browser -> the command `start` knows it by, and its new-window flag.
+BROWSER_COMMANDS = {
+    "chromehtml": ("chrome", "--new-window"),
+    "msedgehtm": ("msedge", "--new-window"),
+    "firefoxurl": ("firefox", "-new-window"),
+    "bravehtml": ("brave", "--new-window"),
+    "operastable": ("opera", "--new-window"),
+}
+
+
+def app_path(exe: str) -> str | None:
+    """Full path of an installed program, from Windows' App Paths list (how `start` finds it)."""
+    try:
+        import winreg
+    except ImportError:
+        return None
+    sub = r"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths" + "\\" + exe + ".exe"
+    for root in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
+        try:
+            path = str(winreg.QueryValue(root, sub)).strip('"')
+        except OSError:
+            continue
+        if path and os.path.exists(path):
+            return path
+    return None
+
+
+def default_browser_command() -> tuple[str, str] | None:
+    """The default browser's command and new-window flag, on Windows, if it is one we know."""
+    if sys.platform != "win32":
+        return None
+    try:
+        import winreg
+
+        key = winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\Shell\Associations"
+                                                       r"\UrlAssociations\https\UserChoice")
+        prog_id = str(winreg.QueryValueEx(key, "ProgId")[0]).lower()
+    except OSError:
+        return None
+    for prefix, command in BROWSER_COMMANDS.items():
+        if prog_id.startswith(prefix):
+            return command
+    return None
+
+
+def open_url(url: str, browser: str | None, new_window: bool = False) -> str:
     url = (url or "").strip()
     if re.match(r"^[\w-]+(\.[\w-]+)*\.[a-z]{2,}(/|$)", url, re.I):  # a bare address like youtube.com
         url = "https://" + url
     parts = urlparse(url)
     if parts.scheme not in ("http", "https") or not parts.netloc or any(c.isspace() for c in url):
         raise ComputerError(f"open_url needs a web address starting with http:// or https://, got {url!r}")
-    if browser == "edge" and sys.platform == "win32":
+    command = None
+    if new_window and sys.platform == "win32":
+        known = BROWSER_COMMANDS["msedgehtm"] if browser == "edge" else default_browser_command()
+        exe = app_path(known[0]) if known else None
+        command = (exe, known[1]) if exe and known else None
+    if command:
+        import subprocess
+
+        # Started directly, without a shell, so nothing in the address is read as a command.
+        subprocess.Popen([command[0], command[1], url])
+    elif browser == "edge" and sys.platform == "win32":
         os.startfile("microsoft-edge:" + url)  # type: ignore[attr-defined]
-    elif not webbrowser.open(url):
+    elif not webbrowser.open(url, new=1 if new_window else 2):
         raise ComputerError("No web browser could be opened")
-    time.sleep(2.0)  # let the page start loading before the screenshot
-    return "OK"
+    time.sleep(2.5)  # let the page start loading before the screenshot
+    where = " in a new window" if command else (" (as a new tab; a new window wasn't possible)"
+                                                if new_window else "")
+    return (f"Opened {url}{where}. Look at the new screenshot: if the page is showing, this part "
+            "of the task is done. Don't open it again.")
 
 
 def open_app(name: str) -> str:
@@ -173,6 +234,7 @@ class OpenAIJarvis:
     active_model: str | None = None
     task_index: int | None = None
     watcher: Watcher = field(default_factory=Watcher)
+    aside: str | None = None  # what watch mode last said, so "yes, do it" makes sense
 
     # ---- helpers -------------------------------------------------------------------------
 
@@ -193,7 +255,8 @@ class OpenAIJarvis:
         """Our function's arguments -> (member-tool name, input) for Computer.run."""
         action = args.get("action")
         if action == "open_url":
-            return action, {"text": str(args.get("text") or ""), "browser": args.get("browser")}
+            return action, {"text": str(args.get("text") or ""), "browser": args.get("browser"),
+                            "new_window": bool(args.get("new_window"))}
         if action == "open_app":
             return action, {"text": str(args.get("text") or "")}
         if action not in ACTIONS:
@@ -287,12 +350,15 @@ class OpenAIJarvis:
         if gap > 0:
             self._sleep(gap)
 
-    def _request(self):
+    def _request(self, messages: list[dict] | None = None, effort: str | None = None):
         import openai
 
         extra: dict = {}
         if self.provider.id == "gemini":
-            extra["reasoning_effort"] = REASONING.get(self.effort, "low")
+            extra["reasoning_effort"] = REASONING.get(effort or self.effort, "low")
+        if messages is None:
+            messages = self.messages
+            extra["tools"], extra["tool_choice"] = TOOLS, "auto"
         label = self.provider.name.split(" –")[0]
         can_switch = len(self._models()) > 1
         deadline = time.monotonic() + MAX_WAIT
@@ -321,13 +387,11 @@ class OpenAIJarvis:
             self._pace(model)
             started = time.monotonic()
             self.last_call[model] = started
-            log.info("Request to %s (%s), %d messages", label, model, len(self.messages))
+            log.info("Request to %s (%s), %d messages", label, model, len(messages))
             try:
                 response = self.client.chat.completions.create(
                     model=model,
-                    messages=self.messages,
-                    tools=TOOLS,
-                    tool_choice="auto",
+                    messages=messages,
                     **extra,
                 )
             except openai.RateLimitError as err:
@@ -382,6 +446,13 @@ class OpenAIJarvis:
         msg.setdefault("content", "")
         return msg
 
+    def ask_once(self, system: str, text: str, images: list[dict]) -> str:
+        """One request outside the conversation, without tools (watch mode, daily report)."""
+        content = [{"type": "text", "text": text}, *[self._image_part(b) for b in images]]
+        choice = self._request([{"role": "system", "content": system},
+                                {"role": "user", "content": content}], effort="low")
+        return choice.message.content or ""
+
     # ---- running the tool calls ----------------------------------------------------------
 
     def _run_tools(self, tool_calls: list[Any]) -> tuple[list[dict], list[dict]]:
@@ -418,17 +489,25 @@ class OpenAIJarvis:
                     self.ui.note(f"    ✗ {err}")
                     continue
                 desc = (f"{action} {inp.get('text')!r}" + (" in Edge" if inp.get("browser") == "edge" else "")
+                        + (" (new window)" if inp.get("new_window") else "")
                         if action in ("open_url", "open_app") else describe_action(action, inp))
                 if self.ui.approve_action and action not in ("screenshot", "zoom") \
                         and not self.ui.approve_action(desc):
                     stopped = True
                     results.append({**out, "content": "The user declined this action. Stop and ask them how to proceed."})
                     continue
+                if action in ("open_url", "open_app"):
+                    refusal = self.watcher.check_open(inp.get("text", ""))
+                    if refusal:
+                        self.ui.note(f"  · skipped {desc}: already opened")
+                        results.append({**out, "content": refusal})
+                        failed = True  # run nothing else from this reply
+                        continue
                 self.ui.note(f"  · {desc}")
                 self.watcher.action(action, inp)
                 try:
                     if action == "open_url":
-                        value = open_url(inp.get("text", ""), inp.get("browser"))
+                        value = open_url(inp.get("text", ""), inp.get("browser"), inp.get("new_window", False))
                     elif action == "open_app":
                         value = open_app(inp.get("text", ""))
                     else:
@@ -487,7 +566,8 @@ class OpenAIJarvis:
         shot = [self._image_part(b) for b in raw]
         self.watcher.max_steps = self.max_steps
         self.watcher.start_task(image_fingerprint(raw))
-        text = f"{user_text}\n\n{task_context()}"
+        text = f"{user_text}\n\n{task_context(self.aside)}"
+        self.aside = None
         self.task_index = len(self.messages)
         self.messages.append({"role": "user", "content": [{"type": "text", "text": text}, *shot]}
                              if shot else {"role": "user", "content": text})

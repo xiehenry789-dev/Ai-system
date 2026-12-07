@@ -18,6 +18,7 @@ from pathlib import Path
 from tkinter import messagebox, simpledialog, ttk
 from tkinter.scrolledtext import ScrolledText
 
+from .companion import MAX_DAILY_CAP, MIN_INTERVAL, Companion, ObservationLog
 from .providers import (APP_NAME, DEFAULT_PROVIDER, PROVIDERS, Provider, app_dir, forget_key,
                         friendly_error, load_key, load_settings, make_agent, model_for, save_key,
                         save_settings)
@@ -49,6 +50,8 @@ class JarvisApp:
         self._client = client  # tests inject a client; normally built from the saved key
         self.settings = load_settings()
         self.provider: Provider | None = PROVIDERS.get(self.settings.get("provider", ""))
+        self.companion = Companion(ObservationLog(app_dir() / "observations.jsonl"), self.settings)
+        self.side_worker: threading.Thread | None = None  # watch-mode looks and daily reports
 
         root.title(APP_NAME)
         root.geometry("560x680")
@@ -66,6 +69,8 @@ class JarvisApp:
         root.protocol("WM_DELETE_WINDOW", self.on_close)
         root.after(50, self._drain)
         root.after(100, self._start)
+        root.after(30_000, self._watch_tick)
+        root.bind("<FocusIn>", lambda _e: root.title(APP_NAME))
 
     # -- layout --
 
@@ -78,6 +83,11 @@ class JarvisApp:
         settings.add_separator()
         settings.add_command(label="Open log folder", command=lambda: self._open(app_dir()))
         bar.add_cascade(label="Settings", menu=settings)
+        watch = tk.Menu(bar, tearoff=0)
+        watch.add_command(label="What did you notice today?", command=self.daily_report)
+        watch.add_command(label="How often to look…", command=self.watch_settings)
+        watch.add_command(label="Forget everything noticed", command=self.forget_observations)
+        bar.add_cascade(label="Watch mode", menu=watch)
         self.root.config(menu=bar)
 
     def _build_widgets(self) -> None:
@@ -99,16 +109,20 @@ class JarvisApp:
         self.log.tag_config("name", foreground=ACCENT, font=("Segoe UI", 10, "bold"))
         self.log.tag_config("note", foreground=DIM, font=("Segoe UI", 9))
         self.log.tag_config("warn", foreground=WARN)
+        self.log.tag_config("aside", foreground="#a5b4fc", font=("Segoe UI", 10, "italic"))
 
         opts = tk.Frame(self.root, bg=BG)
         opts.pack(fill="x", padx=12)
         self.step_var = tk.BooleanVar(value=True)
         self.hide_var = tk.BooleanVar(value=True)
         self.effort_var = tk.StringVar(value="medium")
-        for text, var in (("Ask before every action", self.step_var), ("Hide while working", self.hide_var)):
+        self.watch_var = tk.BooleanVar(value=self.companion.enabled)
+        for text, var, cmd in (("Ask before every action", self.step_var, None),
+                               ("Hide while working", self.hide_var, None),
+                               ("Watch & comment", self.watch_var, self._toggle_watch)):
             tk.Checkbutton(opts, text=text, variable=var, bg=BG, fg=DIM, selectcolor=PANEL,
                            activebackground=BG, activeforeground=FG, highlightthickness=0,
-                           bd=0).pack(side="left", padx=(0, 10))
+                           bd=0, command=cmd).pack(side="left", padx=(0, 10))
         ttk.Combobox(opts, textvariable=self.effort_var, width=7, state="readonly",
                      values=["low", "medium", "high", "xhigh", "max"]).pack(side="right")
         tk.Label(opts, text="Effort", bg=BG, fg=DIM).pack(side="right", padx=4)
@@ -310,6 +324,18 @@ class JarvisApp:
                     reply.put(ok)
                 elif kind == "done":
                     self._finish(item[1])
+                elif kind == "aside":  # watch mode has something to say
+                    if self.jarvis:
+                        self.jarvis.aside = item[1]
+                    self._write("JARVIS (watching): ", "name")
+                    self._write(item[1] + "\n\n", "aside")
+                    if self.root.focus_displayof() is None:
+                        self.root.title(f"{APP_NAME} • new comment")
+                elif kind == "report":
+                    self._write("JARVIS: ", "name")
+                    self._write(item[1] + "\n\n", "jarvis")
+                elif kind == "side_note":
+                    self._write(item[1] + "\n", "note")
         except queue.Empty:
             pass
         self.root.after(50, self._drain)
@@ -415,6 +441,101 @@ class JarvisApp:
 
     def _busy(self) -> bool:
         return bool(self.worker and self.worker.is_alive())
+
+    # -- watch mode --
+
+    def _save_settings(self) -> None:
+        try:
+            save_settings(self.settings)
+        except Exception:
+            log.exception("Could not save settings")
+
+    def _toggle_watch(self) -> None:
+        on = self.watch_var.get()
+        if on and self.provider and self.provider.id == "gemini":
+            ok = messagebox.askyesno(
+                APP_NAME,
+                "Watch mode sends a screenshot of your screen to Google Gemini every "
+                f"{self.companion.interval} minutes or so (only when the screen has changed). On the "
+                "free tier Google may use and review what you send.\n\nJARVIS stays quiet on private "
+                "screens, but the screenshot is still sent. Turn on Watch mode?",
+                parent=self.root, icon="warning", default="no")
+            if not ok:
+                self.watch_var.set(False)
+                return
+        self.companion.conf["enabled"] = on
+        self._save_settings()
+        if on:
+            self.companion.last_look = None  # first look on the next check
+            self._write(f"Watch mode on. I'll glance at your screen about every "
+                        f"{self.companion.interval} minutes (at most {self.companion.daily_cap} times a "
+                        f"day) and only speak up when it's worth it. I won't do anything unless you "
+                        f"ask. Untick \"Watch & comment\" to stop.\n\n", "note")
+        else:
+            self._write("Watch mode off. I've stopped looking.\n\n", "note")
+
+    def _side_busy(self) -> bool:
+        return bool(self.side_worker and self.side_worker.is_alive())
+
+    def _watch_tick(self) -> None:
+        try:
+            if self.jarvis and not self._busy() and not self._side_busy() and self.companion.due():
+                self.side_worker = threading.Thread(target=self._watch_look, daemon=True)
+                self.side_worker.start()
+        finally:
+            self.root.after(30_000, self._watch_tick)
+
+    def _watch_look(self) -> None:
+        try:
+            say = self.companion.look(self.jarvis)
+        except Exception as err:
+            log.warning("Watch mode look failed: %r", err)
+            message = friendly_error(err, self.provider) if self.provider else None
+            if message:
+                self.events.put(("side_note", f"Watch mode skipped a look: {message}"))
+            return
+        finally:
+            self._save_settings()
+        if say and self.companion.enabled and not self._busy():
+            self.events.put(("aside", say))
+
+    def daily_report(self) -> None:
+        if not self.jarvis or self._busy() or self._side_busy():
+            return
+        self._write("Putting together what I noticed today…\n", "note")
+
+        def work() -> None:
+            try:
+                text = self.companion.report(self.jarvis)
+            except Exception as err:
+                log.warning("Daily report failed: %r", err)
+                text = friendly_error(err, self.provider) or f"I couldn't put the report together: {err}"
+            self.events.put(("report", text))
+
+        self.side_worker = threading.Thread(target=work, daemon=True)
+        self.side_worker.start()
+
+    def watch_settings(self) -> None:
+        minutes = simpledialog.askinteger(
+            APP_NAME, f"Look at the screen every how many minutes? ({MIN_INTERVAL} or more)",
+            initialvalue=self.companion.interval, minvalue=MIN_INTERVAL, maxvalue=240, parent=self.root)
+        if minutes is None:
+            return
+        cap = simpledialog.askinteger(
+            APP_NAME, "At most how many looks a day? Each look uses one request from your AI "
+                      f"quota. (1 to {MAX_DAILY_CAP})",
+            initialvalue=self.companion.daily_cap, minvalue=1, maxvalue=MAX_DAILY_CAP, parent=self.root)
+        if cap is None:
+            return
+        self.companion.conf["interval"], self.companion.conf["daily_cap"] = minutes, cap
+        self._save_settings()
+        self._write(f"Watch mode: every {minutes} minutes, at most {cap} looks a day.\n", "note")
+
+    def forget_observations(self) -> None:
+        if messagebox.askyesno(APP_NAME, "Delete everything JARVIS noticed in Watch mode? This can't be "
+                                         "undone.", parent=self.root, default="no"):
+            self.companion.log.clear()
+            self._write("Deleted everything I noticed in Watch mode.\n", "note")
 
     def choose_provider(self) -> None:
         if self._busy():
