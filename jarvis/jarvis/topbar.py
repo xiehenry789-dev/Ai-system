@@ -2,8 +2,8 @@
 that opens into a typing bar when clicked, with living waves of light that show what it's doing.
 
 - Small by default: a pill about 120×18 pixels at the very top, so it doesn't cover browser tabs.
-  Click it (or press Ctrl+Alt+J) to open the bar and type; it shrinks back after you send, press
-  Esc, or click somewhere else.
+  Click it (or press Ctrl+Alt+J) and it glides down to the middle of the screen, growing into the
+  typing bar; after you send, press Esc, or click somewhere else it glides back up to the pill.
 - While JARVIS works, the pill widens to show the current step, and clicks pass through it.
 
 - Type straight into the bar and press Enter. JARVIS answers in a panel that drops down under it.
@@ -34,6 +34,8 @@ log = logging.getLogger("jarvis")
 WIDTH, HEIGHT = 600, 50  # the open bar
 MINI_W, MINI_H = 120, 18  # the small pill, resting
 MINI_WORK_W = 330  # the pill while working: wide enough for the current step
+ANIM_MS = 340  # how long the pill takes to glide to the middle of the screen and back
+OPEN_AT = 0.36  # the open bar's height on the screen, as a fraction from the top
 BODY = "#050913"
 WAVE_X0, WAVE_X1 = 20, 132
 TEXT_X = 150
@@ -84,6 +86,8 @@ class TopBar:
         bg = self.win.cget("bg")
         self.c = c = tk.Canvas(self.win, width=WIDTH, height=HEIGHT, bg=bg, highlightthickness=0, bd=0)
         self.full = False  # the open bar (True) or the small pill (False)
+        self._anim = None  # the next frame of a glide
+        self._anim_size = None  # (w, h, x, y) while gliding
         self._menu_open = False
         self._build_mini(bg)
 
@@ -170,40 +174,98 @@ class TopBar:
     # ---- geometry, like the orb ----------------------------------------------------------------
 
     def box(self) -> tuple[int, int, int, int]:
-        self.win.update_idletasks()
-        w, h = self._size()
-        return self.win.winfo_rootx(), self.win.winfo_rooty(), w, h
+        """Where the pill or bar is (or is gliding to)."""
+        x, y, w, h = self._target(self.full)
+        return int(x), int(y), int(w), int(h)
 
     def _size(self) -> tuple[int, int]:
-        if self.full:
-            return WIDTH, HEIGHT
-        return (MINI_WORK_W if self.state == "working" else MINI_W), MINI_H
+        _x, _y, w, h = self._target(self.full)
+        return int(w), int(h)
+
+    def _target(self, full: bool) -> tuple[float, float, float, float]:
+        """(x, y, w, h) of the pill or the open bar on the screen."""
+        if full:
+            sw, sh = self.win.winfo_screenwidth(), self.win.winfo_screenheight()
+            return sw / 2 - WIDTH / 2, round(sh * OPEN_AT), WIDTH, HEIGHT
+        w = MINI_WORK_W if self.state == "working" else MINI_W
+        return self.center - w / 2, 0, w, MINI_H
 
     def _layout(self) -> None:
-        w, h = self._size()
-        y = 6 if self.full else 0
+        """Show the pill or the bar where it belongs, without animation."""
+        self._cancel_anim()
+        x, y, w, h = self._target(self.full)
         if self.full:
             self.m.pack_forget()
             self.c.pack()
         else:
             self.c.pack_forget()
-            self._shape_mini(w)
+            self._shape_mini(w, h, 0.0)
             self.m.pack()
-        self.win.geometry(f"{w}x{h}+{int(self.center - w / 2)}+{y}")
+        self.win.geometry(f"{int(w)}x{int(h)}+{int(x)}+{int(y)}")
 
-    def expand(self) -> None:
-        """Open the typing bar."""
+    def _cancel_anim(self) -> None:
+        if self._anim:
+            try:
+                self.win.after_cancel(self._anim)
+            except tk.TclError:
+                pass
+            self._anim = None
+        self._anim_size = None
+
+    def _glide(self, to_full: bool, done: Callable[[], None] | None = None) -> None:
+        """Move and grow (or shrink) smoothly between the pill and the open bar. While gliding,
+        the pill's canvas is drawn at the in-between size, rounding off as it leaves the edge."""
+        start = self._target(not to_full) if self._anim_size is None else self._anim_from()
+        end = self._target(to_full)
+        self._cancel_anim()
+        if ANIM_MS <= 0:
+            self._layout()
+            if done:
+                done()
+            return
+        self.c.pack_forget()
+        self.m.pack()
+        t0 = time.monotonic()
+
+        def frame() -> None:
+            p = min(1.0, (time.monotonic() - t0) * 1000 / ANIM_MS)
+            e = 1 - (1 - p) ** 3  # ease out: fast start, gentle landing
+            x, y, w, h = (a + (b - a) * e for a, b in zip(start, end))
+            # how far from the top edge: 0 = hugging the edge (flat top), 1 = floating (round)
+            lift = e if to_full else 1 - e
+            self._anim_size = (w, h, x, y)
+            self._shape_mini(w, h, lift)
+            self.win.geometry(f"{int(w)}x{int(h)}+{int(x)}+{int(y)}")
+            if p < 1:
+                self._anim = self.win.after(15, frame)
+            else:
+                self._anim = None
+                self._anim_size = None
+                self._layout()
+                if done:
+                    done()
+
+        frame()
+
+    def _anim_from(self) -> tuple[float, float, float, float]:
+        w, h, x, y = self._anim_size
+        return x, y, w, h
+
+    def expand(self, then: Callable[[], None] | None = None) -> None:
+        """Glide down to the middle of the screen and open the typing bar."""
         if self.full or self.state == "working":
+            if then:
+                then()
             return
         self.full = True
-        self._layout()
+        self._glide(True, then)
 
     def collapse(self) -> None:
-        """Back to the small pill."""
+        """Glide back up to the small pill."""
         if not self.full:
             return
         self.full = False
-        self._layout()
+        self._glide(False)
 
     def _maybe_collapse(self) -> None:
         """After the field loses focus: shrink unless the user is still busy with the bar."""
@@ -229,6 +291,7 @@ class TopBar:
         """'idle' or 'working'. While working, clicks pass through and the field shows the status."""
         if state == self.state:
             return
+        was_full = self.full
         self.state = state
         self.mood = "working" if state == "working" else "idle"
         self.full = False
@@ -243,7 +306,10 @@ class TopBar:
             self.c.itemconfigure(self.status_item, state="hidden")
             self.m.itemconfigure(self.m_status, state="hidden")
             self._placeholder()
-        self._layout()
+        if was_full or self._anim:
+            self._glide(False)
+        else:
+            self._layout()
 
     def set_status(self, text: str) -> None:
         """One short line of what JARVIS is doing, shown in the bar while it works."""
@@ -305,13 +371,15 @@ class TopBar:
         return "" if self.showing_hint else self.entry.get()
 
     def focus_entry(self) -> None:
-        """Put the cursor in the bar (from a click or the hotkey)."""
+        """Open the bar and put the cursor in it (from a click or the hotkey)."""
         if self.state == "working":
             return
         if not self.win.winfo_viewable():
             self.win.deiconify()
         self._remember_foreground()
-        self.expand()
+        self.expand(then=self._take_focus)
+
+    def _take_focus(self) -> None:
         try:
             self.win.lift()
             self.win.focus_force()
@@ -386,9 +454,7 @@ class TopBar:
 
     def _on_release(self, e) -> None:
         if self._press and self._dragged:
-            self.center = self.win.winfo_x() + WIDTH // 2
-            self._layout()
-            self.on_moved(self.center - WIDTH // 2, 6)
+            pass  # the open bar can be nudged out of the way; it opens in the middle next time
         elif self._press is None and not self._in_waves(e.x) and e.x < WIDTH - CHIP_W - 8:
             self.focus_entry()
         self._press = None
@@ -425,16 +491,18 @@ class TopBar:
         m.bind("<Double-Button-1>", lambda _e: self.actions["open"]())
         m.bind("<Button-3>", self._menu)
 
-    def _shape_mini(self, w: int) -> None:
-        h = MINI_H
+    def _shape_mini(self, w: float, h: float, lift: float) -> None:
+        """The pill's body. lift 0: hanging from the top edge (only the bottom is rounded);
+        lift 1: floating, rounded all round."""
         if self.m_body is not None:
             self.m.delete(self.m_body)
             for key in ("fill", "outline"):
                 self._fills.pop((id(self.m), self.m_body, key), None)
-        # rounded at the bottom only: the top corners are drawn above the screen edge
-        self.m_body = rounded_rect(self.m, 0, -h, w - 1, h - 1, h - 2, fill=BODY, outline=BODY)
+        top = -h * (1 - lift)  # the top corners are drawn above the edge, out of sight
+        self.m_body = rounded_rect(self.m, 0, top, w - 1, h - 1, (h - 1 - top) / 2,
+                                   fill=BODY, outline=BODY)
         self.m.tag_lower(self.m_body)
-        self.m.configure(width=w, height=h)
+        self.m.configure(width=int(w), height=int(h))
 
     def _mini_drag(self, e) -> None:
         if not self._mpress:
@@ -456,7 +524,7 @@ class TopBar:
 
     def _step_mini(self, col: str, mood: str) -> None:
         m, t = self.m, self.t
-        w, h = self._size()
+        w, h = self._anim_size[:2] if self._anim_size else self._target(False)[2:]
         working = self.state == "working"
         self._fill(self.m_body, mix(BODY, col, 0.55 + 0.2 * math.sin(t * 1.3)), "outline", m)
         x0, x1 = (14, 84) if working else (14, w - 20)
@@ -506,7 +574,7 @@ class TopBar:
         self.sweep_speed += (sweep - self.sweep_speed) * ease
         col = _hex(self.color)
         c, t = self.c, self.t
-        if not self.full:
+        if not self.full or self._anim_size:
             self._step_mini(col, mood)
             return
 

@@ -109,8 +109,9 @@ the day's notes into a short report with suggestions.
 JARVIS lives in a tiny glowing pill at the very top center of your screen, a bit like Siri. It's
 about 120×18 pixels, so it stays out of the way of your browser tabs.
 
-- **Click the pill** (or press Ctrl+Alt+J anywhere) and it opens into a typing bar. Type and
-  press Enter. The bar shrinks back to the pill after you send, press Esc, or click elsewhere.
+- **Click the pill** (or press Ctrl+Alt+J anywhere) and it glides down to the middle of the
+  screen, growing into a typing bar. Type and press Enter. It glides back up to the pill after
+  you send, press Esc, or click elsewhere.
 - **Answers drop down** under the pill for a few seconds.
 - **Its waves show what it's doing:** cyan when resting, violet with Watch mode on, amber and
   fast while working, big waves while it answers. While working, the pill widens to show the
