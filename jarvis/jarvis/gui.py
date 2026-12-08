@@ -953,13 +953,13 @@ class JarvisApp:
                 "ask": self.ask_quick, "open": self.open_window, "quit": self.quit,
                 "watch": self._watch_from_orb, "hidden": self.bubble.hide,
             }, pos, self._orb_moved)
-            self.bubble.below, self.bubble.WIDTH = True, BAR_WIDTH - 140
+            self.bubble.below, self.bubble.WIDTH, self.bubble.animate = True, BAR_WIDTH - 140, True
         else:
             self.orb = Orb(self.root, {
                 "ask": self.open_quick_ask, "open": self.open_window, "quit": self.quit,
                 "watch": self._watch_from_orb, "hidden": self.bubble.hide,
             }, pos, self._orb_moved)
-            self.bubble.below, self.bubble.WIDTH = False, Bubble.WIDTH
+            self.bubble.below, self.bubble.WIDTH, self.bubble.animate = False, Bubble.WIDTH, False
         self.orb.set_watching(self.companion.enabled)
         enable_file_drop(self.orb.win, lambda paths: self.events.put(("files", paths)))
         self.bubble.on_speak = self.orb.speak

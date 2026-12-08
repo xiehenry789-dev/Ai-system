@@ -112,7 +112,8 @@ about 120×18 pixels, so it stays out of the way of your browser tabs.
 - **Click the pill** (or press Ctrl+Alt+J anywhere) and it glides down to the middle of the
   screen, growing into a typing bar. Type and press Enter. It glides back up to the pill after
   you send, press Esc, or click elsewhere.
-- **Answers drop down** under the pill for a few seconds.
+- **Answers glide out of the pill** and type themselves out word by word, fast. After a few
+  seconds they glide back up into the pill.
 - **Its waves show what it's doing:** cyan when resting, violet with Watch mode on, amber and
   fast while working, big waves while it answers. While working, the pill widens to show the
   current step, and clicks pass straight through it.

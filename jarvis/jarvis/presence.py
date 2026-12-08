@@ -98,6 +98,7 @@ class Bubble:
     """A rounded speech bubble next to the orb. Clicks pass through it."""
 
     WIDTH = 320
+    GLIDE_MS = 240
 
     def __init__(self, root: tk.Tk) -> None:
         self.win = tk.Toplevel(root)
@@ -119,6 +120,11 @@ class Bubble:
         self._timer: str | None = None
         self.on_speak: Callable[[float], None] | None = None  # the orb ripples while it talks
         self.below = False  # True with the top bar: drop down under it, as wide as the bar
+        self.animate = False  # True with the top bar: glide out of the pill and type the words out
+        self._jobs: list = []
+        self._items: tuple = ()
+        self._anchor: tuple | None = None
+        self._color = ACCENT
         set_click_through(self.win, True)
 
     def _paint(self, text: str, color: str) -> tuple[int, int]:
@@ -132,10 +138,79 @@ class Bubble:
         w, h = self.WIDTH, y1 + pad
         body = rounded_rect(c, 1, 1, w - 2, h - 2, 14 if self.rounded else 0, fill=PANEL,
                             outline=color, width=1)
-        c.create_text(pad + 2, pad - 3, text="JARVIS", fill=color, font=font(8, "bold"), anchor="nw")
+        label = c.create_text(pad + 2, pad - 3, text="JARVIS", fill=color, font=font(8, "bold"), anchor="nw")
         c.tag_lower(body)
         c.configure(width=w, height=h)
+        self._items = (body, label, item)
+        self._color = color
         return w, h
+
+    # -- animation (with the top bar): glide out of the pill, then type the words out quickly --
+
+    def _cancel_anim(self) -> None:
+        for job in self._jobs:
+            try:
+                self.win.after_cancel(job)
+            except tk.TclError:
+                pass
+        self._jobs = []
+
+    def _later(self, ms: int, fn) -> None:
+        self._jobs.append(self.win.after(ms, fn))
+
+    def _glide_in(self, start: tuple[int, int, int, int], end: tuple[int, int, int, int], then,
+                  out: bool = False) -> None:
+        """Grow from the pill's box to the bubble's box. Only the outline shows while it moves."""
+        import time as _time
+
+        body, label, item = self._items
+        c = self.canvas
+        c.itemconfigure(label, state="hidden")
+        c.itemconfigure(item, state="hidden")
+        t0 = _time.monotonic()
+
+        def frame() -> None:
+            p = min(1.0, (_time.monotonic() - t0) * 1000 / self.GLIDE_MS)
+            e = 1 - (1 - p) ** 3
+            x, y, w, h = (round(a + (b - a) * e) for a, b in zip(start, end))
+            w, h = max(w, 8), max(h, 8)
+            c.coords(body, *self._rounded_points(1, 1, w - 2, h - 2, min(14, h / 2 - 1)))
+            c.configure(width=w, height=h)
+            self.win.geometry(f"{w}x{h}+{x}+{y}")
+            if p < 1:
+                self._later(15, frame)
+            else:
+                if not out:
+                    c.itemconfigure(label, state="normal")
+                    c.itemconfigure(item, state="normal")
+                then()
+
+        frame()
+
+    @staticmethod
+    def _rounded_points(x0, y0, x1, y1, r) -> list[float]:
+        r = max(0, min(r, (x1 - x0) / 2, (y1 - y0) / 2))
+        return [x0 + r, y0, x1 - r, y0, x1, y0, x1, y0 + r, x1, y1 - r, x1, y1,
+                x1 - r, y1, x0 + r, y1, x0, y1, x0, y1 - r, x0, y0 + r, x0, y0]
+
+    def _type_out(self, text: str) -> None:
+        """Reveal the reply word by word, fast, like it's being typed. Long replies speed up so
+        none takes much more than a second and a half."""
+        import re
+
+        item = self._items[2]
+        words = re.findall(r"\S+\s*", text)
+        per_tick = max(1, len(words) // 70)  # 70 ticks of 20 ms at most
+        shown = [0]
+
+        def tick() -> None:
+            shown[0] = min(len(words), shown[0] + per_tick)
+            self.canvas.itemconfigure(item, text="".join(words[:shown[0]]))
+            if shown[0] < len(words):
+                self._later(20, tick)
+
+        self.canvas.itemconfigure(item, text="")
+        tick()
 
     def show(self, text: str, anchor: tuple[int, int, int, int], seconds: float | None = None,
              color: str = ACCENT) -> None:
@@ -144,19 +219,33 @@ class Bubble:
         if len(text) > 400:
             text = text[:397] + "…"
         self.text = text
+        self._cancel_anim()
         w, h = self._paint(text, color)
         ox, oy, ow, oh = anchor
+        self._anchor = tuple(anchor)
         sw = self.win.winfo_screenwidth()
         if self.below:
             x, y = max(0, min(ox + (ow - w) // 2, sw - w)), oy + oh + 6
         else:
             x = ox - w - 10 if ox - w - 10 >= 0 else min(ox + ow + 10, sw - w)
             y = max(0, oy + oh // 2 - h // 2)
-        self.win.geometry(f"{w}x{h}+{x}+{y}")
-        if not self.visible:
+        # With the top bar, a spoken reply glides out of the pill and types itself out; status
+        # lines (no seconds) just update in place.
+        glide = self.animate and self.below and seconds and self.GLIDE_MS > 0
+        if glide and not self.visible:
+            self.win.geometry(f"{ow}x{oh}+{ox}+{oy}")
             self.win.deiconify()
             self.visible = True
-        self.win.lift()
+            self.win.lift()
+            self._glide_in((ox, oy, ow, oh), (x, y, w, h), lambda: self._type_out(text))
+        else:
+            self.win.geometry(f"{w}x{h}+{x}+{y}")
+            if not self.visible:
+                self.win.deiconify()
+                self.visible = True
+            self.win.lift()
+            if glide:  # already showing: just type the new words out
+                self._type_out(text)
         if self._timer:
             self.win.after_cancel(self._timer)
             self._timer = None
@@ -169,9 +258,20 @@ class Bubble:
         if self._timer:
             self.win.after_cancel(self._timer)
             self._timer = None
-        if self.visible:
-            self.win.withdraw()
-            self.visible = False
+        self._cancel_anim()
+        if not self.visible:
+            return
+        self.visible = False
+        if self.animate and self.below and self._anchor and self._items and self.GLIDE_MS > 0:
+            # glide back up into the pill, then go
+            try:
+                self.win.update_idletasks()
+                start = (self.win.winfo_x(), self.win.winfo_y(), self.win.winfo_width(), self.win.winfo_height())
+                self._glide_in(start, self._anchor, self.win.withdraw, out=True)
+                return
+            except tk.TclError:
+                pass
+        self.win.withdraw()
 
 
 class QuickAsk:
