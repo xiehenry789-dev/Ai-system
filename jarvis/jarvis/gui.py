@@ -15,12 +15,14 @@ import threading
 import time
 import tkinter as tk
 from pathlib import Path
-from tkinter import messagebox, simpledialog, ttk
+from tkinter import filedialog, messagebox, simpledialog, ttk
 from tkinter.scrolledtext import ScrolledText
 
 from .companion import MAX_DAILY_CAP, MIN_INTERVAL, Companion, ObservationLog
-from .presence import (HOTKEY_TEXT, WATCH, Bubble, Hotkey, Orb, QuickAsk, set_start_with_windows,
-                       starts_with_windows)
+from . import files as filekit
+from .memory import Memory
+from .presence import (HOTKEY_TEXT, WATCH, Bubble, Hotkey, Orb, QuickAsk, enable_file_drop,
+                       set_start_with_windows, starts_with_windows)
 from .providers import (APP_NAME, DEFAULT_PROVIDER, PROVIDERS, Provider, app_dir, forget_key,
                         friendly_error, load_key, load_settings, make_agent, model_for, save_key,
                         save_settings)
@@ -108,6 +110,9 @@ class JarvisApp:
         self._client = client  # tests inject a client; normally built from the saved key
         self.settings = load_settings()
         self.provider: Provider | None = PROVIDERS.get(self.settings.get("provider", ""))
+        self.memory = Memory(app_dir())
+        self.pending: list = []  # files attached to the next message (files.Attachment)
+        self.last_request = ""
         self.companion = Companion(ObservationLog(app_dir() / "observations.jsonl"), self.settings)
         self.side_worker: threading.Thread | None = None  # watch-mode looks and daily reports
         if self.companion.enabled:  # first look a few minutes after start, not during start-up
@@ -135,6 +140,7 @@ class JarvisApp:
         self.hotkey = Hotkey(lambda: self.events.put(("hotkey",)))
         if background and self.orb:
             root.withdraw()  # started with Windows: just the orb
+        enable_file_drop(root, lambda paths: self.events.put(("files", paths)))
         root.protocol("WM_DELETE_WINDOW", self.on_close)
         root.after(50, self._drain)
         root.after(100, self._start)
@@ -167,6 +173,18 @@ class JarvisApp:
         watch.add_command(label="How often to look…", command=self.watch_settings)
         watch.add_command(label="Forget everything noticed", command=self.forget_observations)
         bar.add_cascade(label="Watch mode", menu=watch)
+        mem = tk.Menu(bar, tearoff=0)
+        mem.add_command(label="What JARVIS remembers…", command=self.show_memory)
+        self.memory_var = tk.BooleanVar(value=self.settings.get("memory", True))
+        mem.add_checkbutton(label="Remember things between sessions", variable=self.memory_var,
+                            command=self._toggle_memory)
+        self.history_var = tk.BooleanVar(value=self.settings.get("remember_chats", True))
+        mem.add_checkbutton(label="Remember our recent conversations", variable=self.history_var,
+                            command=self._toggle_history)
+        mem.add_separator()
+        mem.add_command(label="Forget past conversations", command=self.forget_history)
+        mem.add_command(label="Forget everything", command=self.forget_everything)
+        bar.add_cascade(label="Memory", menu=mem)
         self.root.config(menu=bar)
 
     def _build_widgets(self) -> None:
@@ -228,6 +246,13 @@ class JarvisApp:
         self.stop_btn = ttk.Button(btns, text="Stop", command=self.stop, state="disabled",
                                    style="Stop.TButton")
         self.stop_btn.pack(fill="x", pady=(6, 0))
+        self.attach_btn = ttk.Button(btns, text="Attach…", command=self.attach_files)
+        self.attach_btn.pack(fill="x", pady=(6, 0))
+        self.chips = tk.Frame(self.root, bg=BG)
+        self.chips_label = tk.Label(self.chips, text="", bg=BG, fg=ACCENT, font=font(9), anchor="w",
+                                    justify="left", wraplength=440)
+        self.chips_label.pack(side="left", fill="x", expand=True)
+        ttk.Button(self.chips, text="Remove", command=self.clear_attachments).pack(side="right")
         box = tk.Frame(bottom, bg=PANEL, highlightthickness=1, highlightbackground=LINE,
                        highlightcolor=ACCENT)
         box.pack(side="left", fill="both", expand=True)
@@ -241,6 +266,7 @@ class JarvisApp:
         # Pack the log last so it, not the controls, gives up space in a small window.
         opts.pack_forget()
         bottom.pack(side="bottom", fill="x", padx=16, pady=(8, 16))
+        self._bottom = bottom
         opts.pack(side="bottom", fill="x", padx=16)
         self.log.pack(**self._log_pack)
         self._animate_emblem()
@@ -300,7 +326,8 @@ class JarvisApp:
                 approve_action=self._approve_from_worker)
         try:
             self.jarvis = make_agent(provider, key, ui, model=model_for(provider, self.settings),
-                                     client=self._client)
+                                     client=self._client,
+                                     memory=self.memory if self.settings.get("memory", True) else None)
         except Exception as err:
             log.exception("Could not create the agent")
             messagebox.showerror(APP_NAME, f"JARVIS could not start:\n{err}")
@@ -460,6 +487,8 @@ class JarvisApp:
                     self._write(item[1] + "\n\n", "jarvis")
                     if self.orb and self.root.state() == "withdrawn":
                         self.bubble.show(item[1], self.orb.box(), seconds=40)
+                elif kind == "files":
+                    self.add_attachments(item[1])
                 elif kind == "side_note":
                     self._write(item[1] + "\n", "note")
         except queue.Empty:
@@ -503,12 +532,16 @@ class JarvisApp:
         if not self.jarvis or (self.worker and self.worker.is_alive()):
             return
         text = self.entry.get("1.0", "end").strip()
-        if not text:
+        if not text and not self.pending:
             return
+        if not text:
+            text = "Take a look at the attached file" + ("s." if len(self.pending) > 1 else ".")
         self.entry.delete("1.0", "end")
-        self.submit(text)
+        attached = self.pending
+        self.clear_attachments()
+        self.submit(text, files=attached)
 
-    def submit(self, text: str, quick: bool = False) -> None:
+    def submit(self, text: str, quick: bool = False, files: list | None = None) -> None:
         """Start a task. quick=True when it came from the orb: the window stays out of the way
         and the answer appears in a bubble."""
         if not self.jarvis or self._busy():
@@ -521,6 +554,9 @@ class JarvisApp:
                 self.bubble.show("On it…", self.orb.box(), color="#fbbf24")
         self._write("You: ", "you")
         self._write(text + "\n", "jarvis")
+        if files:
+            self._write("📎 " + ", ".join(a.label() for a in files) + "\n", "note")
+        self.last_request = text
         self._write("JARVIS: ", "name")
         self.jarvis.effort = self.effort_var.get()
         self.send_btn.config(state="disabled")
@@ -528,18 +564,18 @@ class JarvisApp:
         self.stop_btn.config(state="normal")
         self.status.config(text="Working…")
         self._hide()
-        self.worker = threading.Thread(target=self._work, args=(text,), daemon=True)
+        self.worker = threading.Thread(target=self._work, args=(text, files), daemon=True)
         # Give the window time to minimize before the first screenshot.
         self.root.after(600, self.worker.start)
 
-    def _work(self, text: str) -> None:
+    def _work(self, text: str, files: list | None = None) -> None:
         import pyautogui
 
         from .agent import Stopped
 
         outcome = None
         try:
-            self.jarvis.handle(text)
+            self.jarvis.handle(text, attachments=files) if files else self.jarvis.handle(text)
         except Stopped:
             self.jarvis.interrupted()
             outcome = "Stopped. Nothing further will run until you send a new request."
@@ -557,6 +593,14 @@ class JarvisApp:
         self.events.put(("done", outcome))
 
     def _finish(self, outcome: str | None) -> None:
+        reply = "".join(self.reply).strip()
+        if self.last_request and reply and self.settings.get("memory", True) \
+                and self.settings.get("remember_chats", True):
+            try:
+                self.memory.log_exchange(self.last_request, reply)
+            except Exception:
+                log.exception("Could not save the conversation to memory")
+        self.last_request = ""
         self.status_bar.hide()
         if self.orb:
             self.orb.set_state("idle")
@@ -762,6 +806,122 @@ class JarvisApp:
 
     # -- living on the desktop --
 
+    # -- files --
+
+    def attach_files(self) -> None:
+        paths = filedialog.askopenfilenames(parent=self.root, title="Give JARVIS files", filetypes=[
+            ("Pictures, videos, documents", " ".join(f"*{e}" for e in sorted(
+                filekit.IMAGE_EXT | filekit.VIDEO_EXT | filekit.AUDIO_EXT | filekit.TEXT_EXT | {".pdf", ".docx"}))),
+            ("All files", "*.*")])
+        if paths:
+            self.add_attachments(list(paths))
+
+    def add_attachments(self, paths: list) -> None:
+        self._show()
+        for path in paths:
+            try:
+                att = filekit.classify(path)
+            except filekit.FileError as err:
+                self._write(f"Can't attach {err}\n", "warn")
+                continue
+            if any(a.path == att.path for a in self.pending):
+                continue
+            if att.kind in ("video", "audio") and not self.jarvis_media_ok():
+                self._write(f"{att.name}: videos and audio need a free Gemini key. "
+                            "Add one under Settings → AI service.\n", "warn")
+                continue
+            self.pending.append(att)
+        del self.pending[filekit.FILES_PER_MESSAGE:]
+        self._show_chips()
+        self.entry.focus_set()
+
+    def jarvis_media_ok(self) -> bool:
+        return bool(getattr(self.jarvis, "media_key", None)) or self.jarvis is None
+
+    def clear_attachments(self) -> None:
+        self.pending = []
+        self._show_chips()
+
+    def _show_chips(self) -> None:
+        if self.pending:
+            self.chips_label.config(text="📎 " + "   ".join(a.label() for a in self.pending)
+                                    + "\nSay what you want done with " + ("them" if len(self.pending) > 1 else "it") + ", then Send.")
+            if not self.chips.winfo_ismapped():
+                self.chips.pack(side="bottom", fill="x", padx=16, pady=(4, 0), after=self._bottom)
+        else:
+            self.chips.pack_forget()
+
+    # -- memory --
+
+    def _toggle_memory(self) -> None:
+        on = self.memory_var.get()
+        self.settings["memory"] = on
+        self._save_settings()
+        if self.jarvis:
+            self.jarvis.memory = self.memory if on else None
+        self._write("JARVIS will remember things between sessions.\n" if on else
+                    "Memory is off: JARVIS won't save or use what it remembers. Your saved notes are kept "
+                    "until you choose Memory → Forget everything.\n", "note")
+
+    def _toggle_history(self) -> None:
+        self.settings["remember_chats"] = self.history_var.get()
+        self._save_settings()
+
+    def forget_history(self) -> None:
+        if messagebox.askyesno(APP_NAME, "Forget all past conversations? This can't be undone.", parent=self.root):
+            self.memory.clear_history()
+            self._write("Past conversations forgotten.\n", "note")
+
+    def forget_everything(self) -> None:
+        if messagebox.askyesno(APP_NAME, "Forget everything JARVIS remembers (notes and past "
+                               "conversations)? This can't be undone.", parent=self.root):
+            self.memory.clear_facts()
+            self.memory.clear_history()
+            self._write("JARVIS's memory is now empty.\n", "note")
+
+    def show_memory(self) -> None:
+        win = tk.Toplevel(self.root)
+        win.title("What JARVIS remembers")
+        win.configure(bg=BG)
+        win.geometry("520x460")
+        win.transient(self.root)
+        tk.Label(win, text="Notes JARVIS saved about you", bg=BG, fg=FG, font=font(11, "bold")).pack(
+            anchor="w", padx=14, pady=(12, 2))
+        tk.Label(win, text="Kept only on this computer. JARVIS reads them at the start of each conversation.",
+                 bg=BG, fg=DIM, font=font(9), wraplength=480, justify="left").pack(anchor="w", padx=14)
+        box = tk.Listbox(win, bg=PANEL, fg=FG, selectbackground=ACCENT, selectforeground=BG, relief="flat",
+                         highlightthickness=0, font=font(10), activestyle="none")
+        box.pack(fill="both", expand=True, padx=14, pady=8)
+
+        def refresh() -> None:
+            box.delete(0, "end")
+            for f in self.memory.facts:
+                box.insert("end", f"{f['text']}   ({f.get('added', '')})")
+            if not self.memory.facts:
+                box.insert("end", "Nothing yet. Tell JARVIS something like \"remember that I like Edge\".")
+            count = len(self.memory.history())
+            hist.config(text=f"Past conversations saved: {count}")
+
+        def add() -> None:
+            text = simpledialog.askstring(APP_NAME, "What should JARVIS remember?", parent=win)
+            if text:
+                self.memory.remember(text)
+                refresh()
+
+        def delete() -> None:
+            for index in sorted(box.curselection(), reverse=True):
+                self.memory.remove_index(index)
+            refresh()
+
+        hist = tk.Label(win, text="", bg=BG, fg=DIM, font=font(9))
+        hist.pack(anchor="w", padx=14)
+        row = tk.Frame(win, bg=BG)
+        row.pack(fill="x", padx=14, pady=(4, 12))
+        ttk.Button(row, text="Close", command=win.destroy).pack(side="right")
+        ttk.Button(row, text="Delete selected", command=delete).pack(side="right", padx=6)
+        ttk.Button(row, text="Add…", command=add).pack(side="right")
+        refresh()
+
     def _make_orb(self) -> None:
         pos = self.settings.get("orb_pos")
         self.orb = Orb(self.root, {
@@ -769,6 +929,7 @@ class JarvisApp:
             "watch": self._watch_from_orb, "hidden": self.bubble.hide,
         }, tuple(pos) if isinstance(pos, list) and len(pos) == 2 else None, self._orb_moved)
         self.orb.set_watching(self.companion.enabled)
+        enable_file_drop(self.orb.win, lambda paths: self.events.put(("files", paths)))
         self.bubble.on_speak = self.orb.speak
 
     def _orb_moved(self, x: int, y: int) -> None:

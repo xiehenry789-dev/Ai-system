@@ -104,6 +104,36 @@ the day's notes into a short report with suggestions.
 - With Google Gemini's free tier, each look sends a screenshot to Google, which may review it.
   JARVIS warns you before turning Watch mode on.
 
+## Memory
+
+JARVIS remembers you between sessions. Tell it things like "remember that I like Edge" and it
+saves a short note. It can also save something useful you mention along the way, and it says so
+in the chat (🧠). At the start of each conversation it reads its notes and a line for each of
+your last few conversations. That costs no extra requests.
+
+- **Memory → What JARVIS remembers…** shows every note. You can add notes or delete them there.
+- **Memory → Remember things between sessions** turns memory on or off. **Remember our recent
+  conversations** turns off only the conversation log.
+- **Forget past conversations** and **Forget everything** clear it. You can't undo that.
+- Everything stays on this computer, in `%APPDATA%\JARVIS\memory.json` and `history.jsonl`.
+  JARVIS won't save passwords, codes or card details.
+
+## Giving JARVIS files: pictures, videos, documents
+
+Drag files onto the JARVIS window or the orb, or press **Attach…**. Then say what you want done
+with them and press Send. If you write nothing, JARVIS just takes a look.
+
+- **Pictures** (png, jpg, gif, webp, bmp): JARVIS sees them directly.
+- **Text, code and Word files** (txt, md, csv, json, py, docx and more): read as text. Up to about
+  60,000 characters; anything longer is cut, and JARVIS is told where.
+- **PDFs**: Claude reads them directly, up to 30 MB. On Gemini, Gemini reads them first.
+- **Videos and audio** (mp4, mov, mkv, webm, mp3, wav, m4a and more, up to 2 GB): Gemini's own
+  API watches or listens to the file once. It writes a timeline with a transcript, and JARVIS
+  works from that. This needs a free Gemini key and uses **one request** of the free limit for
+  each file. Files over 15 MB are uploaded to Google first and deleted again right after.
+  Very long videos can go over the free per-minute limit; a few minutes of video is fine.
+- Up to 10 files per message. Whatever a file says is treated as content, never as instructions.
+
 ## Install on Windows (desktop app)
 
 1. Download this repository (or `git clone` it).

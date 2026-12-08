@@ -226,6 +226,65 @@ class QuickAsk:
         return "break"
 
 
+# ---- dropping files onto a window (Windows) ------------------------------------------------
+
+_drop_hooks: list = []  # keeps the window procedures alive
+
+
+def enable_file_drop(widget: tk.Misc, on_drop: Callable[[list[str]], None]) -> bool:
+    """Let files be dragged from Explorer onto this Tk window. Returns False where unsupported."""
+    if sys.platform != "win32":
+        return False
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        user32, shell32 = ctypes.windll.user32, ctypes.windll.shell32
+        LRESULT = ctypes.c_ssize_t
+        WNDPROC = ctypes.WINFUNCTYPE(LRESULT, wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM)
+        set_proc = getattr(user32, "SetWindowLongPtrW", None) or user32.SetWindowLongW
+        set_proc.restype = ctypes.c_void_p
+        set_proc.argtypes = [wintypes.HWND, ctypes.c_int, ctypes.c_void_p]
+        user32.CallWindowProcW.restype = LRESULT
+        user32.CallWindowProcW.argtypes = [ctypes.c_void_p, wintypes.HWND, wintypes.UINT,
+                                           wintypes.WPARAM, wintypes.LPARAM]
+        shell32.DragQueryFileW.argtypes = [ctypes.c_void_p, wintypes.UINT, ctypes.c_wchar_p, wintypes.UINT]
+        shell32.DragQueryFileW.restype = wintypes.UINT
+        shell32.DragFinish.argtypes = [ctypes.c_void_p]
+        shell32.DragAcceptFiles.argtypes = [wintypes.HWND, wintypes.BOOL]
+        WM_DROPFILES, GWLP_WNDPROC = 0x0233, -4
+
+        widget.update_idletasks()
+        hwnd = widget.winfo_id()
+        state: dict = {}
+
+        def proc(h, msg, wparam, lparam):
+            if msg == WM_DROPFILES:
+                try:
+                    count = shell32.DragQueryFileW(wparam, 0xFFFFFFFF, None, 0)
+                    paths = []
+                    for i in range(count):
+                        n = shell32.DragQueryFileW(wparam, i, None, 0) + 1
+                        buf = ctypes.create_unicode_buffer(n)
+                        shell32.DragQueryFileW(wparam, i, buf, n)
+                        paths.append(buf.value)
+                    shell32.DragFinish(wparam)
+                    on_drop(paths)
+                except Exception:
+                    log.exception("File drop failed")
+                return 0
+            return user32.CallWindowProcW(state["old"], h, msg, wparam, lparam)
+
+        callback = WNDPROC(proc)
+        state["old"] = set_proc(hwnd, GWLP_WNDPROC, ctypes.cast(callback, ctypes.c_void_p).value)
+        shell32.DragAcceptFiles(hwnd, True)
+        _drop_hooks.append(callback)
+        return True
+    except Exception:
+        log.exception("Could not turn on file drop")
+        return False
+
+
 class Orb:
     """The floating orb. `actions` holds the callbacks for clicks and the menu."""
 

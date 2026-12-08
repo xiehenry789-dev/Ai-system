@@ -29,7 +29,7 @@ from typing import Any
 import pyautogui
 
 from .agent import CONFIRM_TOOL, NOT_EXECUTED, UI, Stopped
-from . import knowledge
+from . import files, knowledge, memory as memory_mod
 from .computer import Computer, ComputerError, describe_action
 from .guidance import Watcher, image_fingerprint, plain_lookup, plain_step, task_context
 from .prompt import SYSTEM_PROMPT
@@ -105,6 +105,11 @@ RESEARCH_FUNCTION = {
     "type": "function",
     "function": {"name": "research", "description": knowledge.DESCRIPTION,
                  "parameters": knowledge.SCHEMA},
+}
+
+MEMORY_FUNCTION = {
+    "type": "function",
+    "function": {"name": "memory", "description": memory_mod.DESCRIPTION, "parameters": memory_mod.SCHEMA},
 }
 
 TOOLS = [COMPUTER_FUNCTION, CONFIRM_FUNCTION, RESEARCH_FUNCTION]
@@ -301,6 +306,9 @@ class OpenAIJarvis:
     request_lock: threading.Lock = field(default_factory=threading.Lock)  # one request at a time
     watcher: Watcher = field(default_factory=Watcher)
     aside: str | None = None  # what watch mode last said, so "yes, do it" makes sense
+    memory: Any = None  # memory.Memory, or None when memory is off
+    media_key: str | None = None  # a Gemini key, for videos, audio and PDFs
+    keep_parts: set = field(default_factory=set)  # ids of attached pictures, never pruned
 
     # ---- helpers -------------------------------------------------------------------------
 
@@ -378,7 +386,7 @@ class OpenAIJarvis:
                 continue
             seen += 1
             if seen > KEEP_SCREENSHOTS:
-                msg["content"] = [p if p.get("type") != "image_url"
+                msg["content"] = [p if p.get("type") != "image_url" or id(p) in self.keep_parts
                                   else {"type": "text", "text": "[older screenshot removed]"}
                                   for p in msg["content"]]
 
@@ -455,7 +463,7 @@ class OpenAIJarvis:
             extra["reasoning_effort"] = REASONING.get(effort or self.effort, "low")
         if messages is None:
             messages = self.messages
-            extra["tools"], extra["tool_choice"] = TOOLS, "auto"
+            extra["tools"], extra["tool_choice"] = TOOLS + ([MEMORY_FUNCTION] if self.memory else []), "auto"
         label = self.provider.name.split(" –")[0]
         can_switch = len(self._models()) > 1
         deadline = time.monotonic() + MAX_WAIT
@@ -645,8 +653,12 @@ class OpenAIJarvis:
             elif name == "research":
                 self.ui.doing(plain_lookup(args))
                 results.append({**out, "content": knowledge.run(args)})
+            elif name == "memory" and self.memory:
+                value = self.memory.run(args)
+                self.ui.note(f"  🧠 {value}")
+                results.append({**out, "content": value})
             else:
-                results.append({**out, "content": f"Error: unknown tool {name!r}. Use computer, confirm_with_user or research."})
+                results.append({**out, "content": f"Error: unknown tool {name!r}. Use computer, confirm_with_user, research or memory."})
 
         if any(c.function.name == "computer" for c in tool_calls):
             self.watcher.step_result(failed)
@@ -662,10 +674,43 @@ class OpenAIJarvis:
 
     # ---- one user turn -------------------------------------------------------------------
 
-    def handle(self, user_text: str) -> None:
-        if not self.messages:
+    def _media_models(self) -> list[str]:
+        if self.provider.id == "gemini":
+            return [m for m in self._models() if m not in self.dead] or list(files.MEDIA_MODELS)
+        return list(files.MEDIA_MODELS)
+
+    def _describe(self, att, question: str) -> str:
+        """Gemini watches or reads one file. On the Gemini service this shares the request pacing."""
+        def run() -> str:
+            return files.describe_with_gemini(att, question, self.media_key, self._media_models(), self.ui.doing)
+        if self.provider.id != "gemini":
+            return run()
+        with self.request_lock:
+            self.call_times.setdefault("media", []).append(time.monotonic())
+            return run()
+
+    def _attachments(self, paths: list, question: str) -> list[dict]:
+        parts, problems = files.prepare(
+            paths, question, pdf_native=False, media_key=self.media_key, status=self.ui.doing,
+            describe=lambda att: self._describe(att, question))
+        for problem in problems:
+            self.ui.note(f"  ✗ {problem}")
+        out = []
+        for part in parts:
+            if part["type"] == "image":
+                part = self._image_part(part)
+                self.keep_parts.add(id(part))
+            out.append(part)
+        return out
+
+    def handle(self, user_text: str, attachments: list | None = None) -> None:
+        fresh = not self.messages
+        if fresh:
             self.messages.append(self._system())
         self.stop_event.clear()
+        attached = self._attachments(attachments, user_text) if attachments else []
+        if self.stop_event.is_set():
+            raise Stopped()
         # Send the current screen with the request, so the model needn't spend a request asking.
         try:
             raw = self.computer.screenshot()
@@ -675,11 +720,16 @@ class OpenAIJarvis:
         shot = [self._image_part(b) for b in raw]
         self.watcher.max_steps = self.max_steps
         self.watcher.start_task(image_fingerprint(raw))
-        text = f"{user_text}\n\n{task_context(self.aside)}"
+        remembered = self.memory.note() if (fresh and self.memory) else ""
+        text = f"{user_text}\n\n{task_context(self.aside)}" + (f"\n\n{remembered}" if remembered else "")
         self.aside = None
         self.task_index = len(self.messages)
-        self.messages.append({"role": "user", "content": [{"type": "text", "text": text}, *shot]}
-                             if shot else {"role": "user", "content": text})
+        if shot:
+            label = [{"type": "text", "text": "The screen now:"}] if attached else []
+            content = [{"type": "text", "text": text}, *attached, *label, *shot]
+        else:
+            content = [{"type": "text", "text": text}, *attached] if attached else text
+        self.messages.append({"role": "user", "content": content})
         for step in range(self.max_steps):
             if self.stop_event.is_set():
                 raise Stopped()

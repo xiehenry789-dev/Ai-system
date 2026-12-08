@@ -10,7 +10,7 @@ from typing import Any, Callable
 import anthropic
 import pyautogui
 
-from . import knowledge
+from . import files, knowledge, memory as memory_mod
 from .computer import Computer, ComputerError, describe_action
 from .guidance import Watcher, image_fingerprint, plain_lookup, plain_step, task_context
 from .prompt import SYSTEM_PROMPT
@@ -75,6 +75,12 @@ RESEARCH_TOOL = {
     "input_schema": {**knowledge.SCHEMA, "additionalProperties": False},
 }
 
+MEMORY_TOOL = {
+    "name": "memory",
+    "description": memory_mod.DESCRIPTION,
+    "input_schema": {**memory_mod.SCHEMA, "additionalProperties": False},
+}
+
 TOOLS: list[dict] = [
     {"type": "computer_toolset_20260801"},
     CONFIRM_TOOL,
@@ -127,6 +133,8 @@ class Jarvis:
     watcher: Watcher = field(default_factory=Watcher)
     acted_since_screenshot: bool = False
     aside: str | None = None  # what watch mode last said, so "yes, do it" makes sense
+    memory: Any = None  # memory.Memory, or None when memory is off
+    media_key: str | None = None  # a Gemini key, for videos and audio
 
     def ask_once(self, system: str, text: str, images: list[dict]) -> str:
         """One request outside the conversation, without tools (watch mode, daily report)."""
@@ -149,7 +157,7 @@ class Jarvis:
             model=self.model,
             max_tokens=64_000,
             system=SYSTEM_PROMPT,
-            tools=TOOLS,
+            tools=TOOLS + ([MEMORY_TOOL] if self.memory else []),
             messages=self.messages,
             output_config={"effort": self.effort},
             context_management=CONTEXT_MANAGEMENT,
@@ -223,6 +231,10 @@ class Jarvis:
                 inp = block.input if isinstance(block.input, dict) else {}
                 self.ui.doing(plain_lookup(inp))
                 result["content"] = knowledge.run(inp)
+            elif block.name == "memory" and self.memory:
+                inp = block.input if isinstance(block.input, dict) else {}
+                result["content"] = self.memory.run(inp)
+                self.ui.note(f"  🧠 {result['content']}")
             else:
                 result.update(content=f"Unknown tool {block.name!r}.", is_error=True)
             results.append(result)
@@ -232,19 +244,30 @@ class Jarvis:
 
     # ---- one user turn -------------------------------------------------------------------
 
-    def handle(self, user_text: str) -> None:
+    def handle(self, user_text: str, attachments: list | None = None) -> None:
+        self.stop_event.clear()
+        attached: list[dict] = []
+        if attachments:
+            attached, problems = files.prepare(attachments, user_text, pdf_native=True,
+                                               media_key=self.media_key, status=self.ui.doing)
+            for problem in problems:
+                self.ui.note(f"  ✗ {problem}")
+            if self.stop_event.is_set():
+                raise Stopped()
         self.watcher.max_steps = self.max_steps
         self.watcher.start_task()
         self.acted_since_screenshot = True  # the first screenshot is compared with nothing
-        user_text = f"{user_text}\n\n{task_context(self.aside)}"
+        remembered = self.memory.note() if (self.memory and not self.messages) else ""
+        user_text = f"{user_text}\n\n{task_context(self.aside)}" + (f"\n\n{remembered}" if remembered else "")
         self.aside = None
         last = self.messages[-1] if self.messages else None
         if last and last["role"] == "user" and isinstance(last["content"], list):
             # After an interruption the last turn holds tool results: add the text to it.
-            last["content"].append({"type": "text", "text": user_text})
+            last["content"].extend([{"type": "text", "text": user_text}, *attached])
+        elif attached:
+            self.messages.append({"role": "user", "content": [{"type": "text", "text": user_text}, *attached]})
         else:
             self.messages.append({"role": "user", "content": user_text})
-        self.stop_event.clear()
         for step in range(self.max_steps):
             if self.stop_event.is_set():
                 raise Stopped()
@@ -293,7 +316,9 @@ class Jarvis:
 
     def interrupted(self) -> None:
         """After Ctrl+C mid-turn, make the history valid again."""
-        if self.messages and self.messages[-1]["role"] == "user" and isinstance(self.messages[-1]["content"], str):
+        last = self.messages[-1] if self.messages else None
+        if last and last["role"] == "user" and (isinstance(last["content"], str) or not any(
+                isinstance(b, dict) and b.get("type") == "tool_result" for b in last["content"])):
             self.messages.pop()  # no reply yet: drop the unanswered request
         elif self.messages and self.messages[-1]["role"] == "assistant":
             self._close_open_tool_calls(self.messages[-1]["content"], "Not executed: the user interrupted.")

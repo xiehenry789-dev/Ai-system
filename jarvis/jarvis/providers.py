@@ -184,6 +184,10 @@ def make_agent(provider: Provider, key: str | None, ui, model: str | None = None
     from .computer import Computer
 
     client = kwargs.pop("client", None) or make_client(provider, key)
+    # Videos, audio (and PDFs on Gemini or Ollama) are watched by Gemini's own API: use the Gemini
+    # key when one is saved, whichever service runs JARVIS.
+    if "media_key" not in kwargs:
+        kwargs["media_key"] = key if provider.id == "gemini" else load_key(PROVIDERS["gemini"])
     if provider.kind == "anthropic":
         from .agent import Jarvis
 
