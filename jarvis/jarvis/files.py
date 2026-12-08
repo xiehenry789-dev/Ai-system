@@ -175,10 +175,63 @@ def wrap(att: Attachment, body: str, how: str = "") -> str:
 
 # ---- Gemini's own API, for video, audio and PDFs -----------------------------------------
 
-def _http():
-    import httpx
+class _Response:
+    def __init__(self, status: int, headers, body: bytes) -> None:
+        self.status_code, self.headers, self.content = status, {k.lower(): v for k, v in headers.items()}, body
 
-    return httpx.Client(timeout=httpx.Timeout(30.0, read=300.0, write=600.0))
+    @property
+    def text(self) -> str:
+        return self.content.decode("utf-8", errors="replace")
+
+    def json(self):
+        import json
+
+        return json.loads(self.content or b"{}")
+
+    def raise_for_status(self) -> None:
+        if self.status_code >= 400:
+            raise RuntimeError(f"{self.status_code}: {self.text[:300]}")
+
+
+class _Http:
+    """Just enough HTTP for Gemini's API, with the standard library (nothing to install)."""
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc) -> None:
+        return None
+
+    def request(self, method: str, url: str, headers: dict | None = None, json=None, content=None,
+                timeout: float = 300.0) -> _Response:
+        import json as jsonlib
+        import urllib.error
+        import urllib.request
+
+        headers = {k: v for k, v in (headers or {}).items()}
+        data = content
+        if json is not None:
+            data = jsonlib.dumps(json).encode()
+            headers.setdefault("Content-Type", "application/json")
+        req = urllib.request.Request(url, data=data, headers=headers, method=method)
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                return _Response(r.status, dict(r.headers), r.read())
+        except urllib.error.HTTPError as err:
+            return _Response(err.code, dict(err.headers or {}), err.read() or b"")
+
+    def post(self, url, **kw):
+        return self.request("POST", url, **kw)
+
+    def get(self, url, **kw):
+        return self.request("GET", url, **kw)
+
+    def delete(self, url, **kw):
+        return self.request("DELETE", url, **kw)
+
+
+def _http():
+    return _Http()
 
 
 def _generate(http, key: str, model: str, part: dict, prompt: str, media: bool) -> str:
