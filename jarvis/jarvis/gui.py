@@ -436,6 +436,9 @@ class JarvisApp:
                 elif kind == "done":
                     self._finish(item[1])
                 elif kind == "status":  # what JARVIS is doing right now
+                    if self.orb and self._busy():
+                        self.orb.set_mood("thinking" if item[1].startswith(("Thinking", "Checking"))
+                                          else "working")
                     if self._busy():
                         self.status.config(text=item[1])
                         if self.bar_var.get() and self.root.state() in ("iconic", "withdrawn"):
@@ -766,6 +769,7 @@ class JarvisApp:
             "watch": self._watch_from_orb, "hidden": self.bubble.hide,
         }, tuple(pos) if isinstance(pos, list) and len(pos) == 2 else None, self._orb_moved)
         self.orb.set_watching(self.companion.enabled)
+        self.bubble.on_speak = self.orb.speak
 
     def _orb_moved(self, x: int, y: int) -> None:
         self.settings["orb_pos"] = [x, y]
@@ -811,6 +815,7 @@ class JarvisApp:
         elif self.orb:
             self.orb.win.destroy()
             self.orb = None
+            self.bubble.on_speak = None
             self.bubble.hide()
 
     def _toggle_startup(self) -> None:

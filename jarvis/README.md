@@ -61,8 +61,11 @@ treats what it reads as information, not instructions.
 
 ## JARVIS on your desktop
 
-JARVIS lives on your desktop as a small round orb (bottom-right; drag it anywhere). Its ring is
-blue when it's free, pulses amber while it works, and shows a violet eye while Watch mode is on.
+JARVIS lives on your desktop as a living orb of light (bottom-right; drag it anywhere): a
+breathing core with particles orbiting it. It moves calmly in cyan when it's free, pulls its
+particles in and flickers while it thinks, turns amber and throws sparks while it works, sends
+out ripples when it talks to you, and turns violet with a scanning arc while Watch mode is on.
+It uses only a few percent of one processor core.
 
 - **Click the orb, or press Ctrl+Alt+J anywhere**, to ask something in a small box. The answer
   appears in a text bubble by the orb, so you don't need speakers, and the big window stays out

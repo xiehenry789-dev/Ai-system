@@ -25,10 +25,12 @@ from typing import Callable
 
 log = logging.getLogger("jarvis")
 
-from .theme import (ACCENT, BG, DIM, FG, KEY, LINE, PANEL, PANEL_2, WATCH, WORK, draw_reactor, font,
+from .living import LivingOrb
+from .theme import WATCH  # noqa: F401  (the app imports it from here)
+from .theme import (ACCENT, BG, DIM, FG, KEY, LINE, PANEL, PANEL_2, font,
                     rounded_rect)
 
-ORB = 64  # size in pixels
+ORB = 120  # size in pixels
 HOTKEY_TEXT = "Ctrl+Alt+J"
 
 # Windows extended window styles
@@ -115,6 +117,7 @@ class Bubble:
         self.text = ""
         self.visible = False
         self._timer: str | None = None
+        self.on_speak: Callable[[float], None] | None = None  # the orb ripples while it talks
         set_click_through(self.win, True)
 
     def _paint(self, text: str, color: str) -> tuple[int, int]:
@@ -155,6 +158,8 @@ class Bubble:
             self._timer = None
         if seconds:
             self._timer = self.win.after(int(seconds * 1000), self.hide)
+            if self.on_speak:  # a timed bubble is JARVIS talking, not a status line
+                self.on_speak(min(seconds, 3 + len(text) / 25))
 
     def hide(self) -> None:
         if self._timer:
@@ -240,7 +245,9 @@ class Orb:
         self.canvas.pack()
         self.state = "idle"
         self.watching = False
-        self._phase = 0
+        self.mood = "idle"
+        self._speak_until = 0.0
+        self.life = LivingOrb(self.canvas, ORB)
         self._press: tuple[int, int] | None = None
         self._dragged = False
         sw, sh = root.winfo_screenwidth(), root.winfo_screenheight()
@@ -263,7 +270,6 @@ class Orb:
         self.menu.add_separator()
         self.menu.add_command(label="Quit JARVIS", command=lambda: self.actions["quit"]())
         set_click_through(self.win, False)
-        self._draw()
         self._tick()
 
     # -- geometry --
@@ -279,30 +285,40 @@ class Orb:
         if state != self.state:
             self.state = state
             set_click_through(self.win, state == "working")
-            self._draw()
+            self.mood = "working" if state == "working" else "idle"
+
+    def set_mood(self, mood: str) -> None:
+        """'thinking' or 'working' while a task runs (from what JARVIS says it's doing)."""
+        self.mood = mood
+
+    def speak(self, seconds: float = 4.0) -> None:
+        """Ripple while a new bubble appears."""
+        import time as _time
+
+        self._speak_until = _time.monotonic() + seconds
 
     def set_watching(self, on: bool) -> None:
         self.watching = on
         self.watch_var.set(on)
-        self._draw()
 
-    def _draw(self) -> None:
-        working = self.state == "working"
-        color = WORK if working else (WATCH if self.watching else ACCENT)
-        draw_reactor(self.canvas, ORB, color, self._phase, working, bg=self.canvas.cget("bg")
-                     if self.canvas.cget("bg") != KEY else "#06101f",
-                     eye=WATCH if self.watching and not working else None)
+    def _current_mood(self) -> str:
+        import time as _time
+
+        if self.state == "working":
+            return self.mood if self.mood in ("thinking", "working") else "working"
+        if _time.monotonic() < self._speak_until:
+            return "speaking"
+        return "watching" if self.watching else "idle"
 
     def _tick(self) -> None:
-        if self.state == "working":
-            self._phase = (self._phase + 9) % 360
-            self._draw()
-        else:  # a slow, calm turn when idle
-            self._idle = (getattr(self, "_idle", 0) + 1) % 40
-            if self._idle == 0:
-                self._phase = (self._phase + 3) % 360
-                self._draw()
-        self.win.after(60, self._tick)
+        try:
+            if self.win.winfo_viewable():
+                self.life.set_mood(self._current_mood())
+                self.life.step()
+        except tk.TclError:
+            return  # the orb was closed
+        # 30 frames a second while busy or talking, 20 when resting, to save the computer's effort.
+        self.win.after(33 if self._current_mood() not in ("idle", "watching") else 50, self._tick)
 
     # -- mouse --
 
