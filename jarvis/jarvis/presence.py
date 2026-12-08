@@ -118,6 +118,7 @@ class Bubble:
         self.visible = False
         self._timer: str | None = None
         self.on_speak: Callable[[float], None] | None = None  # the orb ripples while it talks
+        self.below = False  # True with the top bar: drop down under it, as wide as the bar
         set_click_through(self.win, True)
 
     def _paint(self, text: str, color: str) -> tuple[int, int]:
@@ -146,8 +147,11 @@ class Bubble:
         w, h = self._paint(text, color)
         ox, oy, ow, oh = anchor
         sw = self.win.winfo_screenwidth()
-        x = ox - w - 10 if ox - w - 10 >= 0 else min(ox + ow + 10, sw - w)
-        y = max(0, oy + oh // 2 - h // 2)
+        if self.below:
+            x, y = max(0, min(ox + (ow - w) // 2, sw - w)), oy + oh + 6
+        else:
+            x = ox - w - 10 if ox - w - 10 >= 0 else min(ox + ow + 10, sw - w)
+            y = max(0, oy + oh // 2 - h // 2)
         self.win.geometry(f"{w}x{h}+{x}+{y}")
         if not self.visible:
             self.win.deiconify()

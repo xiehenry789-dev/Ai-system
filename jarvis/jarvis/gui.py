@@ -21,6 +21,7 @@ from tkinter.scrolledtext import ScrolledText
 from .companion import MAX_DAILY_CAP, MIN_INTERVAL, Companion, ObservationLog
 from . import files as filekit
 from .memory import Memory
+from .topbar import WIDTH as BAR_WIDTH, TopBar
 from .presence import (HOTKEY_TEXT, WATCH, Bubble, Hotkey, Orb, QuickAsk, enable_file_drop,
                        set_start_with_windows, starts_with_windows)
 from .providers import (APP_NAME, DEFAULT_PROVIDER, PROVIDERS, Provider, app_dir, forget_key,
@@ -160,8 +161,13 @@ class JarvisApp:
         settings.add_checkbutton(label="Show what JARVIS is doing while its window is hidden",
                                  variable=self.bar_var, command=self._toggle_bar)
         self.orb_var = tk.BooleanVar(value=self.settings.get("orb", True))
-        settings.add_checkbutton(label="Show the JARVIS orb on the desktop", variable=self.orb_var,
+        settings.add_checkbutton(label="Show JARVIS on the desktop", variable=self.orb_var,
                                  command=self._toggle_orb)
+        self.style_var = tk.StringVar(value=self.desktop_style())
+        settings.add_radiobutton(label="    as a bar at the top of the screen", value="bar",
+                                 variable=self.style_var, command=self._change_style)
+        settings.add_radiobutton(label="    as a floating orb", value="orb",
+                                 variable=self.style_var, command=self._change_style)
         self.startup_var = tk.BooleanVar(value=starts_with_windows())
         settings.add_checkbutton(label="Start JARVIS with Windows", variable=self.startup_var,
                                  command=self._toggle_startup)
@@ -463,13 +469,17 @@ class JarvisApp:
                 elif kind == "done":
                     self._finish(item[1])
                 elif kind == "status":  # what JARVIS is doing right now
+                    if self.is_bar() and self._busy():
+                        self.orb.set_status(item[1])
                     if self.orb and self._busy():
                         self.orb.set_mood("thinking" if item[1].startswith(("Thinking", "Checking"))
                                           else "working")
                     if self._busy():
                         self.status.config(text=item[1])
                         if self.bar_var.get() and self.root.state() in ("iconic", "withdrawn"):
-                            if self.orb and self.orb.win.winfo_viewable():
+                            if self.is_bar() and self.orb.win.winfo_viewable():
+                                pass  # the bar shows it
+                            elif self.orb and self.orb.win.winfo_viewable():
                                 self.bubble.show(item[1], self.orb.box(), color="#fbbf24")
                             else:
                                 self.status_bar.show(item[1])
@@ -550,8 +560,10 @@ class JarvisApp:
         self.reply = []
         if self.orb:
             self.orb.set_state("working")
-            if quick:
+            if quick and not self.is_bar():
                 self.bubble.show("On it…", self.orb.box(), color="#fbbf24")
+            elif quick:
+                self.bubble.hide()
         self._write("You: ", "you")
         self._write(text + "\n", "jarvis")
         if files:
@@ -610,7 +622,7 @@ class JarvisApp:
                 self.root.withdraw()
             answer = (outcome or "".join(self.reply).strip() or "Done.")
             seconds = min(60, 8 + len(answer) / 15)
-            self.bubble.show(answer + "\n\n(Double-click me to see everything.)"
+            self.bubble.show(answer + "\n\n(Open JARVIS to see everything.)"
                              if len(answer) > 380 else answer, self.orb.box(), seconds=seconds)
         else:
             self.bubble.hide()
@@ -799,8 +811,11 @@ class JarvisApp:
             self.root.withdraw()
             if not self.hinted_close:
                 self.hinted_close = True
-                self.bubble.show(f"I'm still here. Click me or press {HOTKEY_TEXT} to ask me anything. "
-                                 "Right-click me to quit.", self.orb.box(), seconds=10)
+                self.bubble.show(
+                    f"I'm still here. Type to me in the bar, or press {HOTKEY_TEXT} from anywhere. "
+                    "Right-click the bar to quit." if self.is_bar() else
+                    f"I'm still here. Click me or press {HOTKEY_TEXT} to ask me anything. "
+                    "Right-click me to quit.", self.orb.box(), seconds=10)
             return
         self.quit()
 
@@ -922,19 +937,48 @@ class JarvisApp:
         ttk.Button(row, text="Add…", command=add).pack(side="right")
         refresh()
 
+    def desktop_style(self) -> str:
+        return "orb" if self.settings.get("desktop_style") == "orb" else "bar"
+
+    def is_bar(self) -> bool:
+        return isinstance(self.orb, TopBar)
+
     def _make_orb(self) -> None:
-        pos = self.settings.get("orb_pos")
-        self.orb = Orb(self.root, {
-            "ask": self.open_quick_ask, "open": self.open_window, "quit": self.quit,
-            "watch": self._watch_from_orb, "hidden": self.bubble.hide,
-        }, tuple(pos) if isinstance(pos, list) and len(pos) == 2 else None, self._orb_moved)
+        """JARVIS on the desktop: the bar at the top of the screen (default) or the orb."""
+        bar = self.desktop_style() == "bar"
+        pos = self.settings.get("bar_pos" if bar else "orb_pos")
+        pos = tuple(pos) if isinstance(pos, list) and len(pos) == 2 else None
+        if bar:
+            self.orb = TopBar(self.root, {
+                "ask": self.ask_quick, "open": self.open_window, "quit": self.quit,
+                "watch": self._watch_from_orb, "hidden": self.bubble.hide,
+            }, pos, self._orb_moved)
+            self.bubble.below, self.bubble.WIDTH = True, BAR_WIDTH
+        else:
+            self.orb = Orb(self.root, {
+                "ask": self.open_quick_ask, "open": self.open_window, "quit": self.quit,
+                "watch": self._watch_from_orb, "hidden": self.bubble.hide,
+            }, pos, self._orb_moved)
+            self.bubble.below, self.bubble.WIDTH = False, Bubble.WIDTH
         self.orb.set_watching(self.companion.enabled)
         enable_file_drop(self.orb.win, lambda paths: self.events.put(("files", paths)))
         self.bubble.on_speak = self.orb.speak
 
     def _orb_moved(self, x: int, y: int) -> None:
-        self.settings["orb_pos"] = [x, y]
+        self.settings["bar_pos" if self.is_bar() else "orb_pos"] = [x, y]
         self._save_settings()
+
+    def _change_style(self) -> None:
+        self.settings["desktop_style"] = self.style_var.get()
+        self._save_settings()
+        if self.orb:
+            self.orb.win.destroy()
+            self.orb = None
+            self.bubble.hide()
+        if self.settings.get("orb", True):
+            self._make_orb()
+            if self._busy():
+                self.orb.set_state("working")
 
     def open_window(self) -> None:
         self.quick.hide()
@@ -953,6 +997,9 @@ class JarvisApp:
         if self.orb and not self.orb.win.winfo_viewable():
             self.orb.show()
         self.bubble.hide()
+        if self.is_bar():
+            self.orb.focus_entry()
+            return
         self.quick.show(self.orb.box())
 
     def ask_quick(self, text: str) -> None:
@@ -988,7 +1035,7 @@ class JarvisApp:
             self.startup_var.set(starts_with_windows())
             messagebox.showerror(APP_NAME, f"Couldn't change that setting:\n{err}", parent=self.root)
             return
-        self._write("JARVIS will now start with Windows, as just the orb.\n" if on else
+        self._write("JARVIS will now start with Windows, on the desktop only.\n" if on else
                     "JARVIS won't start with Windows any more.\n", "note")
 
     def quit(self) -> None:
