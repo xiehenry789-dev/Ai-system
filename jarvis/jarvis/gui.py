@@ -953,7 +953,7 @@ class JarvisApp:
                 "ask": self.ask_quick, "open": self.open_window, "quit": self.quit,
                 "watch": self._watch_from_orb, "hidden": self.bubble.hide,
             }, pos, self._orb_moved)
-            self.bubble.below, self.bubble.WIDTH = True, BAR_WIDTH
+            self.bubble.below, self.bubble.WIDTH = True, BAR_WIDTH - 140
         else:
             self.orb = Orb(self.root, {
                 "ask": self.open_quick_ask, "open": self.open_window, "quit": self.quit,

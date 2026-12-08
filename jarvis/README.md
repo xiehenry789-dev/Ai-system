@@ -104,20 +104,20 @@ the day's notes into a short report with suggestions.
 - With Google Gemini's free tier, each look sends a screenshot to Google, which may review it.
   JARVIS warns you before turning Watch mode on.
 
-## The bar at the top of the screen
+## JARVIS at the top of the screen
 
-JARVIS now sits in a slim bar at the top center of your screen, a bit like Siri, instead of
-the round orb.
+JARVIS lives in a tiny glowing pill at the very top center of your screen, a bit like Siri. It's
+about 120×18 pixels, so it stays out of the way of your browser tabs.
 
-- **Type straight into it** and press Enter. The answer drops down under the bar. Ctrl+Alt+J
-  jumps to the bar from anywhere.
-- **Its waves show what it's doing:** calm cyan when resting, violet with Watch mode on, amber
-  and fast while working, big waves while it answers. While working, the bar says what step it's
-  on. A light sweeps along its edge.
-- The chip on the right says **ONLINE**, **WATCHING**, **WORKING** or **SPEAKING**. Click it to
-  turn Watch mode on or off.
-- Drag the waves to move the bar, and double-click them to open the full window. Right-click
-  the bar for its menu (hide for an hour, quit). You can also drop files on it.
+- **Click the pill** (or press Ctrl+Alt+J anywhere) and it opens into a typing bar. Type and
+  press Enter. The bar shrinks back to the pill after you send, press Esc, or click elsewhere.
+- **Answers drop down** under the pill for a few seconds.
+- **Its waves show what it's doing:** cyan when resting, violet with Watch mode on, amber and
+  fast while working, big waves while it answers. While working, the pill widens to show the
+  current step, and clicks pass straight through it.
+- In the open bar, the chip on the right turns Watch mode on or off.
+- Drag the pill sideways to move it. Double-click it to open the full window. Right-click it for
+  its menu (hide for an hour, quit). You can also drop files on it.
 - If you prefer the orb, choose **Settings → as a floating orb**.
 
 ## Memory

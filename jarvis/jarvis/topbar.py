@@ -1,5 +1,10 @@
-"""JARVIS as a slim bar at the top of the screen, a bit like Siri: always there, always ready
-to type to, with living waves of light that show what JARVIS is doing.
+"""JARVIS at the top of the screen, a bit like Siri: a tiny glowing pill hugging the top edge
+that opens into a typing bar when clicked, with living waves of light that show what it's doing.
+
+- Small by default: a pill about 120×18 pixels at the very top, so it doesn't cover browser tabs.
+  Click it (or press Ctrl+Alt+J) to open the bar and type; it shrinks back after you send, press
+  Esc, or click somewhere else.
+- While JARVIS works, the pill widens to show the current step, and clicks pass through it.
 
 - Type straight into the bar and press Enter. JARVIS answers in a panel that drops down under it.
 - Its waves show the mood: calm cyan when idle, violet while Watch mode is on, amber with fast
@@ -26,7 +31,9 @@ from .theme import ACCENT, DIM, FG, KEY, WATCH, WORK, font, mix, rounded_rect
 
 log = logging.getLogger("jarvis")
 
-WIDTH, HEIGHT = 600, 50
+WIDTH, HEIGHT = 600, 50  # the open bar
+MINI_W, MINI_H = 120, 18  # the small pill, resting
+MINI_WORK_W = 330  # the pill while working: wide enough for the current step
 BODY = "#050913"
 WAVE_X0, WAVE_X1 = 20, 132
 TEXT_X = 150
@@ -76,7 +83,9 @@ class TopBar:
             self.win.configure(bg=BODY)
         bg = self.win.cget("bg")
         self.c = c = tk.Canvas(self.win, width=WIDTH, height=HEIGHT, bg=bg, highlightthickness=0, bd=0)
-        c.pack()
+        self.full = False  # the open bar (True) or the small pill (False)
+        self._menu_open = False
+        self._build_mini(bg)
 
         self.state = "idle"
         self.mood = "idle"
@@ -119,15 +128,15 @@ class TopBar:
                                        font=font(8, "bold"), anchor="w")
 
         sw = root.winfo_screenwidth()
-        x, y = position if position else ((sw - WIDTH) // 2, 8)
-        x, y = min(max(0, x), max(0, sw - WIDTH)), min(max(0, y), root.winfo_screenheight() - HEIGHT)
-        self.win.geometry(f"{WIDTH}x{HEIGHT}+{x}+{y}")
+        self.center = (position[0] + WIDTH // 2) if position else sw // 2
+        self.center = min(max(MINI_WORK_W // 2, self.center), sw - MINI_WORK_W // 2)
+        self._layout()
 
         # input
         self.entry.bind("<Return>", self._submit)
         self.entry.bind("<Escape>", lambda _e: self._leave())
         self.entry.bind("<FocusIn>", lambda _e: self._placeholder())
-        self.entry.bind("<FocusOut>", lambda _e: self._placeholder())
+        self.entry.bind("<FocusOut>", lambda _e: (self._placeholder(), self.win.after(250, self._maybe_collapse)))
         self.entry.bind("<KeyRelease>", lambda _e: self._placeholder())
         self.entry.bind("<Button-1>", lambda _e: self.focus_entry(), add="+")
         for item in (self.chip, self.chip_dot, self.chip_text):
@@ -144,7 +153,7 @@ class TopBar:
         c.bind("<Button-3>", self._menu)
         self.entry.bind("<Button-3>", self._menu)
 
-        self.menu = tk.Menu(self.win, tearoff=0)
+        self.menu = tk.Menu(self.win, tearoff=0, postcommand=lambda: setattr(self, "_menu_open", True))
         self.menu.add_command(label="Open JARVIS", command=lambda: self.actions["open"]())
         self.menu.add_separator()
         self.watch_var = tk.BooleanVar(value=False)
@@ -162,7 +171,49 @@ class TopBar:
 
     def box(self) -> tuple[int, int, int, int]:
         self.win.update_idletasks()
-        return self.win.winfo_rootx(), self.win.winfo_rooty(), WIDTH, HEIGHT
+        w, h = self._size()
+        return self.win.winfo_rootx(), self.win.winfo_rooty(), w, h
+
+    def _size(self) -> tuple[int, int]:
+        if self.full:
+            return WIDTH, HEIGHT
+        return (MINI_WORK_W if self.state == "working" else MINI_W), MINI_H
+
+    def _layout(self) -> None:
+        w, h = self._size()
+        y = 6 if self.full else 0
+        if self.full:
+            self.m.pack_forget()
+            self.c.pack()
+        else:
+            self.c.pack_forget()
+            self._shape_mini(w)
+            self.m.pack()
+        self.win.geometry(f"{w}x{h}+{int(self.center - w / 2)}+{y}")
+
+    def expand(self) -> None:
+        """Open the typing bar."""
+        if self.full or self.state == "working":
+            return
+        self.full = True
+        self._layout()
+
+    def collapse(self) -> None:
+        """Back to the small pill."""
+        if not self.full:
+            return
+        self.full = False
+        self._layout()
+
+    def _maybe_collapse(self) -> None:
+        """After the field loses focus: shrink unless the user is still busy with the bar."""
+        try:
+            focus = self.win.focus_get()
+        except (tk.TclError, KeyError):
+            focus = None
+        if self._menu_open or focus is self.entry or self.typed().strip():
+            return
+        self.collapse()
 
     def show(self) -> None:
         self.win.deiconify()
@@ -180,6 +231,7 @@ class TopBar:
             return
         self.state = state
         self.mood = "working" if state == "working" else "idle"
+        self.full = False
         set_click_through(self.win, state == "working", no_activate=False)
         if state == "working":
             self.entry.configure(state="disabled")
@@ -189,7 +241,9 @@ class TopBar:
             self.entry.configure(state="normal")
             self.c.itemconfigure(self.entry_item, state="normal")
             self.c.itemconfigure(self.status_item, state="hidden")
+            self.m.itemconfigure(self.m_status, state="hidden")
             self._placeholder()
+        self._layout()
 
     def set_status(self, text: str) -> None:
         """One short line of what JARVIS is doing, shown in the bar while it works."""
@@ -205,6 +259,11 @@ class TopBar:
         self.status_text = text
         if self.state == "working":
             self.c.itemconfigure(self.status_item, text=text, state="normal")
+            short = text
+            room = MINI_WORK_W - 110
+            while short and f.measure(short) > room:
+                short = short[:-2].rstrip() + "…"
+            self.m.itemconfigure(self.m_status, text=short, state="normal")
 
     def set_mood(self, mood: str) -> None:
         self.mood = mood
@@ -252,6 +311,7 @@ class TopBar:
         if not self.win.winfo_viewable():
             self.win.deiconify()
         self._remember_foreground()
+        self.expand()
         try:
             self.win.lift()
             self.win.focus_force()
@@ -293,6 +353,7 @@ class TopBar:
             self.entry.delete(0, "end")
         self._give_focus_back()
         self._placeholder()
+        self.collapse()
         return "break"
 
     def _submit(self, _e=None) -> str:
@@ -300,6 +361,7 @@ class TopBar:
         if text:
             self.entry.delete(0, "end")
             self._give_focus_back()
+            self.collapse()
             self.actions["ask"](text)
         return "break"
 
@@ -324,7 +386,9 @@ class TopBar:
 
     def _on_release(self, e) -> None:
         if self._press and self._dragged:
-            self.on_moved(self.win.winfo_x(), self.win.winfo_y())
+            self.center = self.win.winfo_x() + WIDTH // 2
+            self._layout()
+            self.on_moved(self.center - WIDTH // 2, 6)
         elif self._press is None and not self._in_waves(e.x) and e.x < WIDTH - CHIP_W - 8:
             self.focus_entry()
         self._press = None
@@ -334,17 +398,99 @@ class TopBar:
             self.actions["open"]()
 
     def _menu(self, e) -> None:
+        self._menu_open = True
         try:
             self.menu.tk_popup(e.x_root, e.y_root)
         finally:
             self.menu.grab_release()
+            self.win.after(300, lambda: setattr(self, "_menu_open", False))
+
+    # ---- the small pill --------------------------------------------------------------------------
+
+    def _build_mini(self, bg: str) -> None:
+        self.m = m = tk.Canvas(self.win, width=MINI_W, height=MINI_H, bg=bg, highlightthickness=0, bd=0,
+                               cursor="hand2")
+        # rounded only at the bottom, like a notch hanging from the top edge
+        self.m_body = None  # drawn in _shape_mini, as wide as the pill
+        self.m_waves = [m.create_line(*([0, 0] * POINTS), fill=BODY, width=w, smooth=True)
+                        for (_f, _s, _v, w) in WAVES]
+        self.m_core = m.create_oval(0, 0, 0, 0, fill=BODY, outline="")
+        self.m_dot = m.create_oval(0, 0, 0, 0, fill=BODY, outline="")
+        self.m_status = m.create_text(94, MINI_H / 2, text="", fill=WORK, font=font(8), anchor="w",
+                                      state="hidden")
+        self._mpress = None
+        m.bind("<ButtonPress-1>", lambda e: setattr(self, "_mpress", (e.x_root, self.center, False)))
+        m.bind("<B1-Motion>", self._mini_drag)
+        m.bind("<ButtonRelease-1>", self._mini_release)
+        m.bind("<Double-Button-1>", lambda _e: self.actions["open"]())
+        m.bind("<Button-3>", self._menu)
+
+    def _shape_mini(self, w: int) -> None:
+        h = MINI_H
+        if self.m_body is not None:
+            self.m.delete(self.m_body)
+            for key in ("fill", "outline"):
+                self._fills.pop((id(self.m), self.m_body, key), None)
+        # rounded at the bottom only: the top corners are drawn above the screen edge
+        self.m_body = rounded_rect(self.m, 0, -h, w - 1, h - 1, h - 2, fill=BODY, outline=BODY)
+        self.m.tag_lower(self.m_body)
+        self.m.configure(width=w, height=h)
+
+    def _mini_drag(self, e) -> None:
+        if not self._mpress:
+            return
+        x0, c0, _ = self._mpress
+        if abs(e.x_root - x0) > 3:
+            self._mpress = (x0, c0, True)
+            sw = self.win.winfo_screenwidth()
+            self.center = min(max(MINI_WORK_W // 2, c0 + e.x_root - x0), sw - MINI_WORK_W // 2)
+            w, h = self._size()
+            self.win.geometry(f"+{int(self.center - w / 2)}+0")
+
+    def _mini_release(self, _e) -> None:
+        press, self._mpress = self._mpress, None
+        if press and press[2]:
+            self.on_moved(self.center - WIDTH // 2, 6)
+        elif press:
+            self.focus_entry()
+
+    def _step_mini(self, col: str, mood: str) -> None:
+        m, t = self.m, self.t
+        w, h = self._size()
+        working = self.state == "working"
+        self._fill(self.m_body, mix(BODY, col, 0.55 + 0.2 * math.sin(t * 1.3)), "outline", m)
+        x0, x1 = (14, 84) if working else (14, w - 20)
+        mid = h / 2
+        for item, (freq, phase_speed, violet, _w) in zip(self.m_waves, WAVES):
+            pts = []
+            for k in range(POINTS):
+                u = k / (POINTS - 1)
+                env = math.sin(math.pi * u) ** 2
+                y = mid + h * 0.30 * min(1.0, self.amp * 1.3) * env * math.sin(
+                    2 * math.pi * freq * u + t * phase_speed * self.speed * 2.2)
+                pts += [x0 + (x1 - x0) * u, y]
+            m.coords(item, *pts)
+            self._fill(item, mix(BODY, mix(col, WATCH if mood != "watching" else ACCENT, violet * 0.6),
+                                 0.95 - violet * 0.3), canvas=m)
+        r = 1.8 + 1.4 * self.amp * (0.6 + 0.4 * math.sin(t * 3 * self.speed))
+        cx = (x0 + x1) / 2
+        m.coords(self.m_core, cx - r, mid - r, cx + r, mid + r)
+        self._fill(self.m_core, mix(col, "#ffffff", 0.55), canvas=m)
+        if working:
+            m.coords(self.m_dot, 0, 0, 0, 0)
+            self._fill(self.m_status, mix(FG, WORK, 0.55), canvas=m)
+        else:  # a small status light: cyan online, violet watching
+            dot = WATCH if self.watching else ACCENT
+            m.coords(self.m_dot, w - 12, mid - 2, w - 8, mid + 2)
+            self._fill(self.m_dot, mix(BODY, dot, 0.5 + 0.5 * math.sin(t * 2.2)), canvas=m)
 
     # ---- animation -----------------------------------------------------------------------------
 
-    def _fill(self, item, color: str, key: str = "fill") -> None:
-        if self._fills.get((item, key)) != color:
-            self._fills[(item, key)] = color
-            self.c.itemconfigure(item, **{key: color})
+    def _fill(self, item, color: str, key: str = "fill", canvas: tk.Canvas | None = None) -> None:
+        canvas = canvas or self.c
+        if self._fills.get((id(canvas), item, key)) != color:
+            self._fills[(id(canvas), item, key)] = color
+            canvas.itemconfigure(item, **{key: color})
 
     def step(self) -> None:
         now = time.monotonic()
@@ -360,6 +506,9 @@ class TopBar:
         self.sweep_speed += (sweep - self.sweep_speed) * ease
         col = _hex(self.color)
         c, t = self.c, self.t
+        if not self.full:
+            self._step_mini(col, mood)
+            return
 
         # the edge: a faint ring in the mood's color, with lights sweeping along it
         breathe = 0.5 + 0.5 * math.sin(t * 1.3)
