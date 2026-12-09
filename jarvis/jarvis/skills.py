@@ -202,7 +202,11 @@ paste or run scripts in Blender's console: the tool runs them. Use task_plan for
 - Or metaballs (bpy.data.metaballs) for blobby bodies, then convert: keep resolution 0.02-0.05.
 - Then sculpt-like detail with Displace modifiers driven by procedural textures (clouds, voronoi,
   musgrave/noise) at small strength (0.002-0.01), and Smooth/Corrective Smooth modifiers.
-- Eyes: separate glossy dark spheres with a slight bulge; pupils/irises if close up.
+- Eyes: glossy dark spheres sunk most of the way into the head (only a slight bulge), on the
+  sides of the head for prey animals like rabbits; keep fur out of them (a vertex group with
+  zero density around the eyes, set as the particle system's density group).
+- Look at the real animal's shape: a sitting rabbit is a compact rounded loaf with big thighs,
+  short front legs tucked under the chest, and wide, flat, slightly cupped ears.
 - Avoid stacking separate spheres and cubes for a body: it reads as a toy.
 
 ## Hard-surface objects (props, furniture, vehicles)
@@ -226,7 +230,8 @@ paste or run scripts in Blender's console: the tool runs them. Use task_plan for
   settings.child_type = "INTERPOLATED"; settings.child_percent (viewport) and
   settings.rendered_child_count 10-30 (there is no child_nbr in Blender 5). Leave
   use_advanced_hair off: with it, the length comes from normal_factor and hairs become meters
-  long. Material: a Principled Hair BSDF (ShaderNodeBsdfHairPrincipled) if available, else a
+  long. Material: a Principled Hair BSDF (ShaderNodeBsdfHairPrincipled; set its parametrization
+  to "COLOR" or its Color input is ignored and the fur comes out pale) if available, else a
   Principled BSDF in the fur color, set with settings.material = <slot number, from 1>. Keep
   counts moderate so it renders in time.
 - If the render shows only hair or a blur, the fur is too long or the camera too close: render

@@ -85,6 +85,8 @@ fur_mat = bpy.data.materials.new("Rabbit fur"); fur_mat.use_nodes = True
 fnt = fur_mat.node_tree
 try:
     hair = fnt.nodes.new("ShaderNodeBsdfHairPrincipled")
+    if hasattr(hair, "parametrization"):
+        hair.parametrization = "COLOR"
     if "Color" in hair.inputs:
         hair.inputs["Color"].default_value = (0.36, 0.25, 0.16, 1)
     out = fnt.nodes["Material Output"]

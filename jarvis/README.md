@@ -152,6 +152,24 @@ these: just ask.
 What it makes is saved in **Documents\JARVIS Creations**. It never overwrites a file; a number is added
 instead. The **Skills** menu has starters for each skill and opens that folder.
 
+## 3D models (Blender)
+
+Ask for a 3D model ("build a 3D model of a realistic rabbit") and JARVIS writes a Blender script,
+runs it in Blender in the background (no clicking in Blender's window), and looks at a rendered
+preview of each version to fix what's off, version after version. Each version is saved in
+Documents\JARVIS Creations\3D\<name>: the .blend file, a .glb for other apps, the preview
+picture and the script. Needs [Blender](https://www.blender.org) (free) installed.
+
+Scripts can only use Blender's own modules and math: they can't open files, run programs or
+save anywhere themselves. Quality: script-built models get the shape, materials and fur right,
+but not the fine detail of a hand-sculpted or scanned model.
+
+## Big tasks
+
+For a big job JARVIS keeps a plan (shown in the chat) and works through it. While steps are left
+it keeps going past the usual 60-step limit, up to four times as long, instead of stopping to
+ask you to say "continue". It still stops and asks before anything on the "ask first" list.
+
 ## Chess
 
 JARVIS plays whole games of chess by itself. Its chess brain runs on your PC, so a game costs no
