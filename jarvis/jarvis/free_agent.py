@@ -28,8 +28,8 @@ from typing import Any
 
 import pyautogui
 
-from .agent import CONFIRM_TOOL, NOT_EXECUTED, UI, Stopped
-from . import files, knowledge, memory as memory_mod, skills
+from .agent import CONFIRM_TOOL, NOT_EXECUTED, UI, Stopped, run_chess_tool
+from . import chess_engine, files, knowledge, memory as memory_mod, skills
 from .computer import Computer, ComputerError, describe_action
 from .guidance import Watcher, image_fingerprint, plain_lookup, plain_step, task_context
 from .prompt import SYSTEM_PROMPT
@@ -121,7 +121,17 @@ SAVE_FUNCTION = {
     "function": {"name": "save_file", "description": skills.DESCRIPTION_SAVE, "parameters": skills.SCHEMA_SAVE},
 }
 
-TOOLS = [COMPUTER_FUNCTION, CONFIRM_FUNCTION, RESEARCH_FUNCTION, SKILL_FUNCTION, SAVE_FUNCTION]
+CHESS_FUNCTION = {
+    "type": "function",
+    "function": {"name": "play_chess", "description": skills.DESCRIPTION_CHESS, "parameters": skills.SCHEMA_CHESS},
+}
+ENGINE_FUNCTION = {
+    "type": "function",
+    "function": {"name": "chess_engine", "description": chess_engine.DESCRIPTION, "parameters": chess_engine.SCHEMA},
+}
+
+TOOLS = [COMPUTER_FUNCTION, CONFIRM_FUNCTION, RESEARCH_FUNCTION, SKILL_FUNCTION, SAVE_FUNCTION,
+         CHESS_FUNCTION, ENGINE_FUNCTION]
 KEEP_LOOKUPS = 3  # older lookup results are shortened, to keep requests small
 
 PROMPT_ADDENDUM = """
@@ -672,6 +682,8 @@ class OpenAIJarvis:
                 value = skills.save_file(args)
                 self.ui.note(f"  💾 {value}")
                 results.append({**out, "content": value})
+            elif name in ("play_chess", "chess_engine"):
+                results.append({**out, "content": run_chess_tool(self.ui, name, args)})
             elif name == "memory" and self.memory:
                 value = self.memory.run(args)
                 self.ui.note(f"  🧠 {value}")

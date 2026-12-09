@@ -203,6 +203,9 @@ class JarvisApp:
                                ("Coding: Roblox or Python help…", "Help me code ")):
             sk.add_command(label=label, command=lambda t=starter: self._start_with(t))
         sk.add_separator()
+        sk.add_command(label="Chess: watch JARVIS play a full game", command=lambda: self.open_chess("watch"))
+        sk.add_command(label="Chess: play against JARVIS", command=lambda: self.open_chess("white"))
+        sk.add_separator()
         sk.add_command(label="Open my JARVIS Creations folder (things JARVIS made)",
                        command=lambda: self._open(skill_folder()))
         bar.add_cascade(label="Skills", menu=sk)
@@ -344,7 +347,8 @@ class JarvisApp:
                 note=lambda t: self.events.put(("note", t)),
                 status=lambda t: self.events.put(("status", t)),
                 confirm=self._confirm_from_worker,
-                approve_action=self._approve_from_worker)
+                approve_action=self._approve_from_worker,
+                app_action=self._app_action_from_worker)
         try:
             self.jarvis = make_agent(provider, key, ui, model=model_for(provider, self.settings),
                                      client=self._client,
@@ -458,6 +462,31 @@ class JarvisApp:
         time.sleep(0.5)
         return answer
 
+    def _app_action_from_worker(self, name: str, args: dict) -> str:
+        """The agent asks the app to do something on screen (runs on the Tk thread)."""
+        reply: queue.Queue = queue.Queue()
+        self.events.put(("app_action", name, args, reply))
+        try:
+            return reply.get(timeout=20)
+        except queue.Empty:
+            return "Error: the app didn't respond."
+
+    def open_chess(self, mode: str = "watch", level: str = "medium") -> str:
+        from .chess_ui import ChessWindow
+
+        mode = mode if mode in ("watch", "white", "black") else "watch"
+        level = level if level in ("easy", "medium", "hard") else "medium"
+        if getattr(self, "chess", None) and self.chess.win.winfo_exists():
+            self.chess.level.set(level)
+            self.chess.new_game(mode)
+            self.chess.win.deiconify()
+            self.chess.win.lift()
+        else:
+            self.chess = ChessWindow(self.root, mode, level)
+        what = {"watch": "JARVIS is playing itself", "white": "the user plays White",
+                "black": "the user plays Black"}[mode]
+        return f"The JARVIS chess board is open ({what}, level {level}). It plays the whole game by itself."
+
     def _drain(self) -> None:
         try:
             while True:
@@ -512,6 +541,17 @@ class JarvisApp:
                     self._write(item[1] + "\n\n", "jarvis")
                     if self.orb and self.root.state() == "withdrawn":
                         self.bubble.show(item[1], self.orb.box(), seconds=40)
+                elif kind == "app_action":
+                    _k, name, args, reply = item
+                    try:
+                        if name == "play_chess":
+                            reply.put(self.open_chess(str(args.get("mode", "watch")),
+                                                      str(args.get("level", "medium"))))
+                        else:
+                            reply.put(f"Error: unknown app action {name!r}")
+                    except Exception as err:
+                        log.exception("App action failed")
+                        reply.put(f"Error: {err}")
                 elif kind == "files":
                     self.add_attachments(item[1])
                 elif kind == "side_note":

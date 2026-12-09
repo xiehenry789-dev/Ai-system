@@ -151,6 +151,33 @@ SKILLS: dict[str, tuple[str, str]] = {
 - Don't run downloaded or unknown code. Ask before installing anything.
 """,
     ),
+    "chess": (
+        "playing chess: the JARVIS chess board, or games on a chess website against its computer bots",
+        """# Chess skill
+
+## The JARVIS chess board (best)
+- If the user wants to play you, or watch you play, open the JARVIS chess board with play_chess
+  (mode "white" or "black" for the user's color, or "watch" for JARVIS vs JARVIS; level easy,
+  medium or hard). It plays whole games by itself with the engine on this computer: no more
+  messages, no AI requests. Then tell them in one line and stop: you don't need the screen.
+
+## On a website, against the site's computer bots only
+- Never play for the user in rated games, tournaments or any game against a real person, and
+  never help them during one: it's cheating under every site's fair-play rules and gets accounts
+  banned. If that's what they ask, say so kindly and offer the JARVIS board or a bot game.
+- Against a computer bot (e.g. "Play vs Computer"), play the whole game without stopping to
+  report each move, until it's over or the user stops you:
+  1. Read the board from the screenshot: every piece and square, whose turn it is, and which
+     side you play (the user's side is at the bottom). Write it as FEN.
+  2. Call chess_engine with that FEN. Play its move by dragging the piece (left_click_drag) or
+     clicking the piece then the square. For a promotion, pick the piece the engine says.
+  3. Wait for the bot's reply (a short wait), take a new screenshot, and repeat.
+  4. If the board you read doesn't match what you expected, read it again carefully before
+     moving. If a move doesn't go through, check the screen instead of repeating it.
+- Say one short line every few moves at most. At the end, say who won.
+- If you run low on steps, say how the game stands; the user can say "continue".
+""",
+    ),
 }
 
 DESCRIPTION_USE = (
@@ -163,6 +190,21 @@ SCHEMA_USE = {
     "type": "object",
     "properties": {"name": {"type": "string", "enum": list(SKILLS)}},
     "required": ["name"],
+}
+
+DESCRIPTION_CHESS = (
+    "Open the JARVIS chess board on the user's screen. It plays whole games by itself with the "
+    "engine on this computer (no further messages or AI requests needed). mode 'watch': JARVIS "
+    "plays itself while the user watches (use this when they just want you to play); 'white' or "
+    "'black': the user plays that color against JARVIS. level: easy, medium or hard."
+)
+SCHEMA_CHESS = {
+    "type": "object",
+    "properties": {
+        "mode": {"type": "string", "enum": ["watch", "white", "black"]},
+        "level": {"type": "string", "enum": ["easy", "medium", "hard"]},
+    },
+    "required": ["mode"],
 }
 
 KINDS = {"text": ".txt", "markdown": ".md", "html": ".html", "svg": ".svg", "code": "", "palette": ".png"}

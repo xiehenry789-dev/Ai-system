@@ -141,6 +141,19 @@ these: just ask.
 What it makes is saved in **Documents\JARVIS Creations**. It never overwrites a file; a number is added
 instead. The **Skills** menu has starters for each skill and opens that folder.
 
+## Chess
+
+JARVIS plays whole games of chess by itself. Its chess brain runs on your PC, so a game costs no
+AI requests and never needs you to prompt each move.
+
+- Say "play chess" or "let me watch you play chess", or use **Skills → Chess**. The JARVIS chess
+  board opens. **Watch JARVIS play itself** runs game after game. You can also play White or
+  Black against it (easy, medium or hard), with Undo and Flip.
+- On a chess website, JARVIS will play against the site's **computer bots** for you: it reads
+  the board, works out the move with its engine, and keeps going until the game ends.
+- It won't play rated games or games against real people for you. That's cheating under every
+  site's fair-play rules and gets accounts banned.
+
 ## Memory
 
 JARVIS remembers you between sessions. Tell it things like "remember that I like Edge" and it

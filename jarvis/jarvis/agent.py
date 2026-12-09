@@ -10,7 +10,7 @@ from typing import Any, Callable
 import anthropic
 import pyautogui
 
-from . import files, knowledge, memory as memory_mod, skills
+from . import chess_engine, files, knowledge, memory as memory_mod, skills
 from .computer import Computer, ComputerError, describe_action
 from .guidance import Watcher, image_fingerprint, plain_lookup, plain_step, task_context
 from .prompt import SYSTEM_PROMPT
@@ -92,12 +92,25 @@ SAVE_TOOL = {
     "input_schema": {**skills.SCHEMA_SAVE, "additionalProperties": False},
 }
 
+CHESS_TOOL = {
+    "name": "play_chess",
+    "description": skills.DESCRIPTION_CHESS,
+    "input_schema": {**skills.SCHEMA_CHESS, "additionalProperties": False},
+}
+ENGINE_TOOL = {
+    "name": "chess_engine",
+    "description": chess_engine.DESCRIPTION,
+    "input_schema": {**chess_engine.SCHEMA, "additionalProperties": False},
+}
+
 TOOLS: list[dict] = [
     {"type": "computer_toolset_20260801"},
     CONFIRM_TOOL,
     RESEARCH_TOOL,
     SKILL_TOOL,
     SAVE_TOOL,
+    CHESS_TOOL,
+    ENGINE_TOOL,
 ]
 
 CONTEXT_MANAGEMENT = {
@@ -125,12 +138,23 @@ class UI:
     confirm: Callable[[str, str], tuple[bool, str]]  # (action, details) -> (approved, note)
     approve_action: Callable[[str], bool] | None = None  # set in step-by-step mode
     status: Callable[[str], None] | None = None  # one short line: what JARVIS is doing right now
+    app_action: Callable[[str, dict], str] | None = None  # asks the app to do something (open chess)
 
     def doing(self, text: str) -> None:
         """Show what JARVIS is doing now, in plain words, in the chat and the status bar."""
         self.note(f"  {text}")
         if self.status:
             self.status(text)
+
+
+def run_chess_tool(ui: UI, name: str, args: dict) -> str:
+    if name == "chess_engine":
+        ui.doing("Working out the best chess move…")
+        return chess_engine.run(args)
+    if not ui.app_action:
+        return "Error: the chess board is only available in the JARVIS desktop app."
+    ui.doing("Opening the JARVIS chess board…")
+    return ui.app_action("play_chess", args)
 
 
 @dataclass
@@ -253,6 +277,9 @@ class Jarvis:
                 self.ui.doing(f"Saving {inp.get('name', 'a file')}…")
                 result["content"] = skills.save_file(inp)
                 self.ui.note(f"  💾 {result['content']}")
+            elif block.name in ("play_chess", "chess_engine"):
+                inp = block.input if isinstance(block.input, dict) else {}
+                result["content"] = run_chess_tool(self.ui, block.name, inp)
             elif block.name == "memory" and self.memory:
                 inp = block.input if isinstance(block.input, dict) else {}
                 result["content"] = self.memory.run(inp)
