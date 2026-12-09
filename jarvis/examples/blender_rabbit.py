@@ -101,15 +101,12 @@ ps.count = 12000
 ps.hair_length = 0.018
 ps.material = 2
 ps.child_type = "INTERPOLATED"
-ps.child_nbr = 6
+ps.child_percent = 6
 ps.rendered_child_count = 25
 ps.roughness_2 = 0.02
 ps.display_step = 3
 ps.render_step = 4
 ps.root_radius = 0.6
-ps.use_advanced_hair = True
-ps.normal_factor = 1.0
-ps.factor_random = 0.2
 
 # ---- eyes and nose ----
 eye_mat = bpy.data.materials.new("Eye"); eye_mat.use_nodes = True

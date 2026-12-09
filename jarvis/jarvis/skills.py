@@ -214,14 +214,23 @@ paste or run scripts in Blender's console: the tool runs them. Use task_plan for
   subsurface weight 0.1-0.3 with a warm radius for skin, ears, wax, fruit.
 - Add variation: a Noise or Voronoi texture through a ColorRamp into base color and roughness,
   and a Bump node for small surface detail. Flat single colors look fake.
+- The render engine names and many settings change between Blender versions (this PC may run
+  Blender 5.x). If Blender says an attribute doesn't exist, read the error and use the current
+  name; don't repeat the same mistake.
 - Node inputs differ between Blender versions: look up sockets by name with a fallback, e.g.
   bsdf.inputs.get("Subsurface Weight") or bsdf.inputs.get("Subsurface").
 
 ## Fur and hair
 - Particle hair: obj.modifiers.new("Fur", "PARTICLE_SYSTEM"); settings = obj.particle_systems[0].settings;
-  settings.type = "HAIR"; settings.count 3000-20000; settings.hair_length 0.01-0.03;
-  settings.child_type = "INTERPOLATED", child counts 10-30; a Principled Hair BSDF material if
-  available, else a Principled BSDF in the fur color. Keep counts moderate so it renders in time.
+  settings.type = "HAIR"; settings.count 3000-20000; settings.hair_length 0.01-0.03 (meters);
+  settings.child_type = "INTERPOLATED"; settings.child_percent (viewport) and
+  settings.rendered_child_count 10-30 (there is no child_nbr in Blender 5). Leave
+  use_advanced_hair off: with it, the length comes from normal_factor and hairs become meters
+  long. Material: a Principled Hair BSDF (ShaderNodeBsdfHairPrincipled) if available, else a
+  Principled BSDF in the fur color, set with settings.material = <slot number, from 1>. Keep
+  counts moderate so it renders in time.
+- If the render shows only hair or a blur, the fur is too long or the camera too close: render
+  once without the fur to check the body underneath.
 - If hair fails in this Blender version, fall back to a fine fur bump on the material.
 
 ## Light and camera

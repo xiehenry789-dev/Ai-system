@@ -263,7 +263,8 @@ def run(args: dict, *, blender: str | None = None, folder: Path | None = None,
     if not blender:
         return NOT_INSTALLED, None
 
-    folder = folder or _model_dir(name)
+    folder = Path(folder or _model_dir(name)).resolve()  # Blender runs in another folder
+    folder.mkdir(parents=True, exist_ok=True)
     stem = skills._safe_name(name, "")
     v = _next_version(folder, stem)
     blend, glb, preview = (folder / f"{stem} v{v}.blend", folder / f"{stem} v{v}.glb",
