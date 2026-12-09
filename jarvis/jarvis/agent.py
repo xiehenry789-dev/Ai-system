@@ -15,7 +15,7 @@ from .computer import Computer, ComputerError, describe_action
 from .guidance import Watcher, image_fingerprint, plain_lookup, plain_step, task_context
 from .prompt import SYSTEM_PROMPT
 
-MODEL = "claude-opus-5-5"
+MODEL = "claude-fable-5-2"
 # Models that return their progress notes between tool calls (thinking display "updates"), and
 # models that can retry a declined request on another model server-side. Others, such as Claude
 # Haiku 5.5, get readable thinking summaries and no fallback.

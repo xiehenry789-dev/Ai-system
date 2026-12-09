@@ -40,10 +40,14 @@ class Provider:
     rpm: int = 0  # most requests to one model per minute (0: no limit), to stay under free limits
     suggested_models: tuple[str, ...] = ()  # offered in the model list; any name can be typed
     fastest_first: bool = False  # try the model that has been answering quickest first
+    # The most capable models, tried first for demanding tasks (writing, code, analysis, several
+    # steps). Simple tasks keep the quickest model.
+    strong_models: tuple[str, ...] = ()
 
     @property
     def model_choices(self) -> list[str]:
-        return list(dict.fromkeys((self.model, *self.suggested_models, *self.fallback_models)))
+        return list(dict.fromkeys((self.model, *self.suggested_models, *self.strong_models,
+                                   *self.fallback_models)))
 
     @property
     def needs_key(self) -> bool:
@@ -55,14 +59,15 @@ PROVIDERS: dict[str, Provider] = {
         id="claude",
         name="Claude (Anthropic) – paid",
         kind="anthropic",
-        model="claude-opus-5-5",
-        blurb=("The most capable choice. Needs an Anthropic API key with credit on it. Opus 5.5 is "
-               "the strongest; Sonnet 5.5 costs about half as much; Haiku 5.5 is by far the "
-               "cheapest and fine for simple tasks."),
-        suggested_models=("claude-sonnet-5-5", "claude-haiku-5-5"),
+        model="claude-fable-5-2",
+        blurb=("The most capable choice. Needs an Anthropic API key with credit on it. Fable 5.2 is "
+               "the strongest; Opus 5.5 costs half as much; Sonnet 5.5 and Haiku 5.5 are cheaper "
+               "still and fine for simple tasks."),
+        suggested_models=("claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"),
         key_user="anthropic-api-key",
         key_env="ANTHROPIC_API_KEY",
-        key_help="Paste your Anthropic API key (from console.anthropic.com → API Keys).",
+        key_help=("Paste your Anthropic API key (from console.anthropic.com → API Keys).\n"
+                  "JARVIS then uses Claude Fable 5.2."),
     ),
     "gemini": Provider(
         id="gemini",
@@ -75,7 +80,8 @@ PROVIDERS: dict[str, Provider] = {
         key_user="gemini-api-key",
         key_env="GEMINI_API_KEY",
         key_help=("Paste your free Google Gemini API key.\n"
-                  "Get one at aistudio.google.com/apikey → Create API key (no card needed)."),
+                  "Get one at aistudio.google.com/apikey → Create API key (no card needed).\n"
+                  "Pasting an Anthropic key here instead switches JARVIS to Claude."),
         max_edge=1280,
         image_format="JPEG",
         fallback_models=("gemini-3.6-flash", "gemini-3.5-flash", "gemini-3.5-flash-lite",
@@ -83,6 +89,7 @@ PROVIDERS: dict[str, Provider] = {
         min_gap=1.0,
         rpm=10,
         fastest_first=True,
+        strong_models=("gemini-4-hydrogen",),
     ),
     "ollama": Provider(
         id="ollama",
@@ -129,6 +136,16 @@ def save_settings(data: dict) -> None:
 
 def model_for(provider: Provider, settings: dict) -> str:
     return (settings.get("models") or {}).get(provider.id) or provider.model
+
+
+def provider_for_key(key: str) -> Provider | None:
+    """Which service a pasted key belongs to, from its prefix; None if it can't be told."""
+    key = key.strip()
+    if key.startswith("sk-ant-"):
+        return PROVIDERS["claude"]
+    if key.startswith("AIza"):
+        return PROVIDERS["gemini"]
+    return None
 
 
 # ---- API keys in the system credential store (Windows Credential Manager) ------------------

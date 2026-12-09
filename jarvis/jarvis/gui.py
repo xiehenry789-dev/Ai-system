@@ -26,8 +26,8 @@ from .topbar import WIDTH as BAR_WIDTH, TopBar
 from .presence import (HOTKEY_TEXT, WATCH, Bubble, Hotkey, Orb, QuickAsk, enable_file_drop,
                        set_start_with_windows, starts_with_windows)
 from .providers import (APP_NAME, DEFAULT_PROVIDER, PROVIDERS, Provider, app_dir, forget_key,
-                        friendly_error, load_key, load_settings, make_agent, model_for, save_key,
-                        save_settings)
+                        friendly_error, load_key, load_settings, make_agent, model_for,
+                        provider_for_key, save_key, save_settings)
 
 logging.basicConfig(
     filename=app_dir() / "jarvis.log",
@@ -156,6 +156,7 @@ class JarvisApp:
         settings = tk.Menu(bar, tearoff=0)
         settings.add_command(label="AI service (free or paid)…", command=self.choose_provider)
         settings.add_command(label="Change API key…", command=self.change_key)
+        settings.add_command(label="Use Claude Fable 5.2 (Anthropic key)…", command=self.use_claude)
         settings.add_command(label="Forget API key", command=self.remove_key)
         settings.add_separator()
         self.bar_var = tk.BooleanVar(value=self.settings.get("status_bar", True))
@@ -337,7 +338,11 @@ class JarvisApp:
 
         key = None
         if self._client is None and provider.needs_key:
-            key = load_key(provider) or self._ask_for_key(provider)
+            key = load_key(provider)
+            if not key:
+                provider, key = self._ask_for_key(provider)
+                if key and provider is not self.provider:
+                    self._set_provider(provider)  # they pasted another service's key
             if not key:
                 self._write("No API key yet. Use Settings → Change API key… to add one.\n", "warn")
                 self.status.config(text="Needs an API key")
@@ -427,7 +432,9 @@ class JarvisApp:
         self.root.wait_window(win)
         return result[0] if result else None
 
-    def _ask_for_key(self, provider: Provider) -> str | None:
+    def _ask_for_key(self, provider: Provider) -> tuple[Provider, str | None]:
+        """Asks for a key and saves it. A key from another service (an Anthropic key pasted while
+        on Gemini) is saved for that service, which is returned so JARVIS can switch to it."""
         key = simpledialog.askstring(
             APP_NAME,
             f"{provider.key_help}\nIt is saved in Windows Credential Manager, not in a file.",
@@ -435,14 +442,15 @@ class JarvisApp:
         )
         if key and key.strip():
             key = key.strip()
+            provider = provider_for_key(key) or provider
             try:
                 save_key(provider, key)
             except Exception:
                 log.exception("Could not save the API key")
                 messagebox.showwarning(APP_NAME, "The key works for now but could not be saved; "
                                                  "you'll be asked again next time.")
-            return key
-        return None
+            return provider, key
+        return provider, None
 
     # -- talking to the worker thread --
 
@@ -837,8 +845,10 @@ class JarvisApp:
         if not self.provider.needs_key:
             messagebox.showinfo(APP_NAME, f"{self.provider.name} doesn't need an API key.", parent=self.root)
             return
-        key = self._ask_for_key(self.provider)
-        if key:
+        provider, key = self._ask_for_key(self.provider)
+        if key and provider is not self.provider:
+            self._switch_to(provider)
+        elif key:
             from .providers import make_client
 
             if self.jarvis:
@@ -846,6 +856,27 @@ class JarvisApp:
                 self._write("API key updated.\n", "note")
             else:
                 self._start()
+
+    def use_claude(self) -> None:
+        """Paste an Anthropic key and switch to Claude Fable 5.2 in one step."""
+        if self._busy():
+            return
+        claude = PROVIDERS["claude"]
+        key = load_key(claude)
+        if not key:
+            provider, key = self._ask_for_key(claude)
+            if not key:
+                return
+            claude = provider
+        self._switch_to(claude)
+
+    def _switch_to(self, provider: Provider) -> None:
+        self._set_provider(provider)
+        self._client = None
+        self.jarvis = None
+        self._write(f"\nSwitched to {provider.name} ({model_for(provider, self.settings)}). "
+                    f"Starting a new conversation.\n", "note")
+        self._start()
 
     def remove_key(self) -> None:
         if self.provider is None or not self.provider.needs_key:

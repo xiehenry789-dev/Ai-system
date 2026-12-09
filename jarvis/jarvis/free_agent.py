@@ -159,11 +159,52 @@ information.
 - `confirm_with_user` asks the user before a consequential action (see the list above). Call it \
 on its own, and wait for its answer before the committing click or key press.
 - When the task is done, or you need the user, reply in plain text without calling a tool.
+
+# Doing demanding work well
+- Think before you act. For a task with several steps, start your first reply with a short \
+numbered plan (two to six lines), then follow it, and adjust it if the screen shows something \
+unexpected.
+- For writing, code, explanations and analysis, give a complete, finished result, not an outline \
+of one. Match the length to the request.
+- Before your final answer, check it against everything the user asked: every part answered, \
+facts and numbers right, code that would run. Fix what's wrong before you send it.
+- Say plainly what you couldn't do or couldn't verify. Never present a guess as a fact.
 """
+
+# A note added to demanding requests, so the model plans and checks its work.
+DEMANDING_NOTE = ("[This looks like a demanding task. If it has several steps, plan first. Take "
+                  "the time to get it right, and check your answer before you send it.]")
+
+# Words that mark a request as demanding: writing, code, analysis, teaching, several steps.
+DEMANDING_WORDS = re.compile(
+    r"\b(write|rewrite|essay|story|poem|report|letter|plan|analy[sz]e|analysis|explain|compare|"
+    r"design|code|program|script|function|debug|bug|research|summari[sz]e|why|how (do|does|can|"
+    r"would|should)|step[- ]by[- ]step|calculate|solve|prove|math|study|teach|quiz|translate|"
+    r"review|strategy|build|create|make me|draft|outline|pros and cons|best way)\b", re.I)
+
+REVIEW_SYSTEM = """You check answers before they reach the user. You get the user's request and \
+a draft answer. Check it for: mistakes in facts, numbers, logic or code; parts of the request it \
+missed; claims it can't back up; and unclear writing.
+Parts that depend on the user's screen or on tools you can't see are fine: assume they're right.
+If the draft is good, reply with exactly OK and nothing else. Otherwise reply with only the \
+corrected answer, complete and ready to send, in the same voice and format as the draft, with no \
+note about what you changed."""
+
+
+def is_demanding(text: str, attachments: list | None = None) -> bool:
+    """Whether a request deserves the strongest model, more thinking, a plan and a self-check."""
+    if attachments:
+        return True
+    text = text.strip()
+    if len(text) > 280:
+        return True
+    return bool(DEMANDING_WORDS.search(text))
 
 # Effort in the app -> reasoning_effort for Gemini's OpenAI-compatible API. One step lower than the
 # name, because long thinking makes the busy free-tier models time out more often.
 REASONING = {"low": "low", "medium": "low", "high": "medium", "xhigh": "high", "max": "high"}
+# For demanding tasks: the full level, never below medium.
+REASONING_HARD = {"low": "medium", "medium": "medium", "high": "high", "xhigh": "high", "max": "high"}
 
 NO_IMAGE_ACTIONS = {"cursor_position"}
 
@@ -330,6 +371,8 @@ class OpenAIJarvis:
     memory: Any = None  # memory.Memory, or None when memory is off
     media_key: str | None = None  # a Gemini key, for videos, audio and PDFs
     keep_parts: set = field(default_factory=set)  # ids of attached pictures, never pruned
+    hard: bool = False  # the current task is demanding: strongest model first, more thinking
+    self_check: bool = True  # review demanding written answers once before showing them
 
     # ---- helpers -------------------------------------------------------------------------
 
@@ -436,18 +479,20 @@ class OpenAIJarvis:
             return ceiling  # a local model can be slow to load; never cut it short
         return self.stats.timeout(model, ceiling)
 
-    def _models(self) -> list[str]:
+    def _models(self, strong: bool = False) -> list[str]:
         fallbacks = getattr(self.provider, "fallback_models", ()) or ()
-        models = [self.model] + [m for m in fallbacks if m != self.model]
+        strongest = [m for m in (getattr(self.provider, "strong_models", ()) or ()) if m != self.model]
+        models = [self.model] + [m for m in fallbacks if m != self.model and m not in strongest]
         if getattr(self.provider, "fastest_first", False):
             # Quickest recent answers first; the chosen model wins ties.
             order = {m: i for i, m in enumerate(models)}
             models.sort(key=lambda m: (self.stats.score(m), order[m]))
-        return models
+        # Demanding work goes to the most capable model first; quick tasks try it last.
+        return strongest + models if strong else models + strongest
 
-    def _pick_model(self) -> str | None:
+    def _pick_model(self, strong: bool = False) -> str | None:
         now = time.monotonic()
-        for m in self._models():
+        for m in self._models(strong):
             if m not in self.dead and self.cooldown.get(m, 0) <= now:
                 return m
         return None
@@ -476,12 +521,16 @@ class OpenAIJarvis:
             self._sleep(gap)
         self.call_times.setdefault(model, []).append(time.monotonic())
 
-    def _request(self, messages: list[dict] | None = None, effort: str | None = None):
+    def _request(self, messages: list[dict] | None = None, effort: str | None = None,
+                 strong: bool | None = None):
         import openai
 
+        if strong is None:
+            strong = self.hard and messages is None
         extra: dict = {}
         if self.provider.id == "gemini":
-            extra["reasoning_effort"] = REASONING.get(effort or self.effort, "low")
+            extra["reasoning_effort"] = (REASONING_HARD if strong else REASONING).get(
+                effort or self.effort, "low")
         if messages is None:
             messages = self.messages
             extra["tools"], extra["tool_choice"] = TOOLS + ([MEMORY_FUNCTION] if self.memory else []), "auto"
@@ -493,7 +542,7 @@ class OpenAIJarvis:
         while True:
             if self.stop_event.is_set():
                 raise Stopped()
-            model = self._pick_model()
+            model = self._pick_model(strong)
             if model is None:
                 waits = [t for m, t in self.cooldown.items() if m not in self.dead and m in self._models()]
                 if not waits:
@@ -556,6 +605,12 @@ class OpenAIJarvis:
                     signature_retry = True
                     self._sign_current_turn()
                     continue
+                if model in (getattr(self.provider, "strong_models", ()) or ()) and can_switch:
+                    # The strongest model may not take everything (tools, some files): use the others.
+                    last_err = err
+                    log.warning("%s refused the request, using the other models: %s", model, err)
+                    self.dead.add(model)
+                    continue
                 raise
             else:
                 took = time.monotonic() - started
@@ -577,6 +632,27 @@ class OpenAIJarvis:
             msg.pop("tool_calls", None)
         msg.setdefault("content", "")
         return msg
+
+    def _check_answer(self, request: str, draft: str) -> str:
+        """One extra request on demanding work: a second look that fixes mistakes and gaps.
+        Returns the draft unchanged if it's fine or the check can't be done."""
+        self.ui.doing("Double-checking the answer…")
+        try:
+            choice = self._request([
+                {"role": "system", "content": REVIEW_SYSTEM},
+                {"role": "user", "content": f"The user asked:\n{request}\n\nDraft answer:\n{draft}"},
+            ], strong=True)
+        except Stopped:
+            raise
+        except Exception as err:
+            log.warning("Self-check skipped: %r", err)
+            return draft
+        checked = (choice.message.content or "").strip()
+        if (not checked or checked.rstrip(".").upper() == "OK" or choice.finish_reason == "length"
+                or len(checked) < len(draft.strip()) * 0.4):
+            return draft
+        log.info("Self-check improved the answer (%d -> %d chars)", len(draft), len(checked))
+        return checked
 
     def ask_once(self, system: str, text: str, images: list[dict]) -> str:
         """One request outside the conversation, without tools (watch mode, daily report)."""
@@ -752,7 +828,10 @@ class OpenAIJarvis:
         self.watcher.max_steps = self.max_steps
         self.watcher.start_task(image_fingerprint(raw))
         remembered = self.memory.note() if (fresh and self.memory) else ""
+        self.hard = is_demanding(user_text, attachments)
         text = f"{user_text}\n\n{task_context(self.aside)}" + (f"\n\n{remembered}" if remembered else "")
+        if self.hard:
+            text += f"\n\n{DEMANDING_NOTE}"
         self.aside = None
         self.task_index = len(self.messages)
         if shot:
@@ -761,6 +840,7 @@ class OpenAIJarvis:
         else:
             content = [{"type": "text", "text": text}, *attached] if attached else text
         self.messages.append({"role": "user", "content": content})
+        used_screen = False
         for step in range(self.max_steps):
             if self.stop_event.is_set():
                 raise Stopped()
@@ -770,10 +850,17 @@ class OpenAIJarvis:
             choice = self._request()
             message = choice.message
             self.messages.append(self._assistant_dict(message))
-            if message.content:
-                self.ui.say(message.content.rstrip() + "\n")
-
             calls = message.tool_calls or []
+            reply = message.content or ""
+            if (not calls and self.hard and self.self_check and not used_screen
+                    and choice.finish_reason != "length" and len(reply.strip()) >= 150):
+                reply = self._check_answer(user_text, reply)
+                self.messages[-1]["content"] = reply
+            if reply:
+                self.ui.say(reply.rstrip() + "\n")
+
+            if any(c.function.name == "computer" for c in calls):
+                used_screen = True
             if not calls:
                 if choice.finish_reason == "length":
                     self.ui.note("The reply hit the length limit.")

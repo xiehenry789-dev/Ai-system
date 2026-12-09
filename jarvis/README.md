@@ -7,12 +7,23 @@ the clicks, typing, key presses and scrolling the AI asks for. You talk to it in
 
 | AI service | Cost | Notes |
 |---|---|---|
-| **Google Gemini** (`gemini-3.8-flash`) | Free tier, no card | Get a key at [aistudio.google.com/apikey](https://aistudio.google.com/apikey). Daily limits apply (Google shows yours at aistudio.google.com/rate-limit). On the free tier Google may use and have people review what you send, **including screenshots of your screen**, so close anything private first. |
+| **Google Gemini** (`gemini-3.8-flash`, with `gemini-4-hydrogen` for demanding tasks) | Free tier, no card | Get a key at [aistudio.google.com/apikey](https://aistudio.google.com/apikey). Daily limits apply (Google shows yours at aistudio.google.com/rate-limit). On the free tier Google may use and have people review what you send, **including screenshots of your screen**, so close anything private first. |
 | **Ollama** (`qwen3-vl:8b`) | Free | Runs on your own PC, so nothing leaves it. Install [Ollama](https://ollama.com), then run `ollama pull qwen3-vl:8b`. Needs a strong graphics card, and is slower and less accurate than the others. |
-| **Claude** (`claude-opus-5-5`, `claude-sonnet-5-5` or `claude-haiku-5-5`) | Paid | The most capable. Needs an Anthropic API key with credit on it. Opus 5.5 is the strongest, Sonnet 5.5 costs about half as much, and Haiku 5.5 is by far the cheapest and fine for simpler tasks. Pick one from the model list. |
+| **Claude** (`claude-fable-5-2`, `claude-opus-5-5`, `claude-sonnet-5-5` or `claude-haiku-5-5`) | Paid | The most capable. Needs an Anthropic API key with credit on it. Fable 5.2 is the strongest and the default, Opus 5.5 costs half as much, and Sonnet 5.5 and Haiku 5.5 are cheaper still and fine for simpler tasks. Pick one from the model list. |
 
 In the app, pick one under **Settings → AI service (free or paid)…**. You can also change the
 model name there. Free models make more mistakes than Claude, so keep "Ask before every action" on.
+
+**Switching to Claude later:** use **Settings → Use Claude Fable 5.2 (Anthropic key)…**, or paste
+an Anthropic key (it starts with `sk-ant-`) into **Change API key…**. JARVIS saves it, switches to
+Claude Fable 5.2 and starts a new conversation. Your memory, skills and settings carry over.
+
+**Getting the most out of the free tier.** JARVIS sorts each request:
+- Quick tasks ("open YouTube") go to the fastest free model with light thinking.
+- Demanding ones (writing, code, explaining, analysing, planning, attached files, long requests)
+  go to the most capable free model first, `gemini-4-hydrogen`, with more thinking. JARVIS plans
+  multi-step work before acting, and double-checks a written answer once before showing it,
+  fixing mistakes and gaps. That check costs one extra free request.
 
 ### Getting a free Gemini key, step by step
 
@@ -250,7 +261,7 @@ In the conversation: `/new` starts fresh, `/quit` exits.
   requests: the local time and window in front at the start of a task, a warning when the screen
   didn't change after an action, when the same action is repeated or keeps failing, and when the
   step limit is close.
-- `jarvis/agent.py`: the agent loop on Claude (Opus 5.5, Sonnet 5.5 or Haiku 5.5) with the computer-use toolset, plus a
+- `jarvis/agent.py`: the agent loop on Claude (Fable 5.2, Opus 5.5, Sonnet 5.5 or Haiku 5.5) with the computer-use toolset, plus a
   `confirm_with_user` tool that asks you in the terminal. Old screenshots are cleared server-side
   when the conversation gets long.
 - `jarvis/free_agent.py`: the same loop for OpenAI-compatible services (Gemini's free tier,
