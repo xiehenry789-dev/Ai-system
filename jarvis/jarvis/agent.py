@@ -10,7 +10,7 @@ from typing import Any, Callable
 import anthropic
 import pyautogui
 
-from . import files, knowledge, memory as memory_mod
+from . import files, knowledge, memory as memory_mod, skills
 from .computer import Computer, ComputerError, describe_action
 from .guidance import Watcher, image_fingerprint, plain_lookup, plain_step, task_context
 from .prompt import SYSTEM_PROMPT
@@ -81,10 +81,23 @@ MEMORY_TOOL = {
     "input_schema": {**memory_mod.SCHEMA, "additionalProperties": False},
 }
 
+SKILL_TOOL = {
+    "name": "use_skill",
+    "description": skills.DESCRIPTION_USE,
+    "input_schema": {**skills.SCHEMA_USE, "additionalProperties": False},
+}
+SAVE_TOOL = {
+    "name": "save_file",
+    "description": skills.DESCRIPTION_SAVE,
+    "input_schema": {**skills.SCHEMA_SAVE, "additionalProperties": False},
+}
+
 TOOLS: list[dict] = [
     {"type": "computer_toolset_20260801"},
     CONFIRM_TOOL,
     RESEARCH_TOOL,
+    SKILL_TOOL,
+    SAVE_TOOL,
 ]
 
 CONTEXT_MANAGEMENT = {
@@ -231,6 +244,15 @@ class Jarvis:
                 inp = block.input if isinstance(block.input, dict) else {}
                 self.ui.doing(plain_lookup(inp))
                 result["content"] = knowledge.run(inp)
+            elif block.name == "use_skill":
+                inp = block.input if isinstance(block.input, dict) else {}
+                self.ui.doing(f"Using my {inp.get('name', '')} skill…")
+                result["content"] = skills.use_skill(inp)
+            elif block.name == "save_file":
+                inp = block.input if isinstance(block.input, dict) else {}
+                self.ui.doing(f"Saving {inp.get('name', 'a file')}…")
+                result["content"] = skills.save_file(inp)
+                self.ui.note(f"  💾 {result['content']}")
             elif block.name == "memory" and self.memory:
                 inp = block.input if isinstance(block.input, dict) else {}
                 result["content"] = self.memory.run(inp)

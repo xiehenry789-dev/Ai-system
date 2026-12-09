@@ -29,7 +29,7 @@ from typing import Any
 import pyautogui
 
 from .agent import CONFIRM_TOOL, NOT_EXECUTED, UI, Stopped
-from . import files, knowledge, memory as memory_mod
+from . import files, knowledge, memory as memory_mod, skills
 from .computer import Computer, ComputerError, describe_action
 from .guidance import Watcher, image_fingerprint, plain_lookup, plain_step, task_context
 from .prompt import SYSTEM_PROMPT
@@ -112,7 +112,16 @@ MEMORY_FUNCTION = {
     "function": {"name": "memory", "description": memory_mod.DESCRIPTION, "parameters": memory_mod.SCHEMA},
 }
 
-TOOLS = [COMPUTER_FUNCTION, CONFIRM_FUNCTION, RESEARCH_FUNCTION]
+SKILL_FUNCTION = {
+    "type": "function",
+    "function": {"name": "use_skill", "description": skills.DESCRIPTION_USE, "parameters": skills.SCHEMA_USE},
+}
+SAVE_FUNCTION = {
+    "type": "function",
+    "function": {"name": "save_file", "description": skills.DESCRIPTION_SAVE, "parameters": skills.SCHEMA_SAVE},
+}
+
+TOOLS = [COMPUTER_FUNCTION, CONFIRM_FUNCTION, RESEARCH_FUNCTION, SKILL_FUNCTION, SAVE_FUNCTION]
 KEEP_LOOKUPS = 3  # older lookup results are shortened, to keep requests small
 
 PROMPT_ADDENDUM = """
@@ -135,6 +144,8 @@ step with confirm_with_user.
 - `research` looks things up on the internet (web search, web pages, Wikipedia, books) as \
 text, without the screen, in one step. Use it instead of the browser when the user only needs \
 information.
+- `use_skill` loads a playbook (writing, design, study, coding) before a task that fits it. \
+`save_file` saves what you make into the user's Documents\\JARVIS folder.
 - `confirm_with_user` asks the user before a consequential action (see the list above). Call it \
 on its own, and wait for its answer before the committing click or key press.
 - When the task is done, or you need the user, reply in plain text without calling a tool.
@@ -653,6 +664,14 @@ class OpenAIJarvis:
             elif name == "research":
                 self.ui.doing(plain_lookup(args))
                 results.append({**out, "content": knowledge.run(args)})
+            elif name == "use_skill":
+                self.ui.doing(f"Using my {args.get('name', '')} skill…")
+                results.append({**out, "content": skills.use_skill(args)})
+            elif name == "save_file":
+                self.ui.doing(f"Saving {args.get('name', 'a file')}…")
+                value = skills.save_file(args)
+                self.ui.note(f"  💾 {value}")
+                results.append({**out, "content": value})
             elif name == "memory" and self.memory:
                 value = self.memory.run(args)
                 self.ui.note(f"  🧠 {value}")

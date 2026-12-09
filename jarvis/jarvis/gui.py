@@ -21,6 +21,7 @@ from tkinter.scrolledtext import ScrolledText
 from .companion import MAX_DAILY_CAP, MIN_INTERVAL, Companion, ObservationLog
 from . import files as filekit
 from .memory import Memory
+from .skills import output_dir as skill_folder
 from .topbar import WIDTH as BAR_WIDTH, TopBar
 from .presence import (HOTKEY_TEXT, WATCH, Bubble, Hotkey, Orb, QuickAsk, enable_file_drop,
                        set_start_with_windows, starts_with_windows)
@@ -191,6 +192,20 @@ class JarvisApp:
         mem.add_command(label="Forget past conversations", command=self.forget_history)
         mem.add_command(label="Forget everything", command=self.forget_everything)
         bar.add_cascade(label="Memory", menu=mem)
+        sk = tk.Menu(bar, tearoff=0)
+        for label, starter in (("Writing: an email, essay or story…", "Help me write "),
+                               ("Writing: fix up my text…", "Proofread and improve this, keeping my voice: "),
+                               ("Design: a color palette…", "Make me a color palette for "),
+                               ("Design: a logo…", "Design a simple logo for "),
+                               ("Design: critique what's on my screen", "Give me design feedback on what's on my screen."),
+                               ("Study: explain something…", "Explain step by step: "),
+                               ("Study: quiz me…", "Quiz me on "),
+                               ("Coding: Roblox or Python help…", "Help me code ")):
+            sk.add_command(label=label, command=lambda t=starter: self._start_with(t))
+        sk.add_separator()
+        sk.add_command(label="Open my JARVIS folder (things JARVIS made)",
+                       command=lambda: self._open(skill_folder()))
+        bar.add_cascade(label="Skills", menu=sk)
         self.root.config(menu=bar)
 
     def _build_widgets(self) -> None:
@@ -865,6 +880,14 @@ class JarvisApp:
                 self.chips.pack(side="bottom", fill="x", padx=16, pady=(4, 0), after=self._bottom)
         else:
             self.chips.pack_forget()
+
+    def _start_with(self, text: str) -> None:
+        """Put the start of a request in the box, ready to finish and send."""
+        self._show()
+        self.entry.delete("1.0", "end")
+        self.entry.insert("1.0", text)
+        self.entry.focus_set()
+        self.entry.mark_set("insert", "end-1c")
 
     # -- memory --
 

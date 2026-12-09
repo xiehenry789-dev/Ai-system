@@ -1,0 +1,311 @@
+"""JARVIS's skills: playbooks for writing, design, studying and coding, plus a way to save what
+it makes (drafts, palettes, logos, pages, code) into a JARVIS folder in Documents.
+
+A skill's full playbook is only loaded when JARVIS needs it (the `use_skill` tool), so the
+system prompt stays short and cached and the free limits go further.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import os
+import re
+import sys
+from pathlib import Path
+
+log = logging.getLogger("jarvis")
+
+SKILLS: dict[str, tuple[str, str]] = {
+    "writing": (
+        "emails, messages, essays, stories, posts, cover letters; editing, rewriting and proofreading",
+        """# Writing skill
+
+## Before you write
+- Work out the purpose (inform, ask, persuade, apologize, entertain), the reader, and the tone
+  (friendly, formal, funny). If one of these really changes the result and you can't infer it,
+  ask one short question. Otherwise pick sensibly and say what you assumed.
+- Use only facts the user gave you. Put a clear [placeholder] for anything missing (names,
+  dates, numbers). Never invent quotes, sources or promises.
+
+## Shapes that work
+- Email or message: a subject that says what it's about; a greeting; the point in the first
+  line; short paragraphs; one clear ask or next step; a sign-off. Keep it as short as it can be.
+- Essay or report: a one-sentence main idea, then an outline (intro with the main idea, one
+  paragraph per point with an example or evidence, a conclusion that answers "so what?").
+  Share the outline first for anything long, then write.
+- Story: a character who wants something, an obstacle, a change. Show, don't tell. Vary
+  sentence length.
+- Post or caption: a hook in the first line, one idea, a call to action if there is one.
+
+## Editing someone's writing
+- Keep their meaning and voice. Fix spelling, grammar and clarity first; suggest bigger changes
+  separately. For short texts, give the cleaned-up version and a short list of what changed.
+- Preserve their exact numbers, names, dates and quotes.
+
+## School work
+- Help the user learn: outlines, feedback, examples and explanations are great. If it's for a
+  grade, write in their voice and level, and remind them in a few words to check their
+  teacher's rules on AI help.
+
+## Delivering
+- Put short pieces straight in your reply. Save long ones (over about 300 words), or anything
+  the user wants to keep, with save_file (kind "markdown" or "text") and tell them where it is.
+- To put text into an app (email, Word, Docs), type it there with the computer tool, then
+  STOP before sending, posting or submitting and use confirm_with_user.
+""",
+    ),
+    "design": (
+        "color palettes, fonts, layouts, logos and icons, posters, slides, room or outfit ideas, "
+        "critiquing a design on screen",
+        """# Design skill
+
+## Start with the brief
+- What is it for, who sees it, and what feeling should it give (calm, bold, playful, premium)?
+  Ask one question if the answer changes everything; otherwise assume and say so.
+
+## Color palettes
+- Give 5 colors with roles: background, surface, text, primary (accent), secondary/highlight.
+  Use hex codes. Text on its background must have strong contrast (at least 4.5:1); say so
+  when you've checked it, and never claim a contrast you didn't work out.
+- Base it on one idea (e.g. "deep space": navy, cyan glow, white text). Offer a light and a
+  dark version when it's for a screen.
+- Save it with save_file kind "palette" so the user gets a picture of the swatches. Content is
+  JSON: [{"name": "Background", "hex": "#0b1020"}, ...].
+
+## Type and layout
+- Two fonts at most: one for headings, one for text (e.g. Montserrat + Inter, Playfair Display +
+  Source Sans 3). Say where to get them (Google Fonts is free).
+- Use a clear hierarchy: one big thing, then medium, then small. Align to a grid. Use spacing in
+  steps of 8 px. Leave empty space; it looks expensive.
+
+## Logos and icons
+- Offer 2-3 different concepts in a sentence each (e.g. lettermark, symbol, wordmark). Keep them
+  simple: they must read at 32 px and in one color.
+- To make one, write clean SVG (a viewBox, simple shapes and paths, the palette's colors, no
+  external fonts or images) and save it with save_file kind "svg", open true, so it opens in the
+  browser. Improve it from the user's feedback.
+
+## Pages, posters and mockups
+- For a web page, poster or slide mockup, write one self-contained HTML file (inline CSS, no
+  external links) and save it with save_file kind "html", open true.
+
+## Pictures and photos
+- You can't generate photos or paintings in this app. Offer an SVG, an HTML mockup, or a
+  detailed prompt the user can paste into an image generator.
+
+## Critiquing what's on screen
+- Look at the screenshot, then give 3 specific, kind, fixable points (spacing, contrast,
+  alignment, hierarchy, consistency), most important first, each with how to fix it.
+""",
+    ),
+    "study": (
+        "explaining topics, homework help, math step by step, practice questions, flashcards, study plans",
+        """# Study skill
+
+## Teach, don't just answer
+- Find the user's level from how they ask. Explain with simple words first, then the proper
+  terms. Use an everyday example or analogy.
+- For math and science, go step by step and show the working; check the result (plug it back
+  in, check units). Say "let's check" rather than claiming it's right without checking.
+- For graded homework, guide: give hints and the method, do a similar example, then let them try.
+  If they ask for the answer, give it with the steps so they learn from it.
+
+## Facts
+- Look facts up with the research tool when you're not certain, and name the source. Say when
+  something is uncertain or debated.
+
+## Practice
+- Offer a few practice questions that get slowly harder, with answers hidden at the end.
+- Flashcards: "front — back" lines; save them with save_file kind "markdown" if they want to keep
+  them.
+- Study plan: short sessions (25 minutes), mix topics, test yourself, review the next day and the
+  next week. Make it fit their dates.
+""",
+    ),
+    "coding": (
+        "Roblox Studio and Luau, Python, websites, fixing errors, explaining code",
+        """# Coding skill
+
+## Understand first
+- What should it do, where does it run (Roblox Studio, Python, a website), and what happens now
+  (paste the error). Ask for the error message or the script if you need it.
+
+## Write code that works
+- Small, complete, runnable pieces with comments on the tricky lines. Say exactly where it goes.
+- Roblox / Luau: say which script type and where it goes (Script in ServerScriptService,
+  LocalScript in StarterPlayerScripts or StarterGui, ModuleScript in ReplicatedStorage). Use
+  `local` variables and `game:GetService(...)`. Never trust the client: the server checks every
+  RemoteEvent (types, ranges, cooldowns) before changing money, items or health. Save player data
+  with DataStoreService using pcall and retries.
+- Python: standard library first; say which `pip install` a package needs before using it.
+- Web: one HTML file with inline CSS and JS is easiest to try.
+
+## Fixing errors
+- Read the error: the file, line and message. Explain what it means in plain words, the cause,
+  and the fix. Change as little as possible.
+
+## Delivering
+- Short code in the reply. Longer files with save_file kind "code" (give the right file name and
+  extension, e.g. "ShopServer.luau" or "game.py").
+- Don't run downloaded or unknown code. Ask before installing anything.
+""",
+    ),
+}
+
+DESCRIPTION_USE = (
+    "Load one of your skills: a short playbook for doing a kind of task really well. Use it at "
+    "the start of a task that fits, before you answer: " + "; ".join(
+        f"'{name}' ({summary})" for name, (summary, _p) in SKILLS.items()) + ". Load each skill at most "
+    "once per conversation; it stays available after that."
+)
+SCHEMA_USE = {
+    "type": "object",
+    "properties": {"name": {"type": "string", "enum": list(SKILLS)}},
+    "required": ["name"],
+}
+
+KINDS = {"text": ".txt", "markdown": ".md", "html": ".html", "svg": ".svg", "code": "", "palette": ".png"}
+DESCRIPTION_SAVE = (
+    "Save something you made for the user as a new file in their Documents\\JARVIS folder (it "
+    "never overwrites; a number is added if the name is taken). kind: 'markdown' or 'text' for "
+    "writing, 'html' for a page or mockup, 'svg' for a logo or icon, 'code' for a code file (put "
+    "the extension in the name), 'palette' for a color palette (content is JSON: a list of "
+    "{\"name\", \"hex\"}; saved as a picture of the swatches). open true opens the file for the "
+    "user afterwards. Returns the full path."
+)
+SCHEMA_SAVE = {
+    "type": "object",
+    "properties": {
+        "name": {"type": "string", "description": "A short file name, e.g. 'Birthday email' or 'ShopServer.luau'."},
+        "kind": {"type": "string", "enum": list(KINDS)},
+        "content": {"type": "string"},
+        "open": {"type": "boolean", "description": "Open the file for the user after saving."},
+    },
+    "required": ["name", "kind", "content"],
+}
+MAX_BYTES = 2 * 1024 * 1024
+
+
+def use_skill(args: dict) -> str:
+    name = str(args.get("name", "")).strip().lower()
+    if name not in SKILLS:
+        return f"Error: no skill called {name!r}. Skills: {', '.join(SKILLS)}."
+    return SKILLS[name][1]
+
+
+def output_dir() -> Path:
+    """Documents\\JARVIS (OneDrive's Documents when Windows keeps Documents there)."""
+    home = Path(os.environ.get("USERPROFILE") or Path.home())
+    docs = None
+    if sys.platform == "win32":
+        try:
+            import ctypes
+            from ctypes import wintypes
+
+            buf = ctypes.create_unicode_buffer(wintypes.MAX_PATH)
+            if ctypes.windll.shell32.SHGetFolderPathW(None, 5, None, 0, buf) == 0:  # CSIDL_PERSONAL
+                docs = Path(buf.value)
+        except Exception:
+            docs = None
+    if docs is None:
+        docs = home / "Documents"
+    folder = docs / "JARVIS"
+    folder.mkdir(parents=True, exist_ok=True)
+    return folder
+
+
+def _safe_name(name: str, ext: str) -> str:
+    name = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "", name).strip(" .") or "JARVIS"
+    name = name[:80]
+    if ext and not name.lower().endswith(ext):
+        stem = Path(name).stem if Path(name).suffix.lower() in KINDS.values() else name
+        name = stem + ext
+    if Path(name).stem.upper() in {"CON", "PRN", "AUX", "NUL", *(f"COM{i}" for i in range(1, 10)),
+                                   *(f"LPT{i}" for i in range(1, 10))}:
+        name = "_" + name
+    return name
+
+
+def _unique(folder: Path, name: str) -> Path:
+    path = folder / name
+    stem, suffix, n = path.stem, path.suffix, 2
+    while path.exists():
+        path = folder / f"{stem} ({n}){suffix}"
+        n += 1
+    return path
+
+
+def palette_image(colors: list[dict], path: Path) -> None:
+    from PIL import Image, ImageDraw, ImageFont
+
+    w, h = 220, 300
+    img = Image.new("RGB", (w * len(colors), h), "#ffffff")
+    d = ImageDraw.Draw(img)
+    try:
+        font = ImageFont.truetype("segoeui.ttf" if sys.platform == "win32" else "DejaVuSans.ttf", 18)
+        small = ImageFont.truetype("segoeui.ttf" if sys.platform == "win32" else "DejaVuSans.ttf", 15)
+    except OSError:
+        font = small = ImageFont.load_default()
+    for i, c in enumerate(colors):
+        x = i * w
+        d.rectangle([x, 0, x + w, 210], fill=c["hex"])
+        d.text((x + 14, 224), c.get("name", "")[:22], fill="#111111", font=font)
+        d.text((x + 14, 254), c["hex"].upper(), fill="#555555", font=small)
+    img.save(path)
+
+
+def _parse_palette(content: str) -> list[dict]:
+    try:
+        data = json.loads(content)
+    except ValueError:
+        data = [{"name": m.group(1).strip(" :-"), "hex": m.group(2)}
+                for m in re.finditer(r"([^#\n]*)(#[0-9a-fA-F]{6})", content)]
+    if isinstance(data, dict):
+        data = data.get("colors", [])
+    out = []
+    for item in data if isinstance(data, list) else []:
+        if isinstance(item, str):
+            item = {"name": "", "hex": item}
+        hexv = str(item.get("hex", "")).strip()
+        if re.fullmatch(r"#?[0-9a-fA-F]{6}", hexv):
+            out.append({"name": str(item.get("name", ""))[:40], "hex": "#" + hexv.lstrip("#")})
+    if not out:
+        raise ValueError("no colors found: give a JSON list of {\"name\", \"hex\": \"#rrggbb\"}")
+    return out[:10]
+
+
+def save_file(args: dict, folder: Path | None = None, opener=None) -> str:
+    kind = str(args.get("kind", "")).strip().lower()
+    if kind not in KINDS:
+        return f"Error: kind must be one of {', '.join(KINDS)}."
+    content = str(args.get("content", ""))
+    if not content.strip():
+        return "Error: nothing to save."
+    if len(content.encode("utf-8")) > MAX_BYTES:
+        return "Error: that's too big to save (2 MB at most)."
+    folder = folder or output_dir()
+    name = _safe_name(str(args.get("name", "")), KINDS[kind])
+    if kind == "code" and not Path(name).suffix:
+        name += ".txt"
+    path = _unique(folder, name)
+    try:
+        if kind == "palette":
+            palette_image(_parse_palette(content), path)
+        else:
+            path.write_text(content, encoding="utf-8")
+    except (ValueError, OSError) as err:
+        return f"Error: couldn't save it: {err}"
+    if args.get("open"):
+        try:
+            (opener or _open)(path)
+        except Exception as err:
+            log.warning("Could not open %s: %s", path, err)
+            return f"Saved to {path}, but couldn't open it ({err})."
+        return f"Saved to {path} and opened it."
+    return f"Saved to {path}"
+
+
+def _open(path: Path) -> None:
+    if sys.platform == "win32":
+        os.startfile(path)  # type: ignore[attr-defined]

@@ -122,6 +122,25 @@ about 120×18 pixels, so it stays out of the way of your browser tabs.
   its menu (hide for an hour, quit). You can also drop files on it.
 - If you prefer the orb, choose **Settings → as a floating orb**.
 
+## Skills: writing, design, study, coding
+
+JARVIS has skills, playbooks it loads by itself when a task fits. It doesn't need the screen for
+these: just ask.
+
+- **Writing:** emails, messages, essays, stories, posts, cover letters; proofreading and
+  rewriting in your own voice. It never sends anything without asking you.
+- **Design:** color palettes (saved as a picture of the swatches), font pairs, layouts, logos
+  and icons (saved as SVG and opened in your browser), poster and web page mockups (HTML), and
+  feedback on a design that's on your screen. It can't make photos: free Gemini keys can't
+  generate images.
+- **Study:** explanations step by step, homework help that teaches the method, practice
+  questions, flashcards and study plans.
+- **Coding:** Roblox Studio and Luau (where each script goes, safe RemoteEvents, saving data),
+  Python, and simple websites; explaining errors.
+
+What it makes is saved in **Documents\JARVIS**. It never overwrites a file; a number is added
+instead. The **Skills** menu has starters for each skill and opens that folder.
+
 ## Memory
 
 JARVIS remembers you between sessions. Tell it things like "remember that I like Edge" and it
