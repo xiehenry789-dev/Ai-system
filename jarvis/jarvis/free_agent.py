@@ -28,10 +28,11 @@ from typing import Any
 
 import pyautogui
 
-from .agent import CONFIRM_TOOL, NOT_EXECUTED, UI, Stopped, run_chess_tool
-from . import chess_engine, files, knowledge, memory as memory_mod, skills
+from .agent import (CONFIRM_TOOL, NOT_EXECUTED, UI, Stopped, extend_for_plan, run_blender_tool,
+                    run_chess_tool, run_plan_tool)
+from . import blender3d, chess_engine, files, knowledge, memory as memory_mod, skills, tasks
 from .computer import Computer, ComputerError, describe_action
-from .guidance import Watcher, image_fingerprint, plain_lookup, plain_step, task_context
+from .guidance import WRAP_UP_STEPS, Watcher, image_fingerprint, plain_lookup, plain_step, task_context
 from .prompt import SYSTEM_PROMPT
 
 log = logging.getLogger("jarvis")
@@ -130,8 +131,17 @@ ENGINE_FUNCTION = {
     "function": {"name": "chess_engine", "description": chess_engine.DESCRIPTION, "parameters": chess_engine.SCHEMA},
 }
 
+BLENDER_FUNCTION = {
+    "type": "function",
+    "function": {"name": "blender", "description": blender3d.DESCRIPTION, "parameters": blender3d.SCHEMA},
+}
+PLAN_FUNCTION = {
+    "type": "function",
+    "function": {"name": "task_plan", "description": tasks.DESCRIPTION, "parameters": tasks.SCHEMA},
+}
+
 TOOLS = [COMPUTER_FUNCTION, CONFIRM_FUNCTION, RESEARCH_FUNCTION, SKILL_FUNCTION, SAVE_FUNCTION,
-         CHESS_FUNCTION, ENGINE_FUNCTION]
+         CHESS_FUNCTION, ENGINE_FUNCTION, BLENDER_FUNCTION, PLAN_FUNCTION]
 KEEP_LOOKUPS = 3  # older lookup results are shortened, to keep requests small
 
 PROMPT_ADDENDUM = """
@@ -154,16 +164,20 @@ step with confirm_with_user.
 - `research` looks things up on the internet (web search, web pages, Wikipedia, books) as \
 text, without the screen, in one step. Use it instead of the browser when the user only needs \
 information.
-- `use_skill` loads a playbook (writing, design, study, coding) before a task that fits it. \
-`save_file` saves what you make into the user's Documents\\JARVIS Creations folder.
+- `use_skill` loads a playbook (writing, design, study, coding, 3d, chess) before a task that \
+fits it. `save_file` saves what you make into the user's Documents\\JARVIS Creations folder.
+- `blender` builds 3D models: you write a bpy script, it runs in Blender in the background and \
+you see a render. Never drive Blender's window or console by clicking to run scripts.
+- `task_plan` keeps the plan of a big job, so you can keep working through it without stopping.
 - `confirm_with_user` asks the user before a consequential action (see the list above). Call it \
 on its own, and wait for its answer before the committing click or key press.
 - When the task is done, or you need the user, reply in plain text without calling a tool.
 
 # Doing demanding work well
-- Think before you act. For a task with several steps, start your first reply with a short \
-numbered plan (two to six lines), then follow it, and adjust it if the screen shows something \
-unexpected.
+- Think before you act. For a big task (building, a long document, many steps), call task_plan \
+first with two to eight steps, then work through them, marking each done, and adjust the plan if \
+something unexpected happens. Keep going until it's finished; don't stop to ask "should I \
+continue?". For a smaller multi-step task, a short plan in your reply is enough.
 - For writing, code, explanations and analysis, give a complete, finished result, not an outline \
 of one. Match the length to the request.
 - Before your final answer, check it against everything the user asked: every part answered, \
@@ -180,7 +194,8 @@ DEMANDING_WORDS = re.compile(
     r"\b(write|rewrite|essay|story|poem|report|letter|plan|analy[sz]e|analysis|explain|compare|"
     r"design|code|program|script|function|debug|bug|research|summari[sz]e|why|how (do|does|can|"
     r"would|should)|step[- ]by[- ]step|calculate|solve|prove|math|study|teach|quiz|translate|"
-    r"review|strategy|build|create|make me|draft|outline|pros and cons|best way)\b", re.I)
+    r"review|strategy|build|create|make me|draft|outline|pros and cons|best way|3d|model|"
+    r"sculpt|render|blender|realistic|detailed|better|improve)\b", re.I)
 
 REVIEW_SYSTEM = """You check answers before they reach the user. You get the user's request and \
 a draft answer. Check it for: mistakes in facts, numbers, logic or code; parts of the request it \
@@ -372,6 +387,9 @@ class OpenAIJarvis:
     media_key: str | None = None  # a Gemini key, for videos, audio and PDFs
     keep_parts: set = field(default_factory=set)  # ids of attached pictures, never pruned
     hard: bool = False  # the current task is demanding: strongest model first, more thinking
+    hard_follow_ups: int = 0  # follow-ups to a demanding task that are treated as demanding too
+    plan: tasks.Plan = field(default_factory=tasks.Plan)  # the plan of a big task
+    images_label: str | None = None  # how to label images a tool returned (not the screen)
     self_check: bool = True  # review demanding written answers once before showing them
 
     # ---- helpers -------------------------------------------------------------------------
@@ -667,6 +685,7 @@ class OpenAIJarvis:
         """Returns (tool messages, image blocks to show the model next)."""
         results: list[dict] = []
         images: list[dict] = []
+        previews: list[dict] = []  # rendered 3D previews
         acted = False
         opened = False
         failed = False
@@ -760,6 +779,14 @@ class OpenAIJarvis:
                 results.append({**out, "content": value})
             elif name in ("play_chess", "chess_engine"):
                 results.append({**out, "content": run_chess_tool(self.ui, name, args)})
+            elif name == "task_plan":
+                results.append({**out, "content": run_plan_tool(self.ui, self.plan, args)})
+            elif name == "blender":
+                text, image = run_blender_tool(self.ui, args, self.stop_event)
+                if image:
+                    previews.append(image)
+                    text += " (The picture is in the next message.)"
+                results.append({**out, "content": text})
             elif name == "memory" and self.memory:
                 value = self.memory.run(args)
                 self.ui.note(f"  🧠 {value}")
@@ -777,6 +804,11 @@ class OpenAIJarvis:
                 self.watcher.screen(image_fingerprint(images), acted=True)
             except Exception as err:
                 self.ui.note(f"    ✗ Could not take a screenshot: {err}")
+        self.images_label = None
+        if previews:
+            # A 3D preview is shown as the screen would be; with a screenshot too, both go.
+            self.images_label = "The rendered preview:" if not images else "The screen, then the rendered preview:"
+            images = images + previews
         return results, images
 
     # ---- one user turn -------------------------------------------------------------------
@@ -828,7 +860,13 @@ class OpenAIJarvis:
         self.watcher.max_steps = self.max_steps
         self.watcher.start_task(image_fingerprint(raw))
         remembered = self.memory.note() if (fresh and self.memory) else ""
-        self.hard = is_demanding(user_text, attachments)
+        # A follow-up such as "make it more realistic" belongs to the demanding task before it.
+        if is_demanding(user_text, attachments):
+            self.hard, self.hard_follow_ups = True, 3
+        elif self.hard_follow_ups > 0 and not fresh:
+            self.hard, self.hard_follow_ups = True, self.hard_follow_ups - 1
+        else:
+            self.hard = False
         text = f"{user_text}\n\n{task_context(self.aside)}" + (f"\n\n{remembered}" if remembered else "")
         if self.hard:
             text += f"\n\n{DEMANDING_NOTE}"
@@ -841,12 +879,20 @@ class OpenAIJarvis:
             content = [{"type": "text", "text": text}, *attached] if attached else text
         self.messages.append({"role": "user", "content": content})
         used_screen = False
-        for step in range(self.max_steps):
+        if not self.plan.unfinished:
+            self.plan.reset()
+        self.plan.extensions = 0
+        limit, step = self.max_steps, -1
+        while step + 1 < limit:
+            step += 1
+            limit = extend_for_plan(self.ui, self.plan, self.watcher, step, limit, self.max_steps,
+                                    WRAP_UP_STEPS)
             if self.stop_event.is_set():
                 raise Stopped()
             self._prune_old_screenshots()
             self._prune_old_lookups()
-            self.ui.doing("Thinking…" if step == 0 else "Checking the result…")
+            self.ui.doing("Thinking…" if step == 0 else (
+                self.plan.status() if self.plan.unfinished else "Checking the result…"))
             choice = self._request()
             message = choice.message
             self.messages.append(self._assistant_dict(message))
@@ -873,7 +919,7 @@ class OpenAIJarvis:
             self.watcher.step(step + 1)
             notes = self.watcher.take_notes()
             if images:
-                label = "The screen now:" if len(images) == 1 else "Images:"
+                label = self.images_label or ("The screen now:" if len(images) == 1 else "Images:")
                 self.messages.append({"role": "user", "content": [
                     {"type": "text", "text": f"{notes}\n\n{label}" if notes else label},
                     *[self._image_part(b) for b in images],
@@ -882,7 +928,7 @@ class OpenAIJarvis:
                 self.messages.append({"role": "user", "content": notes})
             if self.stop_event.is_set():
                 raise Stopped()
-        self.ui.note(f"Stopped after {self.max_steps} steps. Say 'continue' to keep going.")
+        self.ui.note(f"Stopped after {limit} steps. Say 'continue' to keep going.")
 
     def interrupted(self) -> None:
         """After Stop or an error mid-turn, make the history valid again."""

@@ -178,6 +178,72 @@ SKILLS: dict[str, tuple[str, str]] = {
 - If you run low on steps, say how the game stands; the user can say "continue".
 """,
     ),
+    "3d": (
+        "3D models: building them in Blender with the blender tool, from simple objects to realistic animals and props",
+        """# 3D skill (Blender)
+
+You build models by writing a bpy script and running it with the `blender` tool. You see a render
+of each version, so work like a 3D artist: block out, look, fix, refine. Never ask the user to
+paste or run scripts in Blender's console: the tool runs them. Use task_plan for the job.
+
+## Plan
+1. Gather what it should look like: proportions, silhouette, colors. Use research for real
+   measurements (e.g. a rabbit: body ~40 cm long, head ~1/4 of it, ears ~10 cm). Build to
+   real-world size in meters, standing on z = 0, facing -Y (towards the default camera).
+2. Version 1: the blockout. Get the silhouette and proportions right before any detail.
+3. Then improve in passes, one aspect at a time, looking at each render: shape, then surface
+   detail, then materials, then fur or small parts, then lighting.
+
+## Organic shapes (animals, people, plants) must be ONE smooth surface, not glued primitives
+- Best: a skin-modifier skeleton. Make a mesh of vertices and edges along the spine, head,
+  ears, legs and tail (bmesh), set each vertex's skin radius (obj.data.skin_vertices[0].data[i].radius
+  = (rx, ry)), add a Skin modifier, then Subdivision Surface (levels 2, render_levels 3). This
+  gives one continuous body with natural joins.
+- Or metaballs (bpy.data.metaballs) for blobby bodies, then convert: keep resolution 0.02-0.05.
+- Then sculpt-like detail with Displace modifiers driven by procedural textures (clouds, voronoi,
+  musgrave/noise) at small strength (0.002-0.01), and Smooth/Corrective Smooth modifiers.
+- Eyes: separate glossy dark spheres with a slight bulge; pupils/irises if close up.
+- Avoid stacking separate spheres and cubes for a body: it reads as a toy.
+
+## Hard-surface objects (props, furniture, vehicles)
+- Start from cubes/cylinders, then Bevel (segments 3+), Solidify, Boolean, Array, Mirror and
+  Subdivision modifiers. Real objects have bevelled edges: always bevel.
+
+## Materials (realism comes mostly from here)
+- Principled BSDF: base color from a real reference; roughness 0.4-0.8 for organic things;
+  subsurface weight 0.1-0.3 with a warm radius for skin, ears, wax, fruit.
+- Add variation: a Noise or Voronoi texture through a ColorRamp into base color and roughness,
+  and a Bump node for small surface detail. Flat single colors look fake.
+- Node inputs differ between Blender versions: look up sockets by name with a fallback, e.g.
+  bsdf.inputs.get("Subsurface Weight") or bsdf.inputs.get("Subsurface").
+
+## Fur and hair
+- Particle hair: obj.modifiers.new("Fur", "PARTICLE_SYSTEM"); settings = obj.particle_systems[0].settings;
+  settings.type = "HAIR"; settings.count 3000-20000; settings.hair_length 0.01-0.03;
+  settings.child_type = "INTERPOLATED", child counts 10-30; a Principled Hair BSDF material if
+  available, else a Principled BSDF in the fur color. Keep counts moderate so it renders in time.
+- If hair fails in this Blender version, fall back to a fine fur bump on the material.
+
+## Light and camera
+- JARVIS adds a camera and three area lights if you don't. For a nicer render add your own: a
+  key light, a softer fill, a rim light behind for fur edges, and a ground plane with a matte
+  material so the model doesn't float.
+
+## Each run
+- Always send the whole script, building everything from an empty scene. Use the same name each
+  time so versions go in one folder.
+- Read the size line in the result: if the model is 4 m long, your units are wrong.
+- After each render, list what's off compared to the real thing, and fix the biggest problem.
+- Stop when it looks right or after about 6-8 versions, then run the best one with open true and
+  tell the user where it's saved (.blend for Blender, .glb for other apps and 3D printing slicers
+  that take it).
+
+## Be honest
+- Script-built models can look good and clearly realistic in shape, materials and fur, but not
+  like a hand-sculpted or scanned asset with every muscle and wrinkle. Say so plainly if the user
+  expects that. Don't claim "photorealistic" unless the render really is.
+""",
+    ),
 }
 
 DESCRIPTION_USE = (

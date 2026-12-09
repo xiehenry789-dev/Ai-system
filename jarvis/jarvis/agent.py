@@ -10,9 +10,9 @@ from typing import Any, Callable
 import anthropic
 import pyautogui
 
-from . import chess_engine, files, knowledge, memory as memory_mod, skills
+from . import blender3d, chess_engine, files, knowledge, memory as memory_mod, skills, tasks
 from .computer import Computer, ComputerError, describe_action
-from .guidance import Watcher, image_fingerprint, plain_lookup, plain_step, task_context
+from .guidance import WRAP_UP_STEPS, Watcher, image_fingerprint, plain_lookup, plain_step, task_context
 from .prompt import SYSTEM_PROMPT
 
 MODEL = "claude-fable-5-2"
@@ -103,6 +103,17 @@ ENGINE_TOOL = {
     "input_schema": {**chess_engine.SCHEMA, "additionalProperties": False},
 }
 
+BLENDER_TOOL = {
+    "name": "blender",
+    "description": blender3d.DESCRIPTION,
+    "input_schema": {**blender3d.SCHEMA, "additionalProperties": False},
+}
+PLAN_TOOL = {
+    "name": "task_plan",
+    "description": tasks.DESCRIPTION,
+    "input_schema": tasks.SCHEMA,
+}
+
 TOOLS: list[dict] = [
     {"type": "computer_toolset_20260801"},
     CONFIRM_TOOL,
@@ -111,6 +122,8 @@ TOOLS: list[dict] = [
     SAVE_TOOL,
     CHESS_TOOL,
     ENGINE_TOOL,
+    BLENDER_TOOL,
+    PLAN_TOOL,
 ]
 
 CONTEXT_MANAGEMENT = {
@@ -147,6 +160,32 @@ class UI:
             self.status(text)
 
 
+def run_plan_tool(ui: UI, plan: tasks.Plan, args: dict) -> str:
+    """task_plan: keeps the plan for a big job and shows it to the user."""
+    value = plan.update(args)
+    if not value.startswith("Error"):
+        ui.note("  Plan:\n" + plan.show())
+        ui.doing(plan.status())
+    return value
+
+
+def run_blender_tool(ui: UI, args: dict, stop_event: threading.Event) -> tuple[str, dict | None]:
+    """blender: builds a 3D model. Returns (text, rendered preview image block or None)."""
+    text, image = blender3d.run(args, should_stop=stop_event.is_set, status=ui.doing)
+    ui.note(f"  🧊 {text.splitlines()[0]}")
+    return text, image
+
+
+def extend_for_plan(ui: UI, plan: tasks.Plan, watcher: Watcher, step: int, limit: int,
+                    per_round: int, wrap_up: int) -> int:
+    """Near the step limit of a big task with steps left, give it another round of steps."""
+    if limit - step <= wrap_up + 1 and plan.should_extend():
+        limit += per_round
+        watcher.max_steps = limit
+        ui.note(f"  Big task: keeping going (round {plan.extensions + 1}), {plan.status().lower()}")
+    return limit
+
+
 def run_chess_tool(ui: UI, name: str, args: dict) -> str:
     if name == "chess_engine":
         ui.doing("Working out the best chess move…")
@@ -172,6 +211,7 @@ class Jarvis:
     aside: str | None = None  # what watch mode last said, so "yes, do it" makes sense
     memory: Any = None  # memory.Memory, or None when memory is off
     media_key: str | None = None  # a Gemini key, for videos and audio
+    plan: tasks.Plan = field(default_factory=tasks.Plan)  # the plan of a big task
 
     def ask_once(self, system: str, text: str, images: list[dict]) -> str:
         """One request outside the conversation, without tools (watch mode, daily report)."""
@@ -280,6 +320,13 @@ class Jarvis:
             elif block.name in ("play_chess", "chess_engine"):
                 inp = block.input if isinstance(block.input, dict) else {}
                 result["content"] = run_chess_tool(self.ui, block.name, inp)
+            elif block.name == "task_plan":
+                inp = block.input if isinstance(block.input, dict) else {}
+                result["content"] = run_plan_tool(self.ui, self.plan, inp)
+            elif block.name == "blender":
+                inp = block.input if isinstance(block.input, dict) else {}
+                text, image = run_blender_tool(self.ui, inp, self.stop_event)
+                result["content"] = [{"type": "text", "text": text}] + ([image] if image else [])
             elif block.name == "memory" and self.memory:
                 inp = block.input if isinstance(block.input, dict) else {}
                 result["content"] = self.memory.run(inp)
@@ -317,7 +364,14 @@ class Jarvis:
             self.messages.append({"role": "user", "content": [{"type": "text", "text": user_text}, *attached]})
         else:
             self.messages.append({"role": "user", "content": user_text})
-        for step in range(self.max_steps):
+        if not self.plan.unfinished:
+            self.plan.reset()
+        self.plan.extensions = 0
+        limit, step = self.max_steps, -1
+        while step + 1 < limit:
+            step += 1
+            limit = extend_for_plan(self.ui, self.plan, self.watcher, step, limit, self.max_steps,
+                                    WRAP_UP_STEPS)
             if self.stop_event.is_set():
                 raise Stopped()
             response = self._request()
@@ -349,7 +403,7 @@ class Jarvis:
                 [{"type": "text", "text": notes}] if notes else [])})
             if self.stop_event.is_set():
                 raise Stopped()
-        self.ui.note(f"Stopped after {self.max_steps} steps. Say 'continue' to keep going.")
+        self.ui.note(f"Stopped after {limit} steps. Say 'continue' to keep going.")
 
     def _close_open_tool_calls(self, content: list[Any], reason: str) -> None:
         """Answer any tool calls left in the last turn so the next request is valid."""
