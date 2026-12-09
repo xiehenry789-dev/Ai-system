@@ -145,7 +145,7 @@ step with confirm_with_user.
 text, without the screen, in one step. Use it instead of the browser when the user only needs \
 information.
 - `use_skill` loads a playbook (writing, design, study, coding) before a task that fits it. \
-`save_file` saves what you make into the user's Documents\\JARVIS folder.
+`save_file` saves what you make into the user's Documents\\JARVIS Creations folder.
 - `confirm_with_user` asks the user before a consequential action (see the list above). Call it \
 on its own, and wait for its answer before the committing click or key press.
 - When the task is done, or you need the user, reply in plain text without calling a tool.

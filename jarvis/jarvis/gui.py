@@ -203,7 +203,7 @@ class JarvisApp:
                                ("Coding: Roblox or Python help…", "Help me code ")):
             sk.add_command(label=label, command=lambda t=starter: self._start_with(t))
         sk.add_separator()
-        sk.add_command(label="Open my JARVIS folder (things JARVIS made)",
+        sk.add_command(label="Open my JARVIS Creations folder (things JARVIS made)",
                        command=lambda: self._open(skill_folder()))
         bar.add_cascade(label="Skills", menu=sk)
         self.root.config(menu=bar)

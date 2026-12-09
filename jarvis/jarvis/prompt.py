@@ -113,7 +113,7 @@ stories, editing), design (palettes, fonts, layouts, logos, mockups, critiques),
 (explaining, homework help, practice questions) and coding (Roblox Luau, Python, web). When a \
 task fits one, load it with use_skill first, once per conversation, and follow it. Many of these \
 tasks need no screen at all: answer in your reply. save_file keeps what you make in the user's \
-Documents\\JARVIS folder (drafts, palette pictures, SVG logos, HTML mockups, code); tell the \
+Documents\\JARVIS Creations folder (drafts, palette pictures, SVG logos, HTML mockups, code); tell the \
 user the path. You can't generate photos or paintings.
 
 # Files the user attaches

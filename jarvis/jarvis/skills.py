@@ -167,7 +167,7 @@ SCHEMA_USE = {
 
 KINDS = {"text": ".txt", "markdown": ".md", "html": ".html", "svg": ".svg", "code": "", "palette": ".png"}
 DESCRIPTION_SAVE = (
-    "Save something you made for the user as a new file in their Documents\\JARVIS folder (it "
+    "Save something you made for the user as a new file in their Documents\\JARVIS Creations folder (it "
     "never overwrites; a number is added if the name is taken). kind: 'markdown' or 'text' for "
     "writing, 'html' for a page or mockup, 'svg' for a logo or icon, 'code' for a code file (put "
     "the extension in the name), 'palette' for a color palette (content is JSON: a list of "
@@ -195,7 +195,7 @@ def use_skill(args: dict) -> str:
 
 
 def output_dir() -> Path:
-    """Documents\\JARVIS (OneDrive's Documents when Windows keeps Documents there)."""
+    """Documents\\JARVIS Creations (OneDrive's Documents when Windows keeps Documents there)."""
     home = Path(os.environ.get("USERPROFILE") or Path.home())
     docs = None
     if sys.platform == "win32":
@@ -210,7 +210,7 @@ def output_dir() -> Path:
             docs = None
     if docs is None:
         docs = home / "Documents"
-    folder = docs / "JARVIS"
+    folder = docs / "JARVIS Creations"  # not "JARVIS": the app itself may live in Documents\\jarvis
     folder.mkdir(parents=True, exist_ok=True)
     return folder
 

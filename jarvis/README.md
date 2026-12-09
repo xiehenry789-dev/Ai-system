@@ -138,7 +138,7 @@ these: just ask.
 - **Coding:** Roblox Studio and Luau (where each script goes, safe RemoteEvents, saving data),
   Python, and simple websites; explaining errors.
 
-What it makes is saved in **Documents\JARVIS**. It never overwrites a file; a number is added
+What it makes is saved in **Documents\JARVIS Creations**. It never overwrites a file; a number is added
 instead. The **Skills** menu has starters for each skill and opens that folder.
 
 ## Memory
