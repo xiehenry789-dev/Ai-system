@@ -28,9 +28,9 @@ from typing import Any
 
 import pyautogui
 
-from .agent import (CONFIRM_TOOL, NOT_EXECUTED, UI, Stopped, extend_for_plan, run_blender_tool,
+from .agent import (CONFIRM_TOOL, NOT_EXECUTED, UI, Stopped, extend_for_plan, run_alpaca_tool, run_blender_tool,
                     run_chess_tool, run_plan_tool)
-from . import blender3d, chess_engine, files, knowledge, memory as memory_mod, skills, tasks
+from . import alpaca, blender3d, chess_engine, files, knowledge, memory as memory_mod, skills, tasks
 from .computer import Computer, ComputerError, describe_action
 from .guidance import WRAP_UP_STEPS, Watcher, image_fingerprint, plain_lookup, plain_step, task_context
 from .prompt import SYSTEM_PROMPT
@@ -140,8 +140,13 @@ PLAN_FUNCTION = {
     "function": {"name": "task_plan", "description": tasks.DESCRIPTION, "parameters": tasks.SCHEMA},
 }
 
+ALPACA_FUNCTION = {
+    "type": "function",
+    "function": {"name": "alpaca", "description": alpaca.DESCRIPTION, "parameters": alpaca.SCHEMA},
+}
+
 TOOLS = [COMPUTER_FUNCTION, CONFIRM_FUNCTION, RESEARCH_FUNCTION, SKILL_FUNCTION, SAVE_FUNCTION,
-         CHESS_FUNCTION, ENGINE_FUNCTION, BLENDER_FUNCTION, PLAN_FUNCTION]
+         CHESS_FUNCTION, ENGINE_FUNCTION, BLENDER_FUNCTION, PLAN_FUNCTION, ALPACA_FUNCTION]
 KEEP_LOOKUPS = 3  # older lookup results are shortened, to keep requests small
 
 PROMPT_ADDENDUM = """
@@ -164,11 +169,13 @@ step with confirm_with_user.
 - `research` looks things up on the internet (web search, web pages, Wikipedia, books) as \
 text, without the screen, in one step. Use it instead of the browser when the user only needs \
 information.
-- `use_skill` loads a playbook (writing, design, study, coding, 3d, chess) before a task that \
+- `use_skill` loads a playbook (writing, design, study, coding, 3d, chess, alpaca) before a task that \
 fits it. `save_file` saves what you make into the user's Documents\\JARVIS Creations folder.
 - `blender` builds 3D models: you write a bpy script, it runs in Blender in the background and \
 you see a render. Never drive Blender's window or console by clicking to run scripts.
 - `task_plan` keeps the plan of a big job, so you can keep working through it without stopping.
+- `alpaca` sets up and uses an Alpaca PAPER trading account (fake money). Load the alpaca skill \
+first. It types the password and saves the keys itself, so you never see them.
 - `confirm_with_user` asks the user before a consequential action (see the list above). Call it \
 on its own, and wait for its answer before the committing click or key press.
 - When the task is done, or you need the user, reply in plain text without calling a tool.
@@ -787,6 +794,9 @@ class OpenAIJarvis:
                     previews.append(image)
                     text += " (The picture is in the next message.)"
                 results.append({**out, "content": text})
+            elif name == "alpaca":
+                results.append({**out, "content": run_alpaca_tool(self.ui, args)})
+                acted = acted or args.get("action") in ("type_password", "hand_over")
             elif name == "memory" and self.memory:
                 value = self.memory.run(args)
                 self.ui.note(f"  🧠 {value}")

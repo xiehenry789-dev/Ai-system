@@ -10,7 +10,7 @@ from typing import Any, Callable
 import anthropic
 import pyautogui
 
-from . import blender3d, chess_engine, files, knowledge, memory as memory_mod, skills, tasks
+from . import alpaca, blender3d, chess_engine, files, knowledge, memory as memory_mod, skills, tasks
 from .computer import Computer, ComputerError, describe_action
 from .guidance import WRAP_UP_STEPS, Watcher, image_fingerprint, plain_lookup, plain_step, task_context
 from .prompt import SYSTEM_PROMPT
@@ -108,6 +108,11 @@ BLENDER_TOOL = {
     "description": blender3d.DESCRIPTION,
     "input_schema": {**blender3d.SCHEMA, "additionalProperties": False},
 }
+ALPACA_TOOL = {
+    "name": "alpaca",
+    "description": alpaca.DESCRIPTION,
+    "input_schema": {**alpaca.SCHEMA, "additionalProperties": False},
+}
 PLAN_TOOL = {
     "name": "task_plan",
     "description": tasks.DESCRIPTION,
@@ -124,6 +129,7 @@ TOOLS: list[dict] = [
     ENGINE_TOOL,
     BLENDER_TOOL,
     PLAN_TOOL,
+    ALPACA_TOOL,
 ]
 
 CONTEXT_MANAGEMENT = {
@@ -152,6 +158,9 @@ class UI:
     approve_action: Callable[[str], bool] | None = None  # set in step-by-step mode
     status: Callable[[str], None] | None = None  # one short line: what JARVIS is doing right now
     app_action: Callable[[str, dict], str] | None = None  # asks the app to do something (open chess)
+    # Gives the user the screen for one step that must be theirs (a "your turn" box); waits until
+    # they press Done (True) or Stop (False). (what to do, extra detail) -> (done, note)
+    hand_over: Callable[[str, str], tuple[bool, str]] | None = None
 
     def doing(self, text: str) -> None:
         """Show what JARVIS is doing now, in plain words, in the chat and the status bar."""
@@ -184,6 +193,23 @@ def extend_for_plan(ui: UI, plan: tasks.Plan, watcher: Watcher, step: int, limit
         watcher.max_steps = limit
         ui.note(f"  Big task: keeping going (round {plan.extensions + 1}), {plan.status().lower()}")
     return limit
+
+
+ALPACA_STEPS = {"status": "Checking the Alpaca setup…", "hand_over": "Your turn on the Alpaca page…",
+                "type_password": "Typing the Alpaca password (kept on this computer)…",
+                "save_key": "Saving the Alpaca paper key in Credential Manager…",
+                "check": "Testing the Alpaca paper keys…", "account": "Checking the paper account…",
+                "positions": "Checking paper positions…", "orders": "Checking open paper orders…",
+                "place_order": "Preparing a paper order…", "cancel_order": "Cancelling a paper order…"}
+
+
+def run_alpaca_tool(ui: UI, args: dict) -> str:
+    """alpaca: paper trading setup and paper trades. Secrets never come back in the result."""
+    ui.doing(ALPACA_STEPS.get(str(args.get("action")), "Working on Alpaca paper trading…"))
+    value = alpaca.run(args, confirm=ui.confirm, hand_over=ui.hand_over,
+                       type_text=lambda t: pyautogui.write(t, interval=0.02))
+    ui.note(f"  📈 {value.splitlines()[0]}")
+    return value
 
 
 def run_chess_tool(ui: UI, name: str, args: dict) -> str:
@@ -327,6 +353,9 @@ class Jarvis:
                 inp = block.input if isinstance(block.input, dict) else {}
                 text, image = run_blender_tool(self.ui, inp, self.stop_event)
                 result["content"] = [{"type": "text", "text": text}] + ([image] if image else [])
+            elif block.name == "alpaca":
+                inp = block.input if isinstance(block.input, dict) else {}
+                result["content"] = run_alpaca_tool(self.ui, inp)
             elif block.name == "memory" and self.memory:
                 inp = block.input if isinstance(block.input, dict) else {}
                 result["content"] = self.memory.run(inp)

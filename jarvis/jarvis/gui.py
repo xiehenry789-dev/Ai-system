@@ -94,6 +94,47 @@ class StatusBar:
             self.visible = False
 
 
+# ---- "your turn": a step JARVIS hands to the user ------------------------------------------
+
+class HandOver:
+    """A small always-on-top box in the bottom-right corner: JARVIS stops and the user does one
+    step themselves on the page (ticking an agreement, typing a code), then presses Done. It
+    doesn't block the rest of the screen, so the user can work in the browser while it's up."""
+
+    def __init__(self, root: tk.Tk, text: str, details: str, reply: queue.Queue) -> None:
+        self.reply = reply
+        self.win = tk.Toplevel(root)
+        self.win.title("JARVIS – your turn")
+        self.win.attributes("-topmost", True)
+        self.win.configure(bg=PANEL, highlightthickness=2, highlightbackground=WARN)
+        self.win.resizable(False, False)
+        self.win.protocol("WM_DELETE_WINDOW", lambda: self.finish(False))
+        tk.Label(self.win, text="Your turn", fg=WARN, bg=PANEL,
+                 font=font(12, "bold")).pack(anchor="w", padx=14, pady=(12, 4))
+        body = text + (f"\n\n{details}" if details else "")
+        tk.Label(self.win, text=body, fg=FG, bg=PANEL, font=font(10), wraplength=320,
+                 justify="left").pack(anchor="w", padx=14)
+        tk.Label(self.win, text="JARVIS waits and won't touch the screen until you press Done.",
+                 fg=DIM, bg=PANEL, font=font(9), wraplength=320, justify="left").pack(anchor="w", padx=14,
+                                                                                   pady=(8, 0))
+        row = tk.Frame(self.win, bg=PANEL)
+        row.pack(fill="x", padx=14, pady=12)
+        ttk.Button(row, text="Done – carry on", command=lambda: self.finish(True)).pack(side="right")
+        ttk.Button(row, text="Stop the setup", command=lambda: self.finish(False)).pack(side="right", padx=8)
+        self.win.update_idletasks()
+        w, h = self.win.winfo_reqwidth(), self.win.winfo_reqheight()
+        sw, sh = self.win.winfo_screenwidth(), self.win.winfo_screenheight()
+        self.win.geometry(f"+{sw - w - 24}+{sh - h - 72}")
+        self.win.bell()
+
+    def finish(self, done: bool) -> None:
+        if self.reply is None:
+            return
+        self.reply.put((done, ""))
+        self.reply = None
+        self.win.destroy()
+
+
 # ---- the window -------------------------------------------------------------------------------
 
 from .theme import (ACCENT, BG, DIM, FG, GLOW, LINE, PANEL, PANEL_2, TITLE_FONT, WARN, WORK,  # noqa: E402
@@ -174,6 +215,12 @@ class JarvisApp:
         settings.add_checkbutton(label="Start JARVIS with Windows", variable=self.startup_var,
                                  command=self._toggle_startup)
         settings.add_separator()
+        trading = tk.Menu(settings, tearoff=0)
+        trading.add_command(label="Show Alpaca setup…", command=self.alpaca_status)
+        trading.add_command(label="Show my Alpaca login password…", command=self.alpaca_password)
+        trading.add_command(label="Forget Alpaca keys and password", command=self.alpaca_forget)
+        settings.add_cascade(label="Alpaca paper trading", menu=trading)
+        settings.add_separator()
         settings.add_command(label="Open log folder", command=lambda: self._open(app_dir()))
         bar.add_cascade(label="Settings", menu=settings)
         watch = tk.Menu(bar, tearoff=0)
@@ -201,7 +248,9 @@ class JarvisApp:
                                ("Design: critique what's on my screen", "Give me design feedback on what's on my screen."),
                                ("Study: explain something…", "Explain step by step: "),
                                ("Study: quiz me…", "Quiz me on "),
-                               ("Coding: Roblox or Python help…", "Help me code ")):
+                               ("Coding: Roblox or Python help…", "Help me code "),
+                               ("Trading: set up Alpaca paper trading", "Set up an Alpaca paper trading account for me. "),
+                               ("Trading: my paper portfolio", "How's my Alpaca paper portfolio doing?")):
             sk.add_command(label=label, command=lambda t=starter: self._start_with(t))
         sk.add_separator()
         sk.add_command(label="Chess: watch JARVIS play a full game", command=lambda: self.open_chess("watch"))
@@ -353,7 +402,8 @@ class JarvisApp:
                 status=lambda t: self.events.put(("status", t)),
                 confirm=self._confirm_from_worker,
                 approve_action=self._approve_from_worker,
-                app_action=self._app_action_from_worker)
+                app_action=self._app_action_from_worker,
+                hand_over=self._hand_over_from_worker)
         try:
             self.jarvis = make_agent(provider, key, ui, model=model_for(provider, self.settings),
                                      client=self._client,
@@ -461,6 +511,13 @@ class JarvisApp:
         time.sleep(0.5)  # let this window get out of the way before the next action
         return answer
 
+    def _hand_over_from_worker(self, text: str, details: str) -> tuple[bool, str]:
+        reply: queue.Queue = queue.Queue()
+        self.events.put(("hand_over", (text, details), reply))
+        answer = reply.get()
+        time.sleep(0.5)
+        return answer
+
     def _approve_from_worker(self, desc: str) -> bool:
         if not self.step_var.get():
             return True
@@ -510,6 +567,12 @@ class JarvisApp:
                 elif kind == "confirm":
                     (action, details), reply = item[1], item[2]
                     reply.put(self._ask_confirm(action, details))
+                elif kind == "hand_over":
+                    (text, details), reply = item[1], item[2]
+                    self._write(f"\nYour turn: {text}\n", "warn")
+                    self.status_bar.hide()
+                    self.bubble.hide()
+                    HandOver(self.root, text, details, reply)
                 elif kind == "approve":
                     reply = item[2]
                     self._show()
@@ -877,6 +940,51 @@ class JarvisApp:
         self._write(f"\nSwitched to {provider.name} ({model_for(provider, self.settings)}). "
                     f"Starting a new conversation.\n", "note")
         self._start()
+
+    # -- Alpaca paper trading --
+
+    def alpaca_status(self) -> None:
+        from . import alpaca
+
+        keys = alpaca.saved_keys()
+        email = alpaca.saved_email()
+        lines = [f"Paper API keys: {'saved, key ID ' + alpaca.mask(keys[0]) if keys else 'not set up yet'}",
+                 f"Login email: {email or 'not saved'}",
+                 f"Login password made by JARVIS: {'saved' if alpaca.saved_password() else 'none'}",
+                 "", "Everything is kept in Windows Credential Manager on this PC. JARVIS only ever "
+                     "uses Alpaca's paper (fake-money) API.",
+                 "", 'To set it up, ask JARVIS: "Set up an Alpaca paper trading account."']
+        messagebox.showinfo(f"{APP_NAME} – Alpaca paper trading", "\n".join(lines), parent=self.root)
+
+    def alpaca_password(self) -> None:
+        from . import alpaca
+
+        pw = alpaca.saved_password()
+        if not pw:
+            messagebox.showinfo(APP_NAME, "JARVIS hasn't made an Alpaca password.", parent=self.root)
+            return
+        if not messagebox.askyesno(APP_NAME, "Show your Alpaca login password on screen? Make sure no "
+                                             "one is looking, and that Watch mode isn't on.", parent=self.root):
+            return
+        win = tk.Toplevel(self.root)
+        win.title("Alpaca login password")
+        win.configure(bg=PANEL)
+        entry = tk.Entry(win, font=("Consolas", 12), width=28, justify="center")
+        entry.insert(0, pw)
+        entry.configure(state="readonly")
+        entry.pack(padx=16, pady=(16, 8))
+        tk.Label(win, text="Save it in your password manager. This window closes in 60 seconds.",
+                 fg=DIM, bg=PANEL, font=font(9)).pack(padx=16, pady=(0, 12))
+        win.after(60_000, win.destroy)
+
+    def alpaca_forget(self) -> None:
+        from . import alpaca
+
+        if messagebox.askyesno(APP_NAME, "Remove the Alpaca paper keys, login email and password from "
+                                         "this PC? Your Alpaca account itself isn't touched. Save the "
+                                         "password first if you still need it.", parent=self.root):
+            alpaca.forget_all()
+            self._write("Alpaca paper keys and password removed from this PC.\n", "note")
 
     def remove_key(self) -> None:
         if self.provider is None or not self.provider.needs_key:

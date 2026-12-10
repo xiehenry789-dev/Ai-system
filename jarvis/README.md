@@ -183,6 +183,30 @@ AI requests and never needs you to prompt each move.
 - It won't play rated games or games against real people for you. That's cheating under every
   site's fair-play rules and gets accounts banned.
 
+## Alpaca paper trading (fake money)
+
+Say "set up an Alpaca paper trading account" (or use **Skills → Trading**) and JARVIS does the
+signup in your browser almost by itself. Paper trading uses pretend money, so nothing real is at stake.
+
+- JARVIS opens app.alpaca.markets/signup, types your email, and makes a strong password on this PC
+  and types it in. The AI never sees the password. **Settings → Alpaca paper trading → Show my
+  Alpaca login password** shows it so you can save it in your password manager.
+- **It stops and hands the screen to you** (a "Your turn" box, bottom-right) for the steps that
+  must be yours: ticking the agreement box, typing the email or phone verification code, and any
+  identity, money or legal question on a form. Do the step, then press **Done – carry on**.
+- It asks you before it clicks the button that creates the account.
+- On the paper dashboard it generates the paper API keys and clicks Alpaca's own copy buttons.
+  JARVIS reads each key from the clipboard, saves it in Windows Credential Manager, and clears the
+  clipboard. The keys never go back to the AI, and they're only ever sent to Alpaca's paper API
+  (paper-api.alpaca.markets). Live (real-money) keys are refused.
+- Afterwards, ask "how's my paper portfolio?" or "buy 5 shares of Apple on paper". JARVIS shows
+  you each paper order and places it only when you say yes.
+- JARVIS never opens, funds or trades a live account and never links a bank.
+- **On Google Gemini's free tier, screenshots go to Google.** The new secret key is visible on
+  screen for a moment while JARVIS copies it, so it can appear in a screenshot. It's a paper key
+  (fake money only), and you can regenerate it on Alpaca at any time.
+- **Settings → Alpaca paper trading → Forget Alpaca keys and password** removes them from this PC.
+
 ## Memory
 
 JARVIS remembers you between sessions. Tell it things like "remember that I like Edge" and it

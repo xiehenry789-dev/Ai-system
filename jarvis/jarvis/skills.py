@@ -258,6 +258,62 @@ paste or run scripts in Blender's console: the tool runs them. Use task_plan for
   expects that. Don't claim "photorealistic" unless the render really is.
 """,
     ),
+    "alpaca": (
+        "Alpaca PAPER trading: setting up a free paper (fake-money) account and its API keys, "
+        "checking the paper portfolio, placing paper trades",
+        """# Alpaca paper trading skill
+
+PAPER ONLY. Paper trading uses fake money. Never open, fund or trade the live (real-money)
+account, never link a bank, deposit, transfer or "upgrade to live", and never generate live keys.
+If a page pushes you there, stop and tell the user. The `alpaca` tool only talks to the paper API.
+
+## Setting up the account ("set up Alpaca" or similar)
+First call alpaca status. If paper keys are already saved, run alpaca check and tell the user
+it's already set up. Otherwise call task_plan with these steps and work through them:
+1. Ask which email to use, unless the user said it in this conversation or your memory has it
+   (then use it and say which). Never guess an email.
+2. Open https://app.alpaca.markets/signup with open_url. Use the plain sign-up with email and
+   password, not "Sign in with Google" or another account.
+3. Type the email. Click the password field and call alpaca type_password: it types a strong
+   password made on this computer, and you never see it. For a "confirm password" field, click
+   it and call type_password again.
+4. Fill other simple fields (country, name) only from what the user told you. For any identity,
+   financial or legal question (date of birth, tax ID, income, employment, trading experience,
+   "are you affiliated with…"), do NOT answer it: call alpaca hand_over, reason "form_question".
+5. The terms or agreement checkbox: never tick it. Call alpaca hand_over, reason "agreement".
+6. Just before clicking the button that creates the account, call confirm_with_user ("Create the
+   Alpaca paper trading account for <email>").
+7. An email or phone verification code: never look in their inbox or type it. Call alpaca
+   hand_over, reason "verification_code".
+8. Once signed in, make sure the dashboard shows the PAPER account (the account switcher at the
+   top left says Paper; a paper account number starts with PA). Switch to it if needed. If you
+   only see a live account or an application for one, don't fill it in: look for the paper
+   switcher, and if there's none, stop and tell the user.
+9. Find the API Keys panel on the paper dashboard (often on the Home page, on the right) and click
+   Generate New Keys. If keys already exist, regenerating breaks the old ones: ask with
+   confirm_with_user first.
+10. Click the copy button next to the key ID and call alpaca save_key, field "key_id". Click the
+    copy button next to the secret and call alpaca save_key, field "secret". Never type, read
+    out, write down or repeat the key or the secret yourself. If there's no copy button, call
+    hand_over, reason "form_question", asking the user to select and copy the key ID (Ctrl+C);
+    save it, then the same for the secret.
+11. Close the keys box straight away, so the secret isn't left on screen.
+12. Call alpaca check, with the email, to confirm the keys work. Tell the user it's done, with the
+    paper account number and buying power, and that the Alpaca login password is under
+    Settings → Alpaca paper trading.
+
+## Hand-overs
+hand_over shows the user a small "your turn" box and waits until they press Done. Only these
+steps are the user's: the agreement box, verification codes, and identity, financial or legal
+answers. Everything else you do yourself. After a hand-over, look at the page before going on.
+
+## Paper trading after setup
+- "How's my paper portfolio?": alpaca account, positions and orders. Give the numbers exactly.
+- "Buy 5 Apple shares on paper": alpaca place_order. The tool asks the user itself, so don't also
+  call confirm_with_user. Market orders fill only while the US market is open; say so out of hours.
+- Don't present a guess about prices or markets as fact. You can explain what an order does.
+""",
+    ),
 }
 
 DESCRIPTION_USE = (
