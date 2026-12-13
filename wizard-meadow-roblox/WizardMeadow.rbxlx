@@ -9521,7 +9521,7 @@ step("Ruins and great foes", function()
 		end
 		Magic.drop(player, "ruin", false)
 		if math.random() < 0.25 then
-			Magic.campCleared(player)
+			Magic.campCleared(player, nil, "Among the old things: a rune of %s.")
 		end
 	end
 	-- a great foe felled: a fortune, flasks, and the first time, one more flask for good
@@ -9531,7 +9531,7 @@ step("Ruins and great foes", function()
 		Progress.addXP(player, L.xpFor(def.level) * 25)
 		Magic.give(player, "bigpotion", 3)
 		Magic.give(player, "dust", 12)
-		Magic.campCleared(player)
+		Magic.campCleared(player, nil, "It leaves a rune of %s behind.")
 		if first then
 			require(Modules.Rest).refill(player)
 			Net.notify(player, "Your flasks grow: " .. (player:GetAttribute("FlaskMax") or 3) .. " now.", C(255, 200, 120), "banner2")
@@ -11803,11 +11803,11 @@ function Magic.drop(player, kind, boss)
 end
 
 -- clearing a camp shakes loose a rune
-function Magic.campCleared(player)
+function Magic.campCleared(player, _, text)
 	local school = Book.SchoolOrder[math.random(1, #Book.SchoolOrder)]
 	Magic.give(player, "r" .. school, 1)
 	Magic.give(player, "dust", 3)
-	Net.notify(player, "The camp is cleared. A rune of " .. Book.Schools[school].name .. " lies in the ashes.", Book.Schools[school].color, "banner2")
+	Net.notify(player, (text or "The camp is cleared. A rune of %s lies in the ashes."):format(Book.Schools[school].name), Book.Schools[school].color, "banner2")
 end
 
 function Magic.start()
@@ -12459,6 +12459,9 @@ function Progress.load(player)
 	if type(data.restAt) == "number" then
 		player:SetAttribute("RestAt", data.restAt)
 	end
+	if type(data.restName) == "string" then
+		player:SetAttribute("RestName", data.restName)
+	end
 	Magic.load(player, data.magic)
 	local ls = Instance.new("Folder")
 	ls.Name = "leaderstats"
@@ -12491,7 +12494,8 @@ function Progress.reset(player)
 	player:SetAttribute("Foes", 0)
 	player:SetAttribute("Quests2", "")
 	player:SetAttribute("RestAt", nil)
-	player:SetAttribute("StainGold", 0)
+	player:SetAttribute("RestName", nil)
+	require(script.Parent.Rest).clearStain(player)
 	Magic.reset(player)
 	local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
 	if hum then
@@ -12517,6 +12521,7 @@ function Progress.save(player)
 		foes = player:GetAttribute("Foes"),
 		quests2 = player:GetAttribute("Quests2"),
 		restAt = player:GetAttribute("RestAt"),
+		restName = player:GetAttribute("RestName"),
 		magic = Magic.save(player),
 	}
 	data.version = 2
@@ -13037,6 +13042,7 @@ function Rest.rest(player, i)
 	Rest.refill(player)
 	player:SetAttribute("Stamina", STAMINA)
 	player:SetAttribute("RestAt", i)
+	player:SetAttribute("RestName", site.name)
 	Net.get("Act"):FireClient(player, "rest", site.name)
 	if Rest.onRest then
 		Rest.onRest(player, i)
@@ -13045,6 +13051,14 @@ end
 
 -- ── the gold you drop when you fall ──
 local stains = {}
+function Rest.clearStain(player)
+	local s = stains[player]
+	stains[player] = nil
+	player:SetAttribute("StainGold", 0)
+	if s and s.part.Parent then
+		s.part:Destroy()
+	end
+end
 local function clearStain(player)
 	local s = stains[player]
 	stains[player] = nil
@@ -13161,7 +13175,8 @@ function Rest.start()
 	local function joined(player)
 		player:SetAttribute("Stamina", STAMINA)
 		Rest.refill(player)
-		player.CharacterAdded:Connect(function(char)
+		-- (rising again refills your flasks, as resting does: falling already costs you your gold)
+		local function spawned(char)
 			Rest.refill(player)
 			player:SetAttribute("Stamina", STAMINA)
 			local hum = char:WaitForChild("Humanoid", 10)
@@ -13174,9 +13189,26 @@ function Rest.start()
 					Net.get("Act"):FireClient(player, "fallen", stains[player] and stains[player].amount or 0)
 				end)
 			end
-			-- rise at the last place you rested
-			local i = player:GetAttribute("RestAt")
-			local site = i and Rest.sites[i]
+			-- rise at the last place you rested (found by name, so a save survives new sites;
+			-- the ruins' fires are added a moment after the server starts, so wait for them)
+			local name = player:GetAttribute("RestName")
+			local site
+			for _ = 1, 40 do
+				if name then
+					for k, s in ipairs(Rest.sites) do
+						if s.name == name then
+							site = s
+							player:SetAttribute("RestAt", k)
+						end
+					end
+				else
+					site = Rest.sites[player:GetAttribute("RestAt") or 0]
+				end
+				if site or not name or Rest.ready then
+					break
+				end
+				task.wait(0.5)
+			end
 			if site then
 				local root = char:WaitForChild("HumanoidRootPart", 10)
 				task.wait(0.2)
@@ -13187,7 +13219,11 @@ function Rest.start()
 					root.AssemblyLinearVelocity = Vector3.zero
 				end
 			end
-		end)
+		end
+		player.CharacterAdded:Connect(spawned)
+		if player.Character then
+			task.spawn(spawned, player.Character)
+		end
 	end
 	Players.PlayerAdded:Connect(joined)
 	for _, p in ipairs(Players:GetPlayers()) do
@@ -13504,7 +13540,7 @@ local function chest(f, cf, level, st, label)
 	local box = P(f, Vector3.new(4, 2.6, 2.6), cf * CFrame.new(0, 1.3, 0), M.Wood, C(110, 70, 40))
 	P(f, Vector3.new(4.2, 0.5, 2.8), cf * CFrame.new(0, 2.7, 0), M.Metal, C(200, 170, 90))
 	local glow = P(f, Vector3.new(1, 1, 1), cf * CFrame.new(0, 3.4, 0), M.Neon, st[4], { CanCollide = false, Transparency = 0.4, Shape = Enum.PartType.Ball })
-	local taken = {}
+	local taken = setmetatable({}, { __mode = "k" })
 	local prompt = Util.prompt(box, "Open", label or "Old chest", 0.5, 10)
 	prompt.Triggered:Connect(function(player)
 		if taken[player] and os.clock() < taken[player] then
@@ -13903,6 +13939,7 @@ function Ruins.build()
 		end
 	end
 	ReplicatedStorage:SetAttribute("RuinCount", #Ruins.sites)
+	Rest.ready = true
 	-- for the world map
 	local list = {}
 	for _, site in ipairs(Ruins.sites) do
@@ -13933,6 +13970,7 @@ local function endFight(foe, won)
 	for p in pairs(foe.fighters) do
 		if p.Parent then
 			p:SetAttribute("FoeName", nil)
+			p:SetAttribute("FoeTitle", nil)
 			p:SetAttribute("FoeHP", nil)
 		end
 	end
@@ -14019,6 +14057,10 @@ function Ruins.felled(def)
 				p:SetAttribute("Foes", mask + 2 ^ (def.foe - 1))
 			end
 			Net.get("Act"):FireClient(p, "felled", def.name)
+			-- everyone in the fight gets it for their jobs, not only whoever struck last
+			if foe.e and p ~= foe.e.lastHit then
+				require(script.Parent.Quests).onKill(p, def.id)
+			end
 			if Ruins.onFoeFelled then
 				Ruins.onFoeFelled(p, def, first)
 			end
@@ -14061,6 +14103,7 @@ function Ruins.start()
 							foe.fighters[p] = nil
 							if p.Parent then
 								p:SetAttribute("FoeName", nil)
+								p:SetAttribute("FoeTitle", nil)
 								p:SetAttribute("FoeHP", nil)
 							end
 						end
@@ -14076,7 +14119,11 @@ function Ruins.start()
 						p:SetAttribute("FoeHP", 1)
 						Net.get("Act"):FireClient(p, "foe", foe.def.name, foe.def.title)
 					end
-					begin(foe)
+					local ok, err = pcall(begin, foe)
+					if not ok then
+						warn("[Wizard Meadow] great foe failed to wake: " .. tostring(err))
+						endFight(foe, false)
+					end
 				end
 			end
 		end

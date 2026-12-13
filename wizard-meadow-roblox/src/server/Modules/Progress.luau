@@ -58,6 +58,9 @@ function Progress.load(player)
 	if type(data.restAt) == "number" then
 		player:SetAttribute("RestAt", data.restAt)
 	end
+	if type(data.restName) == "string" then
+		player:SetAttribute("RestName", data.restName)
+	end
 	Magic.load(player, data.magic)
 	local ls = Instance.new("Folder")
 	ls.Name = "leaderstats"
@@ -90,7 +93,8 @@ function Progress.reset(player)
 	player:SetAttribute("Foes", 0)
 	player:SetAttribute("Quests2", "")
 	player:SetAttribute("RestAt", nil)
-	player:SetAttribute("StainGold", 0)
+	player:SetAttribute("RestName", nil)
+	require(script.Parent.Rest).clearStain(player)
 	Magic.reset(player)
 	local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
 	if hum then
@@ -116,6 +120,7 @@ function Progress.save(player)
 		foes = player:GetAttribute("Foes"),
 		quests2 = player:GetAttribute("Quests2"),
 		restAt = player:GetAttribute("RestAt"),
+		restName = player:GetAttribute("RestName"),
 		magic = Magic.save(player),
 	}
 	data.version = 2

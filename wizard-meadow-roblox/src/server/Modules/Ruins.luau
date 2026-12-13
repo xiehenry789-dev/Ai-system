@@ -152,7 +152,7 @@ local function chest(f, cf, level, st, label)
 	local box = P(f, Vector3.new(4, 2.6, 2.6), cf * CFrame.new(0, 1.3, 0), M.Wood, C(110, 70, 40))
 	P(f, Vector3.new(4.2, 0.5, 2.8), cf * CFrame.new(0, 2.7, 0), M.Metal, C(200, 170, 90))
 	local glow = P(f, Vector3.new(1, 1, 1), cf * CFrame.new(0, 3.4, 0), M.Neon, st[4], { CanCollide = false, Transparency = 0.4, Shape = Enum.PartType.Ball })
-	local taken = {}
+	local taken = setmetatable({}, { __mode = "k" })
 	local prompt = Util.prompt(box, "Open", label or "Old chest", 0.5, 10)
 	prompt.Triggered:Connect(function(player)
 		if taken[player] and os.clock() < taken[player] then
@@ -551,6 +551,7 @@ function Ruins.build()
 		end
 	end
 	ReplicatedStorage:SetAttribute("RuinCount", #Ruins.sites)
+	Rest.ready = true
 	-- for the world map
 	local list = {}
 	for _, site in ipairs(Ruins.sites) do
@@ -581,6 +582,7 @@ local function endFight(foe, won)
 	for p in pairs(foe.fighters) do
 		if p.Parent then
 			p:SetAttribute("FoeName", nil)
+			p:SetAttribute("FoeTitle", nil)
 			p:SetAttribute("FoeHP", nil)
 		end
 	end
@@ -667,6 +669,10 @@ function Ruins.felled(def)
 				p:SetAttribute("Foes", mask + 2 ^ (def.foe - 1))
 			end
 			Net.get("Act"):FireClient(p, "felled", def.name)
+			-- everyone in the fight gets it for their jobs, not only whoever struck last
+			if foe.e and p ~= foe.e.lastHit then
+				require(script.Parent.Quests).onKill(p, def.id)
+			end
 			if Ruins.onFoeFelled then
 				Ruins.onFoeFelled(p, def, first)
 			end
@@ -709,6 +715,7 @@ function Ruins.start()
 							foe.fighters[p] = nil
 							if p.Parent then
 								p:SetAttribute("FoeName", nil)
+								p:SetAttribute("FoeTitle", nil)
 								p:SetAttribute("FoeHP", nil)
 							end
 						end
@@ -724,7 +731,11 @@ function Ruins.start()
 						p:SetAttribute("FoeHP", 1)
 						Net.get("Act"):FireClient(p, "foe", foe.def.name, foe.def.title)
 					end
-					begin(foe)
+					local ok, err = pcall(begin, foe)
+					if not ok then
+						warn("[Wizard Meadow] great foe failed to wake: " .. tostring(err))
+						endFight(foe, false)
+					end
 				end
 			end
 		end

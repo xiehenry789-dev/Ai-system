@@ -317,11 +317,11 @@ function Magic.drop(player, kind, boss)
 end
 
 -- clearing a camp shakes loose a rune
-function Magic.campCleared(player)
+function Magic.campCleared(player, _, text)
 	local school = Book.SchoolOrder[math.random(1, #Book.SchoolOrder)]
 	Magic.give(player, "r" .. school, 1)
 	Magic.give(player, "dust", 3)
-	Net.notify(player, "The camp is cleared. A rune of " .. Book.Schools[school].name .. " lies in the ashes.", Book.Schools[school].color, "banner2")
+	Net.notify(player, (text or "The camp is cleared. A rune of %s lies in the ashes."):format(Book.Schools[school].name), Book.Schools[school].color, "banner2")
 end
 
 function Magic.start()

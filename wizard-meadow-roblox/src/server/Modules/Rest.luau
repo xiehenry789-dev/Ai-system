@@ -52,6 +52,7 @@ function Rest.rest(player, i)
 	Rest.refill(player)
 	player:SetAttribute("Stamina", STAMINA)
 	player:SetAttribute("RestAt", i)
+	player:SetAttribute("RestName", site.name)
 	Net.get("Act"):FireClient(player, "rest", site.name)
 	if Rest.onRest then
 		Rest.onRest(player, i)
@@ -60,6 +61,14 @@ end
 
 -- ── the gold you drop when you fall ──
 local stains = {}
+function Rest.clearStain(player)
+	local s = stains[player]
+	stains[player] = nil
+	player:SetAttribute("StainGold", 0)
+	if s and s.part.Parent then
+		s.part:Destroy()
+	end
+end
 local function clearStain(player)
 	local s = stains[player]
 	stains[player] = nil
@@ -176,7 +185,8 @@ function Rest.start()
 	local function joined(player)
 		player:SetAttribute("Stamina", STAMINA)
 		Rest.refill(player)
-		player.CharacterAdded:Connect(function(char)
+		-- (rising again refills your flasks, as resting does: falling already costs you your gold)
+		local function spawned(char)
 			Rest.refill(player)
 			player:SetAttribute("Stamina", STAMINA)
 			local hum = char:WaitForChild("Humanoid", 10)
@@ -189,9 +199,26 @@ function Rest.start()
 					Net.get("Act"):FireClient(player, "fallen", stains[player] and stains[player].amount or 0)
 				end)
 			end
-			-- rise at the last place you rested
-			local i = player:GetAttribute("RestAt")
-			local site = i and Rest.sites[i]
+			-- rise at the last place you rested (found by name, so a save survives new sites;
+			-- the ruins' fires are added a moment after the server starts, so wait for them)
+			local name = player:GetAttribute("RestName")
+			local site
+			for _ = 1, 40 do
+				if name then
+					for k, s in ipairs(Rest.sites) do
+						if s.name == name then
+							site = s
+							player:SetAttribute("RestAt", k)
+						end
+					end
+				else
+					site = Rest.sites[player:GetAttribute("RestAt") or 0]
+				end
+				if site or not name or Rest.ready then
+					break
+				end
+				task.wait(0.5)
+			end
 			if site then
 				local root = char:WaitForChild("HumanoidRootPart", 10)
 				task.wait(0.2)
@@ -202,7 +229,11 @@ function Rest.start()
 					root.AssemblyLinearVelocity = Vector3.zero
 				end
 			end
-		end)
+		end
+		player.CharacterAdded:Connect(spawned)
+		if player.Character then
+			task.spawn(spawned, player.Character)
+		end
 	end
 	Players.PlayerAdded:Connect(joined)
 	for _, p in ipairs(Players:GetPlayers()) do

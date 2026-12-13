@@ -258,7 +258,7 @@ step("Ruins and great foes", function()
 		end
 		Magic.drop(player, "ruin", false)
 		if math.random() < 0.25 then
-			Magic.campCleared(player)
+			Magic.campCleared(player, nil, "Among the old things: a rune of %s.")
 		end
 	end
 	-- a great foe felled: a fortune, flasks, and the first time, one more flask for good
@@ -268,7 +268,7 @@ step("Ruins and great foes", function()
 		Progress.addXP(player, L.xpFor(def.level) * 25)
 		Magic.give(player, "bigpotion", 3)
 		Magic.give(player, "dust", 12)
-		Magic.campCleared(player)
+		Magic.campCleared(player, nil, "It leaves a rune of %s behind.")
 		if first then
 			require(Modules.Rest).refill(player)
 			Net.notify(player, "Your flasks grow: " .. (player:GetAttribute("FlaskMax") or 3) .. " now.", C(255, 200, 120), "banner2")
