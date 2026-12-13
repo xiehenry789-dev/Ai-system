@@ -23,8 +23,9 @@ from . import files as filekit
 from .memory import Memory
 from .skills import output_dir as skill_folder
 from .topbar import WIDTH as BAR_WIDTH, TopBar
+from .robot import Robot
 from .presence import (HOTKEY_TEXT, WATCH, Bubble, Hotkey, Orb, QuickAsk, enable_file_drop,
-                       set_start_with_windows, starts_with_windows)
+                       set_capture_excluded, set_start_with_windows, starts_with_windows)
 from .providers import (APP_NAME, DEFAULT_PROVIDER, PROVIDERS, Provider, app_dir, forget_key,
                         friendly_error, load_key, load_settings, make_agent, model_for,
                         provider_for_key, save_key, save_settings)
@@ -210,6 +211,8 @@ class JarvisApp:
         settings.add_radiobutton(label="    as a bar at the top of the screen", value="bar",
                                  variable=self.style_var, command=self._change_style)
         settings.add_radiobutton(label="    as a floating orb", value="orb",
+                                 variable=self.style_var, command=self._change_style)
+        settings.add_radiobutton(label="    as a robot pet that walks to what it's doing", value="robot",
                                  variable=self.style_var, command=self._change_style)
         self.startup_var = tk.BooleanVar(value=starts_with_windows())
         settings.add_checkbutton(label="Start JARVIS with Windows", variable=self.startup_var,
@@ -413,6 +416,7 @@ class JarvisApp:
             messagebox.showerror(APP_NAME, f"JARVIS could not start:\n{err}")
             return
         c = self.jarvis.computer
+        c.on_target = self._robot_from_worker  # the robot pet walks to each action
         self._write("JARVIS is ready. Tell me what you'd like done on your computer.\n", "name")
         self._write(f"Using {provider.name} ({model_for(provider, self.settings)}).\n", "note")
         if provider.id == "gemini":
@@ -623,6 +627,8 @@ class JarvisApp:
                     except Exception as err:
                         log.exception("App action failed")
                         reply.put(f"Error: {err}")
+                elif kind == "robot":  # an action is about to happen: the robot shows it
+                    self._robot_act(*item[1:])
                 elif kind == "files":
                     self.add_attachments(item[1])
                 elif kind == "side_note":
@@ -748,9 +754,21 @@ class JarvisApp:
                 self.root.withdraw()
             answer = (outcome or "".join(self.reply).strip() or "Done.")
             seconds = min(60, 8 + len(answer) / 15)
-            self.bubble.show(answer + "\n\n(Open JARVIS to see everything.)"
-                             if len(answer) > 380 else answer, self.orb.box(), seconds=seconds)
+            orb = self.orb
+
+            def tell() -> None:
+                if self.orb is orb:
+                    self.bubble.show(answer + "\n\n(Open JARVIS to see everything.)"
+                                     if len(answer) > 380 else answer, orb.box(), seconds=seconds)
+
+            if self.is_robot():  # the robot walks back to its spot first, then answers
+                self.bubble.hide()
+                orb.go_home(tell)
+            else:
+                tell()
         else:
+            if self.is_robot():
+                self.orb.go_home()
             self.bubble.hide()
             self._show()
         if outcome:
@@ -1140,15 +1158,51 @@ class JarvisApp:
         refresh()
 
     def desktop_style(self) -> str:
-        return "orb" if self.settings.get("desktop_style") == "orb" else "bar"
+        style = self.settings.get("desktop_style")
+        return style if style in ("orb", "robot") else "bar"
 
     def is_bar(self) -> bool:
         return isinstance(self.orb, TopBar)
 
+    def is_robot(self) -> bool:
+        return isinstance(self.orb, Robot)
+
+    def _robot_from_worker(self, kind: str, x: int | None, y: int | None) -> None:
+        """From the task's thread, just before an action: let the robot walk over and point, and
+        wait (a second or two at most) until it's there, so you see where JARVIS acts."""
+        if not isinstance(self.orb, Robot):
+            return
+        arrived = threading.Event()
+        self.events.put(("robot", kind, x, y, arrived))
+        if kind in ("click", "drag", "move", "scroll"):
+            arrived.wait(2.5)
+
+    def _robot_act(self, kind: str, x: int | None, y: int | None, arrived: threading.Event) -> None:
+        robot = self.orb
+        if not isinstance(robot, Robot) or not robot.win.winfo_viewable() or not self._busy():
+            arrived.set()
+            return
+        if x is not None and y is not None and self.jarvis:
+            # pyautogui's screen coordinates to Tk's (the same unless Windows scales one of them)
+            c = self.jarvis.computer
+            x = x * self.root.winfo_screenwidth() / max(1, c.screen_w)
+            y = y * self.root.winfo_screenheight() / max(1, c.screen_h)
+
+        line = self.bubble.text if self.bubble.visible else ""
+        if line and kind in ("click", "drag", "move", "scroll"):
+            self.bubble.hide()  # it walks over first; the step's line comes along
+
+        def there() -> None:
+            arrived.set()
+            if line and self.orb is robot and self._busy() and not self.bubble.visible:
+                self.bubble.show(line, robot.box(), color=WORK)
+
+        robot.act(kind, x, y, there)
+
     def _make_orb(self) -> None:
         """JARVIS on the desktop: the bar at the top of the screen (default) or the orb."""
         bar = self.desktop_style() == "bar"
-        pos = self.settings.get("bar_pos" if bar else "orb_pos")
+        pos = self.settings.get(self._pos_key())
         pos = tuple(pos) if isinstance(pos, list) and len(pos) == 2 else None
         if bar:
             self.orb = TopBar(self.root, {
@@ -1156,6 +1210,13 @@ class JarvisApp:
                 "watch": self._watch_from_orb, "hidden": self.bubble.hide,
             }, pos, self._orb_moved)
             self.bubble.below, self.bubble.WIDTH, self.bubble.animate = True, BAR_WIDTH - 140, True
+        elif self.desktop_style() == "robot":
+            self.orb = Robot(self.root, {
+                "ask": self.open_quick_ask, "open": self.open_window, "quit": self.quit,
+                "watch": self._watch_from_orb, "hidden": self.bubble.hide,
+                "wander": self._robot_wander,
+            }, pos, self._orb_moved, wander=self.settings.get("robot_wander", True))
+            self.bubble.below, self.bubble.WIDTH, self.bubble.animate = False, Bubble.WIDTH, False
         else:
             self.orb = Orb(self.root, {
                 "ask": self.open_quick_ask, "open": self.open_window, "quit": self.quit,
@@ -1165,9 +1226,19 @@ class JarvisApp:
         self.orb.set_watching(self.companion.enabled)
         enable_file_drop(self.orb.win, lambda paths: self.events.put(("files", paths)))
         self.bubble.on_speak = self.orb.speak
+        robot = self.is_robot()
+        self.bubble.side_fn = self.orb.bubble_side if robot else None
+        set_capture_excluded(self.bubble.win, robot)  # with the robot, bubbles stay out of screenshots
+
+    def _pos_key(self) -> str:
+        return {"bar": "bar_pos", "orb": "orb_pos", "robot": "robot_pos"}[self.desktop_style()]
+
+    def _robot_wander(self, on: bool) -> None:
+        self.settings["robot_wander"] = on
+        self._save_settings()
 
     def _orb_moved(self, x: int, y: int) -> None:
-        self.settings["bar_pos" if self.is_bar() else "orb_pos"] = [x, y]
+        self.settings[self._pos_key()] = [x, y]
         self._save_settings()
 
     def _change_style(self) -> None:

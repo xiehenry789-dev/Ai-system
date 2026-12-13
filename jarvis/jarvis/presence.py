@@ -63,6 +63,22 @@ def set_click_through(win: tk.Misc, on: bool, no_activate: bool = True) -> None:
         log.exception("Could not change click-through")
 
 
+def set_capture_excluded(win: tk.Misc, on: bool) -> None:
+    """Leave a window out of screenshots (Windows 10 version 2004 and later; ignored elsewhere),
+    so the AI sees the screen as if the window weren't there. People still see it."""
+    hwnd = _hwnd(win)
+    if not hwnd:
+        return
+    try:
+        import ctypes
+
+        WDA_NONE, WDA_EXCLUDEFROMCAPTURE = 0x0, 0x11
+        if not ctypes.windll.user32.SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE if on else WDA_NONE):
+            log.info("This version of Windows can't leave JARVIS's window out of screenshots")
+    except Exception:
+        log.exception("Could not change screenshot exclusion")
+
+
 class Hotkey:
     """A system-wide keyboard shortcut (Ctrl+Alt+J) on Windows. Calls `on_press` from its own
     thread, so the callback should only post to the app's queue."""
@@ -125,6 +141,7 @@ class Bubble:
         self._items: tuple = ()
         self._anchor: tuple | None = None
         self._color = ACCENT
+        self.side_fn: Callable[[], str] | None = None  # the robot: which side the bubble goes on
         set_click_through(self.win, True)
 
     def _paint(self, text: str, color: str) -> tuple[int, int]:
@@ -226,6 +243,8 @@ class Bubble:
         sw = self.win.winfo_screenwidth()
         if self.below:
             x, y = max(0, min(ox + (ow - w) // 2, sw - w)), oy + oh + 6
+        elif self.side_fn and self.side_fn() == "right" and ox + ow + 10 + w <= sw:
+            x, y = ox + ow + 10, max(0, oy + oh // 2 - h // 2)
         else:
             x = ox - w - 10 if ox - w - 10 >= 0 else min(ox + ow + 10, sw - w)
             y = max(0, oy + oh // 2 - h // 2)

@@ -11,7 +11,7 @@ import base64
 import io
 import math
 import time
-from typing import Any
+from typing import Any, Callable
 
 import mss
 import pyautogui
@@ -147,6 +147,17 @@ class Computer:
         self.image_format = image_format  # "PNG", or "JPEG" for smaller uploads
         self.image_w, self.image_h = resized_size(self.screen_w, self.screen_h, max_edge, max_tokens)
         self._sct = mss.MSS() if hasattr(mss, "MSS") else mss.mss()
+        # Called just before each action with (kind, x, y): the desktop robot walks over to show
+        # it. kind is click, drag, move, scroll, type or key; x and y are screen coordinates or
+        # None. It may wait a moment for the robot to arrive. Any error in it is ignored.
+        self.on_target: Callable[[str, int | None, int | None], None] | None = None
+
+    def _show(self, kind: str, x: int | None = None, y: int | None = None) -> None:
+        if self.on_target:
+            try:
+                self.on_target(kind, x, y)
+            except Exception:
+                pass  # showing the action must never stop the action
 
     # ---- coordinates -------------------------------------------------------------------
 
@@ -242,10 +253,16 @@ class Computer:
                 pyautogui.keyUp(k)
 
     def _click(self, inp: dict, button: str, clicks: int) -> str:
+        at = None
+        if "coordinate" in inp and inp["coordinate"] is not None:
+            at = self.to_screen(inp["coordinate"])
+            self._show("click", *at)
+        else:
+            self._show("click", *pyautogui.position())
+
         def act() -> None:
-            if "coordinate" in inp and inp["coordinate"] is not None:
-                x, y = self.to_screen(inp["coordinate"])
-                pyautogui.click(x=x, y=y, clicks=clicks, interval=0.08, button=button)
+            if at is not None:
+                pyautogui.click(x=at[0], y=at[1], clicks=clicks, interval=0.08, button=button)
             else:
                 pyautogui.click(clicks=clicks, interval=0.08, button=button)
 
@@ -271,6 +288,7 @@ class Computer:
         if name == "left_click_drag":
             sx, sy = self.to_screen(inp.get("start_coordinate"))
             ex, ey = self.to_screen(inp.get("coordinate"))
+            self._show("drag", sx, sy)
 
             def drag() -> None:
                 pyautogui.moveTo(sx, sy)
@@ -280,6 +298,7 @@ class Computer:
             return "OK"
         if name == "mouse_move":
             x, y = self.to_screen(inp.get("coordinate"))
+            self._show("move", x, y)
             pyautogui.moveTo(x, y, duration=0.1)
             return "OK"
         if name == "left_mouse_down":
@@ -298,10 +317,12 @@ class Computer:
             if direction not in ("up", "down", "left", "right"):
                 raise ComputerError(f"scroll_direction must be up, down, left or right, got {direction!r}")
 
+            at = self.to_screen(inp["coordinate"]) if inp.get("coordinate") is not None else None
+            self._show("scroll", *(at or pyautogui.position()))
+
             def act() -> None:
-                if inp.get("coordinate") is not None:
-                    x, y = self.to_screen(inp["coordinate"])
-                    pyautogui.moveTo(x, y)
+                if at is not None:
+                    pyautogui.moveTo(*at)
                 if direction == "up":
                     pyautogui.scroll(amount)
                 elif direction == "down":
@@ -317,11 +338,13 @@ class Computer:
             text = inp.get("text")
             if not isinstance(text, str):
                 raise ComputerError("type needs a text string")
+            self._show("type")
             pyautogui.write(text, interval=0.01)
             return "OK"
         if name == "key":
             keys = parse_combo(str(inp.get("text", "")))
             repeat = max(1, min(int(inp.get("repeat", 1)), 100))
+            self._show("key")
             for _ in range(repeat):
                 pyautogui.hotkey(*keys)
             return "OK"

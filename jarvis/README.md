@@ -133,6 +133,33 @@ about 120×18 pixels, so it stays out of the way of your browser tabs.
   its menu (hide for an hour, quit). You can also drop files on it.
 - If you prefer the orb, choose **Settings → as a floating orb**.
 
+## JARVIS as a robot pet
+
+Choose **Settings → as a robot pet that walks to what it's doing** and JARVIS becomes a little
+robot that lives on your desktop: a dome head with a dark visor and two glowing eyes, an antenna,
+and a glowing core in its chest, in the same deep-space colors as the orb.
+
+- **It walks over to show you what it's doing.** Before each click, drag or scroll, the robot
+  walks (with little jets when it has to climb) to stand beside that spot, points at it, and a
+  ring of light pings where the click lands. Then the click happens. While JARVIS types or
+  presses keys, the robot taps away at an invisible keyboard. Each walk takes under a second,
+  so tasks are only a little slower.
+- **Its colors show its mood:** cyan when free, light blue with "…" over its head while it
+  thinks, amber while it works, ripples from its chest while it talks, violet with a scanning
+  visor while Watch mode is on. When a task is done it walks back to its spot and answers in a
+  bubble beside it.
+- **Like a pet**, it breathes, blinks, follows your mouse with its eyes and now and then strolls
+  a few steps around its spot. Right-click it → **Stroll around when idle** turns the strolling off.
+- **Click the robot** (or press Ctrl+Alt+J) to ask something. **Double-click** opens the full
+  window. **Drag** it to give it a new spot. **Right-click** for its menu: ask, open, Watch &
+  comment, stroll, come back to your spot, hide for an hour, quit.
+- While JARVIS works, clicks pass straight through the robot, its ping and its bubble, so JARVIS
+  can't click them by mistake.
+- On Windows 10 (version 2004) and later, the robot, its ping and its bubble are left out of
+  screenshots, so the AI sees your screen as if the robot weren't there. (It is also left out of
+  your own screen recordings and screenshots while this style is on.) On older Windows the robot
+  stands beside the spot, not on it, so it doesn't hide what JARVIS is looking at.
+
 ## Skills: writing, design, study, coding
 
 JARVIS has skills, playbooks it loads by itself when a task fits. It doesn't need the screen for
