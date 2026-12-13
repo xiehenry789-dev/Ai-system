@@ -30,6 +30,14 @@ if orb:
     out.append(f'Models.StaffOrb = Vector3.new({orb[0]:.3f}, {orb[1]:.3f}, {orb[2]:.3f})')
 # monsters as rigs: each part, its joint on its parent, which side it is on
 rigs = rep.get('rigs', {})
+# the new monster designs (tools/creatures.js, sized by tools/gen_creatures.js) replace the old ones
+cpath = os.path.join(HERE, '..', 'assets', 'creatures.json')
+if os.path.exists(cpath):
+    for t, r in json.load(open(cpath)).items():
+        for p in r['parts']:
+            p['mesh'] = None
+            p['parts'] = len(p['shapes'])
+        rigs[t] = r
 if rigs:
     out.append('Models.Rigs = {')
     for t, r in rigs.items():

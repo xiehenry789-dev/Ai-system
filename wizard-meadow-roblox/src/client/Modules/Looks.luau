@@ -236,18 +236,87 @@ local function shapeParts(sh, scale, hint)
 	return out
 end
 
+-- The faceted monster meshes (assets/WizardMonsters.glb), if they were imported into Studio and
+-- put in ReplicatedStorage as "MonsterMeshes": one model per monster, a tiny "_o" cube at its
+-- origin and one MeshPart per moving part, already where it sits on the monster at rest.
+local function meshModel(name)
+	local lib = ReplicatedStorage:FindFirstChild("MonsterMeshes")
+	if not lib then
+		return nil
+	end
+	local m = lib:FindFirstChild(name, true)
+	if m and (m:IsA("Model") or m:IsA("Folder")) and m:FindFirstChild("_o", true) then
+		return m
+	end
+	return nil
+end
+
+-- where each joint sits on the monster at rest
+local function restFrames(def)
+	local rest = {}
+	for _ = 1, 8 do
+		for _, p in ipairs(def.parts) do
+			if not rest[p.name] then
+				if p.name == "root" or not p.parent then
+					rest[p.name] = CFrame.identity
+				elseif rest[p.parent] then
+					rest[p.name] = rest[p.parent] * p.joint
+				end
+			end
+		end
+	end
+	return rest
+end
+
+local function meshParts(model, partName, rest, scale)
+	local o = model:FindFirstChild("_o", true)
+	local unit = o.Size.X / 0.1 -- however Studio scaled the import
+	local out = {}
+	for _, src in ipairs(model:GetDescendants()) do
+		if src:IsA("MeshPart") and src.Name == partName then
+			local p = src:Clone()
+			p.Anchored = true
+			p.CanCollide = false
+			p.CanQuery = false
+			p.CanTouch = false
+			p.Size = src.Size / unit * scale
+			p.CastShadow = p.Size.Magnitude > 1.5
+			local rel = o.CFrame:Inverse() * src.CFrame
+			rel = CFrame.new(rel.Position / unit) * rel.Rotation
+			local off = (rest or CFrame.identity):Inverse() * rel
+			p.Parent = folder
+			table.insert(out, { part = p, offset = CFrame.new(off.Position * scale) * off.Rotation })
+		end
+	end
+	return out
+end
+
 placeRig = function(marker, name, group)
 	local def = Models.Rigs[name]
 	local shapes = Shapes[name] or {}
 	local scale = marker:GetAttribute("Scale") or 1
 	local hint = Mat.hint(name)
+	local model = meshModel(name)
+	local rest = model and restFrames(def)
 	local built, any = {}, false
 	for _, p in ipairs(def.parts) do
-		local list = {}
+		local list, meshed = {}, false
+		if model then
+			local ok, got = pcall(meshParts, model, p.name, rest[p.name], scale)
+			if ok then
+				for _, it in ipairs(got) do
+					table.insert(list, it)
+					any, meshed = true, true
+				end
+			end
+		end
 		for _, sh in ipairs(shapes[p.name] or {}) do
-			for _, it in ipairs(shapeParts(sh, scale, hint)) do
-				table.insert(list, it)
-				any = true
+			-- with the meshes, only the glowing bits are still made of parts
+			if not meshed or sh[5] then
+				for _, it in ipairs(shapeParts(sh, scale, hint)) do
+					table.insert(list, it)
+					any = true
+				end
 			end
 		end
 		built[p.name] = list
