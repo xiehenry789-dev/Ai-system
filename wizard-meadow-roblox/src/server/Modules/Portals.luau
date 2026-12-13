@@ -165,6 +165,9 @@ function Portals.start()
 	-- when you die in a realm you come back at its portal home, not all the way back in the meadow
 	Players.PlayerAdded:Connect(function(player)
 		player.CharacterAdded:Connect(function(char)
+			if player:GetAttribute("RestAt") then
+				return -- Rest brings you back where you last rested
+			end
 			local ri = lastRealm[player]
 			local p = ri and ri > 1 and Portals.list[ri]
 			if p then

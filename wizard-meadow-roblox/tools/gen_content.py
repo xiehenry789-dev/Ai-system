@@ -44,6 +44,8 @@ ach.append({'id': 'loreall', 'name': 'Archivist', 'desc': 'Find every piece of t
 ach.append({'id': 'quests5', 'name': 'Good Neighbour', 'desc': 'Finish 5 quests for the villages', 'stat': 'quests', 'n': 5})
 for lv, nm in [(10, 'Apprentice'), (50, 'Adept'), (100, 'Magus'), (250, 'Archmage'), (500, 'Grand Archmage'), (1000, 'Legend of Meadowvale')]:
     ach.append({'id': 'lv%d' % lv, 'name': nm, 'desc': 'Reach level %d' % lv, 'stat': 'level', 'n': lv})
+ach.append({'id': 'foe1', 'name': 'Through the Mist', 'desc': 'Fell a great foe in its arena', 'stat': 'foe', 'n': 1})
+ach.append({'id': 'foe7', 'name': 'Bane of the Seven', 'desc': 'Fell all seven great foes', 'stat': 'foe', 'n': 7})
 ach.append({'id': 'guard12', 'name': 'Guardian of Meadowvale', 'desc': 'Defeat every land guardian', 'stat': 'guard', 'n': 12})
 ach.append({'id': 'flowers', 'name': 'For You', 'desc': 'Give flowers to 5 villagers', 'stat': 'flowers', 'n': 5})
 for a in ach:

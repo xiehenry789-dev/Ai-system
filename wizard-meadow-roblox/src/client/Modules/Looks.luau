@@ -11,6 +11,7 @@ local Looks = { failed = false }
 local Models = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Models"))
 local MonsterRig = require(script.Parent:WaitForChild("MonsterRig"))
 local Shapes = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Shapes"))
+local Mat = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Mat"))
 local placeRig
 local DATA = ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Looks")
 local cache, data, building = {}, {}, {}
@@ -175,7 +176,7 @@ local function hideFor(marker)
 end
 -- one of the browser game's shapes as ordinary Roblox parts (no EditableMesh, so it works on
 -- every computer): returns a list of { part, offset } placed relative to its joint
-local function shapeParts(sh, scale)
+local function shapeParts(sh, scale, hint)
 	local kind, size, cf, color, glow, dir = sh[1], sh[2] * scale, sh[3], sh[4], sh[5], sh[6]
 	cf = CFrame.new(cf.Position * scale) * cf.Rotation
 	local out = {}
@@ -187,7 +188,10 @@ local function shapeParts(sh, scale)
 		p.CanTouch = false
 		p.TopSurface = Enum.SurfaceType.Smooth
 		p.BottomSurface = Enum.SurfaceType.Smooth
-		p.Material = glow and Enum.Material.Neon or Enum.Material.SmoothPlastic
+		p.Material = Mat.pick(color, glow, hint)
+		if p.Material == Enum.Material.Glass then
+			p.Transparency = 0.25
+		end
 		p.Color = color
 		p.CastShadow = not glow and props.Size.Magnitude > 1.5
 		for k, v in pairs(props) do
@@ -236,11 +240,12 @@ placeRig = function(marker, name, group)
 	local def = Models.Rigs[name]
 	local shapes = Shapes[name] or {}
 	local scale = marker:GetAttribute("Scale") or 1
+	local hint = Mat.hint(name)
 	local built, any = {}, false
 	for _, p in ipairs(def.parts) do
 		local list = {}
 		for _, sh in ipairs(shapes[p.name] or {}) do
-			for _, it in ipairs(shapeParts(sh, scale)) do
+			for _, it in ipairs(shapeParts(sh, scale, hint)) do
 				table.insert(list, it)
 				any = true
 			end

@@ -15,7 +15,8 @@ folder.Parent = ReplicatedStorage
 -- Dialog, Shop, Note, Waypoint: server -> client windows; UsePotion: client -> server
 -- Travel: client -> server (waystone index) from the world map
 -- FX: server -> every client (kind, ...) spell looks and hits, drawn by each player's game
-for _, name in ipairs({ "Cast", "Notify", "Bubble", "Fade", "Story", "Begin", "BookState", "Move", "Dialog", "Shop", "Note", "Waypoint", "UsePotion", "Travel", "FX" }) do
+-- Act: client -> server ("dodge" | "flask"); server -> client ("rest" | "fallen" | "felled" ...)
+for _, name in ipairs({ "Cast", "Notify", "Bubble", "Fade", "Story", "Begin", "BookState", "Move", "Dialog", "Shop", "Note", "Waypoint", "UsePotion", "Travel", "FX", "Act" }) do
 	if not folder:FindFirstChild(name) then
 		local r = Instance.new("RemoteEvent")
 		r.Name = name

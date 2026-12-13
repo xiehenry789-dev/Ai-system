@@ -241,7 +241,7 @@ local function hurtPlayersNear(pos, r, dmg)
 	for _, player in ipairs(Players:GetPlayers()) do
 		local root, hum = Util.alive(player)
 		if root and (root.Position - pos).Magnitude < r then
-			hum:TakeDamage(dmg)
+			Util.hurt(hum, dmg)
 		end
 	end
 end
@@ -264,7 +264,7 @@ local function shoot(e, target, speed, dmg, color, size)
 		for _, player in ipairs(Players:GetPlayers()) do
 			local root, hum = Util.alive(player)
 			if root and (root.Position - p).Magnitude < 3.5 then
-				hum:TakeDamage(dmg)
+				Util.hurt(hum, dmg)
 				t = 99
 			end
 		end
@@ -283,9 +283,10 @@ local function slam(e, radius, dmg, color)
 	for _, player in ipairs(Players:GetPlayers()) do
 		local root, hum = Util.alive(player)
 		if root and (root.Position - e.root.Position).Magnitude < radius then
-			hum:TakeDamage(dmg)
-			-- the player's own game moves their character, so the knock goes through it
-			Net.get("Move"):FireClient(player, "knock", (root.Position - e.root.Position).Unit * 50 + Vector3.new(0, 35, 0))
+			if Util.hurt(hum, dmg) then
+				-- the player's own game moves their character, so the knock goes through it
+				Net.get("Move"):FireClient(player, "knock", (root.Position - e.root.Position).Unit * 50 + Vector3.new(0, 35, 0))
+			end
 		end
 	end
 end
@@ -302,6 +303,7 @@ end
 
 -- a Warden's (or the King's) special moves
 local SPECIALS = {}
+local act -- (below)
 function SPECIALS.charge(e, target)
 	local dir = (target.Position - e.root.Position) * Vector3.new(1, 0, 1)
 	if dir.Magnitude > 1 then
@@ -356,9 +358,88 @@ function SPECIALS.summon(e)
 	end
 end
 
+-- ── the great foes' moves: each is marked on the ground first, so you can roll through or get out ──
+local function telegraph(pos, radius, delay, color, burst)
+	local ground = Vector3.new(pos.X, pos.Y, pos.Z)
+	local edge = Util.cylinder(ground - Vector3.new(0, 0.15, 0), 0.2, radius, { Material = M.Neon, Color = color, Transparency = 0.78, CanCollide = false, CanQuery = false, CastShadow = false })
+	local fill = Util.cylinder(ground - Vector3.new(0, 0.1, 0), 0.25, 0.3, { Material = M.Neon, Color = color, Transparency = 0.45, CanCollide = false, CanQuery = false, CastShadow = false })
+	TweenService:Create(fill, TweenInfo.new(delay, Enum.EasingStyle.Linear), { Size = Vector3.new(0.25, radius * 2, radius * 2) }):Play()
+	task.delay(delay, function()
+		edge:Destroy()
+		fill:Destroy()
+		local flash = Util.ball(ground + Vector3.new(0, 1, 0), radius * 0.4, { Material = M.Neon, Color = color, Transparency = 0.2, CanCollide = false, CanQuery = false, CastShadow = false })
+		TweenService:Create(flash, TweenInfo.new(0.35), { Size = Vector3.one * radius * 2.2, Transparency = 1 }):Play()
+		Debris:AddItem(flash, 0.4)
+		Net.get("FX"):FireAllClients("boom", ground, radius)
+		burst()
+	end)
+end
+local function floorAt(p)
+	local g = Ground.h(p.X, p.Z)
+	return Vector3.new(p.X, (math.abs(g - p.Y) < 30) and g or p.Y - 2.5, p.Z)
+end
+-- circles that fill under you and around you, then burst
+function SPECIALS.marks(e, target)
+	local n = e.phase2 and 7 or 4
+	for k = 1, n do
+		local off = k == 1 and Vector3.zero or Vector3.new(math.random(-22, 22), 0, math.random(-22, 22))
+		local p = floorAt(target.Position + off)
+		task.delay((k - 1) * 0.12, function()
+			telegraph(p, 9, 1.15, e.cfg.color, function()
+				hurtPlayersNear(p, 9, e.damage * 0.85)
+			end)
+		end)
+	end
+end
+-- a ring all round it: roll through it as it bursts, or be well clear
+function SPECIALS.sweep(e)
+	local r = 18 + (e.size.X + e.size.Z) / 4
+	local p = floorAt(e.root.Position)
+	act(e, "wind")
+	telegraph(p, r, 0.95, e.cfg.color, function()
+		if not e.dead then
+			act(e, "slam")
+			slam(e, r, e.damage * 1.1, e.cfg.color)
+		end
+	end)
+end
+-- a straight blast along the ground towards you
+function SPECIALS.line(e, target)
+	local from = floorAt(e.root.Position)
+	local dir = ((target.Position - from) * Vector3.new(1, 0, 1))
+	if dir.Magnitude < 1 then
+		return
+	end
+	dir = dir.Unit
+	local len, wide = 90, 12
+	local cf = CFrame.lookAt(from + dir * len / 2, from + dir * len) + Vector3.new(0, 0.1, 0)
+	local strip = Util.part({ Size = Vector3.new(wide, 0.25, len), CFrame = cf, Material = M.Neon, Color = e.cfg.color, Transparency = 0.7, CanCollide = false, CanQuery = false, CastShadow = false })
+	act(e, "wind")
+	task.delay(1.0, function()
+		strip:Destroy()
+		if e.dead then
+			return
+		end
+		act(e, "slam")
+		local beam = Util.part({ Size = Vector3.new(wide * 0.6, 6, len), CFrame = cf + Vector3.new(0, 3, 0), Material = M.Neon, Color = e.cfg.color, Transparency = 0.15, CanCollide = false, CanQuery = false, CastShadow = false })
+		TweenService:Create(beam, TweenInfo.new(0.4), { Transparency = 1, Size = Vector3.new(wide * 1.1, 10, len) }):Play()
+		Debris:AddItem(beam, 0.45)
+		for _, player in ipairs(Players:GetPlayers()) do
+			local root, hum = Util.alive(player)
+			if root then
+				local rel = cf:PointToObjectSpace(root.Position)
+				if math.abs(rel.X) < wide / 2 + 1.5 and math.abs(rel.Z) < len / 2 and rel.Y < 14 then
+					Util.hurt(hum, e.damage * 1.2)
+				end
+			end
+		end
+	end)
+end
+Enemies.SPECIALS = SPECIALS
+
 -- the thinking: find the nearest player in reach, chase, attack in its own way; go home when there is nobody
 -- tell every player's game a monster is attacking, so it can swing, slam or spit (see client MonsterRig)
-local function act(e, name)
+function act(e, name)
 	e.model:SetAttribute("Act", name)
 	e.model:SetAttribute("ActN", (e.model:GetAttribute("ActN") or 0) + 1)
 end
@@ -474,11 +555,11 @@ local function think(e, dt)
 			local target, h = best, bhum
 			task.delay(0.35, function()
 				if not e.dead and target.Parent and h.Health > 0 and (target.Position - e.root.Position).Magnitude < reach + 6 then
-					h:TakeDamage(e.damage)
+					Util.hurt(h, e.damage)
 				end
 			end)
 		elseif bd <= reach + 4 then
-			bhum:TakeDamage(e.damage)
+			Util.hurt(bhum, e.damage)
 		end
 		return
 	end

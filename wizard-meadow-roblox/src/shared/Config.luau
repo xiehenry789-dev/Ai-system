@@ -153,6 +153,51 @@ Config.Quests = {
 	spores = { name = "Spores", desc = "Bring 6 Bog Moss. Slimes and shroomfolk carry it.", goal = { type = "item", what = "bogmoss", n = 6 }, reward = { xp = 180, gold = 50, items = { potion = 2 } } },
 	oak = { name = "The Oakheart", desc = "Fell the Oakheart at the Heart of the Old Wood, west of the tower.", goal = { type = "kill", what = "oakheart", n = 1 }, reward = { xp = 350, gold = 100, items = { vineroot = 3 } } },
 }
+
+-- Wanderers: people met out in the ruins, each with a story that moves across the realms. Each job
+-- is offered and handed in where `at` says (a ruin of that kind in that realm, a realm's arrival
+-- point, or a waystone); you find the wanderer there, and nowhere else, while that job is theirs.
+-- goal: visit (reach a ruin), kill (a kind, a realm's own monsters `realmKind`, or a great foe
+-- "foe<realm>"), item. {site}, {realm} and {kind} in the text are filled in by the server.
+Config.Wanderers = {
+	Seris = { name = "Seris, the Ashen Pilgrim", title = "A pilgrim of a burned order", look = "Villager3", chain = { "seris1", "seris2", "seris3", "seris4" },
+		voice = { hi = "Oh. Another one who walks. Sit, if the stones will let you.", offer = { "My order kept the names of the great foes. The book burned. I mean to see each one with my own eyes.", "You came. Good. I could not do this next part alone.", "Again you find me. The road is kinder with two.", "One more, and then I can write the last page." },
+			wait = "The road is long. I am patient.", done = "The book is written again, in my hand. Your name is in it, near the end. Go well." } },
+	Oswin = { name = "Brother Oswin", title = "Keeper of lanterns for the dead", look = "Elder", chain = { "oswin1", "oswin2", "oswin3", "oswin4" },
+		voice = { hi = "Mind the candles. Every one is somebody.", offer = { "My lanterns are going out, and I am out of oil.", "Something keeps walking in my crypt at night. It isn't the dead. The dead are polite.", "The fens below have graves too, and nobody to light them.", "There is a thing in the meadow wearing the roots of a whole orchard. My lanterns tremble when it moves." },
+			wait = "The candles will wait. They are good at it.", done = "Every lantern lit. You'll have one too, someday. I'll see to it." } },
+	Hadria = { name = "Captain Hadria", title = "Last of the Broken Banner", look = "Villager2", chain = { "hadria1", "hadria2", "hadria3", "hadria4" },
+		voice = { hi = "Stand straight. You're in a fort. What's left of one.", offer = { "This was ours. The walls remember. The things inside do not.", "A fort is blind without its towers. Go and look out for me.", "There's a bastion in the south held by worse than these. My last orders were to hold it.", "Something under the sand ate my company. I would like it to stop eating." },
+			wait = "Report back when it's done. Not before.", done = "The banner's mended. Not much of a company: one captain and one wizard. It'll do." } },
+	Vey = { name = "Vey the Cartographer", title = "Drawing the world as it is now", look = "Merchant", chain = { "vey1", "vey2", "vey3", "vey4" },
+		voice = { hi = "Don't step on that, it's the north. Well, it was.", offer = { "Every map I own is wrong since the wards failed. Help me fill in the corners.", "Next corner. Higher, colder, mind your fingers.", "The Far Shore. Nobody's drawn it and come back. You will, though. You look lucky.", "One last blank: the top of the sky. Something there doesn't like being drawn." },
+			wait = "Blank paper is the loneliest thing.", done = "Finished. The whole world, wrong in only nine places. A record." } },
+}
+local WQ = {
+	seris1 = { name = "A Pilgrim at the Stones", at = { ruin = "circle", realm = 1 }, desc = "Seris wants to pray at {site}, but not alone. Go there first and see it is safe.", goal = { type = "visit", site = { ruin = "crypt", realm = 1 } }, reward = { xp = 180, gold = 60, items = { potion = 2 } }, after = "Seris is going into The Frozen Peaks. Find her by {next}." },
+	seris2 = { name = "The Frost That Remembers", at = { ruin = "fort", realm = 2 }, desc = "Seris has found where Isveil sleeps, behind a wall of mist in {realm}. Wake it, and end it.", goal = { type = "kill", what = "foe2", n = 1 }, reward = { xp = 2500, gold = 600, items = { bigpotion = 2 } }, after = "Seris goes down into the Mire. Look for her at {next}." },
+	seris3 = { name = "Prayers for the Abbot", at = { ruin = "statue", realm = 3 }, desc = "Something still prays beneath the fen of {realm}: the Drowned Abbot. Seris wants it silent.", goal = { type = "kill", what = "foe3", n = 1 }, reward = { xp = 6000, gold = 1500, items = { bigpotion = 2 } }, after = "Seris will wait for you in the Burning Lands, at {next}." },
+	seris4 = { name = "The Furnace Oath", at = { ruin = "colonnade", realm = 5 }, desc = "Ignavar keeps an oath to a fire that went out. Seris asks you to release him.", goal = { type = "kill", what = "foe5", n = 1 }, reward = { xp = 20000, gold = 5000, items = { heart = 1, bigpotion = 3 } } },
+	oswin1 = { name = "Lantern Oil", at = { ruin = "crypt", realm = 1 }, desc = "Bring Brother Oswin 3 Wisp Essence, to keep the crypt's lanterns lit.", goal = { type = "item", what = "essence", n = 3 }, reward = { xp = 150, gold = 50, items = { potion = 2 } } },
+	oswin2 = { name = "Footsteps in the Crypt", at = { ruin = "crypt", realm = 1 }, desc = "Defeat 6 {kind} prowling round {realm}.", goal = { type = "kill", realmKind = 1, n = 6 }, reward = { xp = 300, gold = 90, items = { dust = 4 } }, after = "Oswin is going to light the graves of the Mire Below. Find him at {next}." },
+	oswin3 = { name = "Graves Without Light", at = { ruin = "crypt", realm = 3 }, desc = "Find the drowned graves at {site} and come back to tell Oswin what is there.", goal = { type = "visit", site = { ruin = "colonnade", realm = 3 } }, reward = { xp = 3000, gold = 700, items = { bigpotion = 1 } }, after = "Oswin has gone home to the meadow. He'll be at {next}." },
+	oswin4 = { name = "The Rootbound", at = { ruin = "crypt", realm = 1 }, desc = "Gorrowmaw, the Rootbound, waits behind a wall of mist in Meadowvale. Fell it.", goal = { type = "kill", what = "foe1", n = 1 }, reward = { xp = 1200, gold = 400, items = { bigpotion = 2, heart = 1 } } },
+	hadria1 = { name = "Retake the Gate", at = { ruin = "fort", realm = 1 }, desc = "Defeat 5 {kind} in {realm} for Captain Hadria.", goal = { type = "kill", realmKind = 1, n = 5 }, reward = { xp = 220, gold = 70, items = { potion = 2 } } },
+	hadria2 = { name = "Signal Fires", at = { ruin = "fort", realm = 1 }, desc = "Climb {site} and look out from the top.", goal = { type = "visit", site = { ruin = "watchtower", realm = 1 }, top = true }, reward = { xp = 260, gold = 80, items = { dust = 4 } }, after = "Hadria marches south, to the Wild South. Find her at {next}." },
+	hadria3 = { name = "The Southern Bastion", at = { ruin = "fort", realm = 4 }, desc = "Defeat 8 {kind} in {realm}.", goal = { type = "kill", realmKind = 4, n = 8 }, reward = { xp = 9000, gold = 2000, items = { bigpotion = 2 } } },
+	hadria4 = { name = "Mother of Dunes", at = { ruin = "fort", realm = 4 }, desc = "Khepra, Mother of Dunes, sleeps behind a wall of mist in {realm}. Wake her and end her.", goal = { type = "kill", what = "foe4", n = 1 }, reward = { xp = 14000, gold = 3500, items = { heart = 1, bigpotion = 3 } } },
+	vey1 = { name = "Blank Corners", at = { way = 1 }, desc = "Find {site} and see what is there, so Vey can draw it.", goal = { type = "visit", site = { ruin = "statue", realm = 1 } }, reward = { xp = 160, gold = 50, items = { feather = 2 } } },
+	vey2 = { name = "Of Stone and Sky", at = { way = 1 }, desc = "Find {site}, up in {realm}.", goal = { type = "visit", site = { ruin = "circle", realm = 2 } }, reward = { xp = 900, gold = 250, items = { potion = 3 } }, after = "Vey is off to the Far Shore. Meet them at {next}." },
+	vey3 = { name = "The Far Shore", at = { arrive = 6 }, desc = "Orrin Deepcrown rules the reefs of {realm}. Vey cannot draw past it. Fell it.", goal = { type = "kill", what = "foe6", n = 1 }, reward = { xp = 30000, gold = 7000, items = { bigpotion = 3 } }, after = "Vey has gone up to Skyreach. Meet them at {next}." },
+	vey4 = { name = "Where the Storm Lives", at = { arrive = 7 }, desc = "Aurex, the Storm-Crowned, guards the highest gate in {realm}. Fell it, and the map is done.", goal = { type = "kill", what = "foe7", n = 1 }, reward = { xp = 60000, gold = 12000, items = { heart = 2, bigpotion = 4 } } },
+}
+for id, q in pairs(WQ) do
+	Config.Quests[id] = q
+end
+for key, w in pairs(Config.Wanderers) do
+	Config.Elders[key] = w
+end
+
 -- what merchants sell (prices from the browser game where it had them)
 Config.Shop = {
 	common = { { id = "potion", price = 25 }, { id = "bigpotion", price = 70 }, { id = "dust", price = 8 } },

@@ -59,6 +59,20 @@ Monsters and villagers are built from ordinary Roblox parts (balls, blocks, cyli
 
 To update the models after changing the browser game: splice `tools/export_models.js` into a copy of `wizard-meadow/index.html` just before `window.__wm={`, call `window.__exportModels()` in the page and save `raw` as `assets/raw.json` (and the report as `assets/models.json`), then run `python3 tools/gen_models.py` and `python3 tools/gen_looks.py`. The `.glb` files in `assets/` are the same models, for anyone who prefers Studio's 3D importer.
 
+## The hard road
+
+The wilds are meant to feel dangerous and worth it, in the spirit of a dark-fantasy open world (everything here is this game's own):
+
+- **Rest** at a waystone or at a resting fire (by every fort gate and at the threshold of every great foe's arena). Resting heals you, refills your flasks and makes it the place you rise again when you fall.
+- **Flasks** (R, or D-pad up) heal half your health. You start with 3; you get one more for every two land guardians, and one for every great foe the first time you fell it (up to 12). The count is by your health bar.
+- **Dodge roll** (C or Left Ctrl, B on a gamepad): a quick roll the way you are moving (or a hop back if you are standing still). For a moment in the roll nothing can touch you, so you can roll through a blow. It costs stamina (the green bar under your health), which comes back when you stop rolling.
+- **Falling**: "YOU HAVE FALLEN". The gold you carried stays where you fell, glowing; reach it and press E to take it back. Fall again first and it is gone. (Leaving the game never costs it.)
+- **Ruins** in every realm, built from that realm's stone (cobblestone, slate, sandstone, basalt, marble): walled forts with four towers you can climb by the stairs inside, a keep and a hoard; crypts with pillared porches and a tomb; lone watchtowers with a cache at the top; fallen colossi; broken colonnades; standing-stone circles. Most are guarded by the realm's own monsters; every one has something worth finding. About 50 in all.
+- **Great foes**: one in each realm, in a ring of broken pillars and fires behind a wall of mist. Walk through the mist and it closes behind you; its name comes up across the screen and its bar along the bottom. They mark the ground before they strike (circles that fill and burst, a ring all round them, a line along the ground), so you can roll through or get clear. At half health they rage: faster, harder, more often. If you fall, it goes back to the middle, whole again. Felling one is worth a fortune, and an extra flask the first time: Gorrowmaw the Rootbound (Meadowvale), Isveil the Frost That Remembers, the Drowned Abbot, Khepra Mother of Dunes, Ignavar the Furnace Knight, Orrin Deepcrown and Aurex the Storm-Crowned.
+- **Wanderers**: four people met out in the ruins, each with a story of four jobs that moves across the realms: Seris the Ashen Pilgrim, Brother Oswin the lantern-keeper, Captain Hadria of the Broken Banner and Vey the Cartographer. They turn up where their story has taken them (they tell you where to look next); jobs send you to find places, clear out monsters, bring things or fell great foes. The jobs you are on, and where they send you, are listed under the minimap.
+
+Monsters, people and scenery use real materials for what they are made of: stone golems are slate, knights' armour is metal, ice is ice, crystals are glass, fur is fabric, bark is wood. Their shapes are fitted to the browser game's own pieces, turned the way each piece lies, so legs, tails, branches and horns come out as angled limbs rather than lumps.
+
 ## What is in it
 
 | | |
@@ -67,7 +81,7 @@ To update the models after changing the browser game: splice `tools/export_model
 | **Spells** (feel) | Every shot flies dead straight and fast, drawn by your own game: glowing cores with trails and sparks, explosions with a flash, a shockwave, smoke, flying debris and scorch marks, a shake when it goes off near you, crackling lightning, beams, breath, spinning rune circles, monsters that flash white when hit with the damage popping out, and sounds. |
 | **Using things** | Look at something you can use: it is outlined and "[E] ..." appears under the crosshair; E (X on a gamepad) uses it. 107 treasure chests hidden across the realms. |
 | **World map (M)** | The whole land drawn from its heights and biomes, with every village, camp (and its level), guardian, waystone and landmark, and you. Scroll to zoom, drag to move. |
-| **Waystones** | 24 of them, where the browser game has them. Touch one to attune; then click it on the map to travel there. |
+| **Waystones** | One by each realm's arrival point and Meadow Crossing. Rest at one to attune, heal and refill your flasks; then click it on the map to travel there. |
 | **Villages** | Brookhollow, Eastmere, Hearthmoor, Sandhaven, Redrock, Verdance, Highwatch, Cinderholm, Saltmere and Sporewick, each with its own houses, villagers and a merchant; Brookhollow and Eastmere have elders with jobs. |
 | **Houses** | A hinged door that swings open with E, windows, a plank floor, a bed (sleep until morning, or nap), a hearth with a real fire you can put out, a table with two stools you can sit on, drawers to search once a day, a barrel and a rug. |
 | **People** | Five villagers who wander the square and gossip. About two in three houses have a resident who sits at the table, warms up by the fire, looks out the window, goes to bed at night, greets you when you walk in and talks when you press E. |
@@ -93,10 +107,10 @@ To update the models after changing the browser game: splice `tools/export_model
 - `src/shared/Config.luau`: spells, monsters, the story, dialogue and where things are.
 - `src/server/Main.server.luau`: starts everything.
 - `src/shared/WorldData.luau`, `WorldPieces.luau`, `Ground.luau`: the browser game's world (see above).
-- `src/server/Modules/`: `World`, `Land` (terrain), `Blocks` (buildings), `Waystones`, `Houses`, `NPC`, `Enemies`, `Spells` (all 26 spell forms), `Magic` (your Grimoire, reagents and drops), `Progress`, `Story`, `Net` (remote events) and `Util`.
+- `src/server/Modules/`: `World`, `Land` (terrain), `Blocks` (buildings), `Waystones`, `Houses`, `NPC`, `Enemies`, `Rest` (resting, flasks, the roll, dropped gold), `Ruins` (ruins, great foes and their arenas), `Spells` (all 26 spell forms), `Magic` (your Grimoire, reagents and drops), `Progress`, `Story`, `Net` (remote events) and `Util`.
 - `src/first/Loading.client.luau`: the loading screen (ReplicatedFirst).
 - `src/client/Client.client.luau`: controls, spells, Pip, speech bubbles and the story on your screen.
-- `src/client/Modules/`: `HUD` (the screen), `Grimoire` (the book), `Cutscene`, `Title`, `Movement` (walking, running, jumping and the camera bob), `LandView` (the scenery), `WorldMap` (M), `Biomes` (land names and air), `Viewmodel` (the staff), `Fairy` (Pip), `Minimap` and `Prompts`.
+- `src/client/Modules/`: `HUD` (the screen), `Trials` (the roll, flasks, stamina, the great foe's bar and the big words), `Grimoire` (the book), `Cutscene`, `Title`, `Movement` (walking, running, jumping and the camera bob), `LandView` (the scenery), `WorldMap` (M), `Biomes` (land names and air), `Viewmodel` (the staff), `Fairy` (Pip), `Minimap` and `Prompts`.
 
 ## Testing without Studio
 

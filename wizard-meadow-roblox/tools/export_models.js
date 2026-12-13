@@ -161,7 +161,7 @@ window.__exportModels = function () {
     if (mat.blending === THREE.AdditiveBlending) return out;
     const P = geo.parameters || {};
     const t = geo.type;
-    let kind, size, extra = new THREE.Matrix4();
+    let kind = null, size, extra = new THREE.Matrix4();
     if (t === 'BoxGeometry') { kind = 'box'; size = [P.width, P.height, P.depth]; }
     else if (t === 'SphereGeometry') { kind = 'ball'; size = [P.radius * 2, P.radius * 2, P.radius * 2]; }
     else if (t === 'CylinderGeometry') { kind = Math.abs(P.radiusTop - P.radiusBottom) > 0.3 * Math.max(P.radiusTop, P.radiusBottom) ? 'cone' : 'cyl'; size = [Math.max(P.radiusTop, P.radiusBottom) * 2, P.height, Math.max(P.radiusTop, P.radiusBottom) * 2]; if (kind === 'cone') { size.push(P.radiusTop < P.radiusBottom ? 1 : -1); } }
@@ -170,32 +170,34 @@ window.__exportModels = function () {
     else if (t === 'TorusGeometry') { kind = 'ring'; size = [(P.radius + P.tube) * 2, P.tube * 2, (P.radius + P.tube) * 2]; extra.makeRotationX(Math.PI / 2); }
     else if (t === 'PlaneGeometry') { kind = 'box'; size = [P.width, P.height, 0.02]; }
     else if (t === 'CircleGeometry') { kind = 'cyl'; size = [P.radius * 2, 0.02, P.radius * 2]; extra.makeRotationX(Math.PI / 2); }
-    else {
-      // anything else: the box round it, rounded if it is a smooth shape
-      geo.computeBoundingBox();
-      const b = geo.boundingBox, c = new THREE.Vector3(); b.getCenter(c);
-      kind = geo.attributes.position.count > 60 ? 'ball' : 'box';
-      size = [b.max.x - b.min.x, b.max.y - b.min.y, b.max.z - b.min.z].map(v => Math.max(v, 0.02));
-      extra.makeTranslation(c.x, c.y, c.z);
-    }
+    let pieces;
+    if (!kind) {
+      // anything else (merged meshes): split into pieces and fit each one, turned the way it lies
+      pieces = window.__fitPieces(geo, THREE);
+    } else pieces = [{ k: kind, s: size, d: size[3] || 0, m: extra, vc: null }];
     const base = mat.color ? mat.color.clone() : new THREE.Color(0.7, 0.7, 0.7);
-    let col = base, glow = false;
-    if (col && mat.vertexColors && geo.attributes.color) { const cc = geo.attributes.color; col = new THREE.Color(cc.getX(0), cc.getY(0), cc.getZ(0)).multiply(base); }
     const ei = mat.emissiveIntensity == null ? 1 : mat.emissiveIntensity;
-    if (mat.emissive && (mat.emissive.r + mat.emissive.g + mat.emissive.b) * ei > 0.6) { glow = true; col = col.clone().add(mat.emissive.clone().multiplyScalar(ei)); }
-    if (mat.isMeshBasicMaterial) glow = true;
     const lin2s = c => (c <= 0.0031308 ? c * 12.92 : 1.055 * Math.pow(c, 1 / 2.4) - 0.055);
-    const rgb = [col.r, col.g, col.b].map(v => Math.round(Math.max(0, Math.min(1, lin2s(v))) * 255));
     const count = mesh.isInstancedMesh ? mesh.count : 1;
     const mi = new THREE.Matrix4(), m = new THREE.Matrix4(), Pp = new THREE.Vector3(), Qq = new THREE.Quaternion(), Ss = new THREE.Vector3();
-    for (let k = 0; k < count; k++) {
-      m.copy(mesh.matrixWorld);
-      if (mesh.isInstancedMesh) { mesh.getMatrixAt(k, mi); m.multiply(mi); }
-      m.premultiply(frame).multiply(extra);
-      m.decompose(Pp, Qq, Ss);
-      if (Math.abs(Ss.x * Ss.y * Ss.z) < 1e-6) continue;
-      const sz = [Math.abs(size[0] * Ss.x), Math.abs(size[1] * Ss.y), Math.abs(size[2] * Ss.z)].map(v => +(v * STUDS).toFixed(3));
-      out.push({ k: kind, s: sz, d: size[3] || 0, p: [Pp.x * STUDS, Pp.y * STUDS, Pp.z * STUDS].map(v => +v.toFixed(3)), q: [Qq.x, Qq.y, Qq.z, Qq.w].map(v => +v.toFixed(4)), c: rgb, g: glow ? 1 : 0 });
+    for (const pc of pieces) {
+      let col = base, glow = false;
+      if (mat.vertexColors && geo.attributes.color) {
+        const cc = geo.attributes.color;
+        col = (pc.vc ? new THREE.Color(pc.vc[0], pc.vc[1], pc.vc[2]) : new THREE.Color(cc.getX(0), cc.getY(0), cc.getZ(0))).multiply(base);
+      }
+      if (mat.emissive && (mat.emissive.r + mat.emissive.g + mat.emissive.b) * ei > 0.6) { glow = true; col = col.clone().add(mat.emissive.clone().multiplyScalar(ei)); }
+      if (mat.isMeshBasicMaterial) glow = true;
+      const rgb = [col.r, col.g, col.b].map(v => Math.round(Math.max(0, Math.min(1, lin2s(v))) * 255));
+      for (let k = 0; k < count; k++) {
+        m.copy(mesh.matrixWorld);
+        if (mesh.isInstancedMesh) { mesh.getMatrixAt(k, mi); m.multiply(mi); }
+        m.premultiply(frame).multiply(pc.m);
+        m.decompose(Pp, Qq, Ss);
+        if (Math.abs(Ss.x * Ss.y * Ss.z) < 1e-6) continue;
+        const sz = [Math.abs(pc.s[0] * Ss.x), Math.abs(pc.s[1] * Ss.y), Math.abs(pc.s[2] * Ss.z)].map(v => +(v * STUDS).toFixed(3));
+        out.push({ k: pc.k, s: sz, d: pc.d || 0, p: [Pp.x * STUDS, Pp.y * STUDS, Pp.z * STUDS].map(v => +v.toFixed(3)), q: [Qq.x, Qq.y, Qq.z, Qq.w].map(v => +v.toFixed(4)), c: rgb, g: glow ? 1 : 0 });
+      }
     }
     return out;
   }

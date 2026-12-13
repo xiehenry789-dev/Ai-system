@@ -114,6 +114,10 @@ local selected = 1
 local lastCast = {}
 local book = nil -- the latest copy of your Grimoire from the server
 local playing = false -- false on the title screen
+-- rolling, flasks, the great foes' bar and the big words across the screen
+require(Modules:WaitForChild("Trials")).start(HUD, Movement, function()
+	return playing and not Cutscene.playing and not WorldMap.open and not Bag.open and not Grimoire.open
+end)
 
 local function slotSpell(k)
 	local idx = book and book.equip[k] or 0
@@ -142,8 +146,10 @@ local function refreshJobs(st)
 				prog = math.min(st.inv[g.what] or 0, g.n) .. "/" .. g.n
 			elseif g.type == "camp" then
 				prog = (q.n or 0) >= 1 and "done" or "camp"
+			elseif g.type == "visit" then
+				prog = (q.n or 0) >= 1 and "found" or "find it"
 			end
-			lines[#lines + 1] = def.name .. "  ·  " .. prog
+			lines[#lines + 1] = def.name .. "  ·  " .. prog .. (q.where and ("\n   " .. q.where) or "")
 		end
 	end
 	HUD.jobs.Text = table.concat(lines, "\n")

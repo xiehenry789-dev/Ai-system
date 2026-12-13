@@ -39,6 +39,8 @@ local function progressText(player, id)
 		return math.min(st and st.inv[g.what] or 0, g.n) .. " / " .. g.n
 	elseif g.type == "camp" then
 		return (q and q.n or 0) >= 1 and "cleared" or "not yet"
+	elseif g.type == "visit" then
+		return (q and q.n or 0) >= 1 and "found" or "not yet"
 	end
 	return ""
 end
@@ -54,7 +56,7 @@ local function complete(player, id)
 	elseif g.type == "item" then
 		local st = Magic.state[player]
 		return (st.inv[g.what] or 0) >= g.n
-	elseif g.type == "camp" then
+	elseif g.type == "camp" or g.type == "visit" then
 		return (q.n or 0) >= 1
 	end
 	return true
@@ -77,9 +79,9 @@ end
 -- everything the dialog window needs to draw
 local function dialogFor(player, village)
 	local elder = Config.Elders[village]
-	local voice = Content.Voices[village] or {}
+	local voice = Content.Voices[village] or elder.voice or {}
 	local id, q = current(player, village)
-	local d = { village = village, elder = elder.name }
+	local d = { village = village, elder = elder.name, place = elder.title }
 	if not id then
 		d.text = voice.done or "That's everything I had for you. Thank you."
 		return d
@@ -138,7 +140,7 @@ local function act(player, action, village)
 	end
 	local def = Config.Quests[id]
 	if action == "accept" and not st.quests[id] then
-		st.quests[id] = { state = "active", n = 0 }
+		st.quests[id] = { state = "active", n = 0, where = def.where }
 		Net.notify(player, "New job: " .. def.name, C(235, 196, 110), "banner2")
 		if def.goal.type == "talk" then
 			st.quests[id].state = "done"
@@ -151,6 +153,9 @@ local function act(player, action, village)
 		end
 		st.quests[id].state = "done"
 		Net.notify(player, "Job done: " .. def.name, C(235, 196, 110), "banner")
+		if def.after then
+			Net.notify(player, def.after, C(242, 230, 202), "banner2")
+		end
 		give(player, def)
 		Ach.bump(player, "quests")
 	end
@@ -191,7 +196,146 @@ function Quests.onCamp(player, kind)
 	end
 end
 
+-- ── the wanderers (Config.Wanderers): where they stand, and where their jobs send you ──
+local Ground = require(ReplicatedStorage.Shared:WaitForChild("Ground"))
+local W = require(ReplicatedStorage.Shared:WaitForChild("WorldData"))
+local spotsOf = {}
+
+local function realmName(ri)
+	local r = Ground.realms[ri]
+	return r and r.name or "Meadowvale"
+end
+
+-- a place named in a job: { ruin = kind, realm = n } | { way = n } | { arrive = n }
+local function resolve(Ruins, spec)
+	if spec.ruin then
+		for _, site in ipairs(Ruins.sites) do
+			if site.kind == spec.ruin and site.realm == spec.realm then
+				return site.pos, site.name .. " (" .. realmName(site.realm) .. ")", site.r, site.realm
+			end
+		end
+		spec = { arrive = spec.realm }
+	end
+	if spec.way and W.ways[spec.way] then
+		local w = W.ways[spec.way]
+		return w.pos, w.name, 6, Ground.realmAt(w.pos.X, w.pos.Z) or 1
+	end
+	local r = Ground.realms[spec.arrive or 1]
+	local p = r and r.arrive or W.places.start.pos
+	return Ground.at(p), "where the portal sets you down in " .. realmName(spec.arrive or 1), 10, spec.arrive or 1
+end
+
+local function fill(text, def)
+	return (string.gsub(text, "{(%w+)}", function(k)
+		return def.fills[k] or ("{" .. k .. "}")
+	end))
+end
+
+function Quests.wanderers(Ruins, NPC)
+	local Enemies = Config.Enemies
+	for key, w in pairs(Config.Wanderers) do
+		spotsOf[key] = {}
+		for i, id in ipairs(w.chain) do
+			local def = Config.Quests[id]
+			local atPos, atName, atR, atRealm = resolve(Ruins, def.at)
+			def.atPos, def.atName = atPos, atName
+			def.fills = { realm = realmName(atRealm) }
+			local g = def.goal
+			if g.site then
+				local p, name, r, ri = resolve(Ruins, g.site)
+				g.pos, g.r = p, r
+				def.fills.site = name
+				def.fills.realm = realmName(ri)
+				def.where = name
+			end
+			if g.realmKind then
+				-- the realm's own monsters: the first kind its camps have
+				local kinds = {}
+				for _, c in ipairs(W.camps) do
+					if (Ground.realmAt(c.pos.X, c.pos.Z) or 1) == g.realmKind then
+						for _, t in ipairs(c.crew) do
+							local k = Config.kindOf(t)
+							if Enemies[k] and k ~= "king" then
+								table.insert(kinds, k)
+							end
+						end
+					end
+				end
+				g.what = kinds[1] or "slime"
+				def.fills.kind = Enemies[g.what] and Enemies[g.what].name or g.what
+				def.fills.realm = realmName(g.realmKind)
+				def.where = realmName(g.realmKind)
+			end
+			if g.what and string.sub(g.what, 1, 3) == "foe" then
+				local ri = tonumber(string.sub(g.what, 4)) or 1
+				def.fills.realm = realmName(ri)
+				def.where = "the mist-walled arena in " .. realmName(ri)
+			end
+			def.where = def.where or atName
+			-- the next job's place, for "find me at ..."
+			local nextDef = Config.Quests[w.chain[i + 1] or ""]
+			if nextDef then
+				local _, nName = resolve(Ruins, nextDef.at)
+				def.fills.next = nName
+			end
+			def.desc = fill(def.desc, def)
+			if def.after then
+				def.after = fill(def.after, def)
+			end
+			-- one of the wanderer at each place their story takes them
+			local spotKey = math.floor(atPos.X) .. "," .. math.floor(atPos.Z)
+			if not spotsOf[key][spotKey] then
+				local out = Vector3.new(1, 0, 0.4).Unit * (atR + 12)
+				local stand = Ground.at(atPos + out)
+				spotsOf[key][spotKey] = { pos = stand, name = atName }
+				local here = spotKey
+				local p
+				p = NPC.standing(stand, atPos, w.name, w.look, "Talk", function(player)
+					local cur = current(player, key)
+					local curDef = cur and Config.Quests[cur]
+					local curKey = curDef and (math.floor(curDef.atPos.X) .. "," .. math.floor(curDef.atPos.Z))
+					if (curKey == here) or (not cur and i == #w.chain) then
+						Quests.open(player, key)
+					elseif curDef then
+						NPC.say(p, player, "Not here, not yet. Look for me at " .. curDef.atName .. ".")
+					else
+						NPC.say(p, player, w.voice.done)
+					end
+				end)
+			end
+		end
+	end
+end
+
+-- reaching a place a job sends you to
+local function visits()
+	for _, player in ipairs(game:GetService("Players"):GetPlayers()) do
+		local st = Magic.state[player]
+		local root = Util.alive(player)
+		if st and root then
+			for id, q in pairs(st.quests) do
+				local def = Config.Quests[id]
+				local g = def and def.goal
+				if q.state == "active" and g and g.type == "visit" and g.pos and (q.n or 0) < 1 then
+					local d = (root.Position - g.pos) * Vector3.new(1, 0, 1)
+					if d.Magnitude < (g.r or 10) + 18 and (not g.top or root.Position.Y > g.pos.Y + 25) then
+						q.n = 1
+						Net.notify(player, def.name .. ": found. Go back to " .. (def.atName or "them") .. ".", C(235, 196, 110), "banner2")
+						Magic.push(player)
+					end
+				end
+			end
+		end
+	end
+end
+
 function Quests.start()
+	task.spawn(function()
+		while true do
+			task.wait(1)
+			pcall(visits)
+		end
+	end)
 	game:GetService("Players").PlayerRemoving:Connect(function(p)
 		talking[p] = nil
 	end)

@@ -42,14 +42,12 @@ function Waystones.build()
 		light.Brightness = 1.2
 		light.Parent = rune
 		Waystones.parts[i] = { stone = stone, rune = rune }
-		local prompt = Util.prompt(stone, "Attune", w.name ~= "" and w.name or "Waystone", 0.6, 12)
+		local prompt = Util.prompt(stone, "Rest", w.name ~= "" and w.name or "Waystone", 0.6, 12)
 		prompt.Triggered:Connect(function(player)
 			if attune(player, i) then
-				Net.notify(player, "Waystone: " .. w.name, C(106, 180, 255), "banner")
-				Net.notify(player, "Attuned. Open the map (M) to travel to any stone you have touched.", C(232, 240, 255), "banner2")
-			else
-				Net.notify(player, "You are already attuned to " .. w.name .. ". Open the map (M) to travel.", C(200, 220, 255))
+				Net.notify(player, "Attuned to " .. w.name .. ". Open the map (M) to travel to any stone you have touched.", C(232, 240, 255))
 			end
+			require(script.Parent.Rest).rest(player, i)
 		end)
 	end
 end

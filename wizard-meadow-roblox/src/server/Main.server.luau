@@ -7,7 +7,7 @@ local C = Color3.fromRGB
 
 -- the loading screen reads these to show what is being built
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local STEPS, done = 22, 0
+local STEPS, done = 25, 0
 ReplicatedStorage:SetAttribute("WorldReady", false)
 local function step(name, fn)
 	ReplicatedStorage:SetAttribute("LoadStage", name)
@@ -170,6 +170,10 @@ step("Monsters", function()
 		end
 	end
 	Enemies.onGuardianDefeated = function(def, pos)
+		if def.foe then
+			require(Modules.Ruins).felled(def)
+			return
+		end
 		Story.wardenFreed(def, pos)
 	end
 	Enemies.onKilled = function(e, player)
@@ -234,6 +238,46 @@ step("Waystones", function()
 	local Waystones = require(Modules.Waystones)
 	Waystones.build()
 	Waystones.start()
+end)
+step("Resting places", function()
+	require(Modules.Rest).start()
+end)
+step("Ruins and great foes", function()
+	local Ruins = require(Modules.Ruins)
+	local L = require(ReplicatedStorage.Shared:WaitForChild("Levels"))
+	Ruins.build()
+	-- what an old chest holds: gold for its level, a potion now and then, a reagent or a rune
+	Ruins.onLoot = function(player, level, pos)
+		local g1, g2 = L.goldFor(level)
+		local gold = math.random(g1, g2) * 6
+		Progress.addGold(player, gold)
+		Net.notify(player, "+" .. gold .. " gold", C(255, 210, 120))
+		Progress.addXP(player, L.xpFor(level) * 2)
+		if math.random() < 0.45 then
+			Magic.give(player, math.random() < 0.3 and "bigpotion" or "potion", 1)
+		end
+		Magic.drop(player, "ruin", false)
+		if math.random() < 0.25 then
+			Magic.campCleared(player)
+		end
+	end
+	-- a great foe felled: a fortune, flasks, and the first time, one more flask for good
+	Ruins.onFoeFelled = function(player, def, first)
+		local g1, g2 = L.goldFor(def.level)
+		Progress.addGold(player, math.random(g1, g2) * 40)
+		Progress.addXP(player, L.xpFor(def.level) * 25)
+		Magic.give(player, "bigpotion", 3)
+		Magic.give(player, "dust", 12)
+		Magic.campCleared(player)
+		if first then
+			require(Modules.Rest).refill(player)
+			Net.notify(player, "Your flasks grow: " .. (player:GetAttribute("FlaskMax") or 3) .. " now.", C(255, 200, 120), "banner2")
+			require(Modules.Ach).bump(player, "foe")
+		end
+	end
+	Ruins.start()
+	-- the wanderers stand by the ruins their stories pass through
+	Quests.wanderers(Ruins, NPC)
 end)
 step("Story", function()
 	Story.start()

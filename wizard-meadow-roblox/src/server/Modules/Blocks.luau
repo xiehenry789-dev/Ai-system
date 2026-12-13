@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local W = require(Shared:WaitForChild("WorldData"))
 local Pieces = require(Shared:WaitForChild("WorldPieces"))
+local Mat = require(Shared:WaitForChild("Mat"))
 
 local Blocks = { trees = {} }
 local M = Enum.Material
@@ -56,7 +57,7 @@ local function shape(folder, kind, cf, size, color, glow, up)
 		p.CanTouch = false
 		p.TopSurface = Enum.SurfaceType.Smooth
 		p.BottomSurface = Enum.SurfaceType.Smooth
-		p.Material = glow and M.Neon or M.SmoothPlastic
+		p.Material = Mat.pick(color, glow, "scenery")
 		p.Color = color
 		p.CastShadow = not glow and size.Magnitude > 4
 		for k, v in pairs(props) do

@@ -352,6 +352,28 @@ function HANDLERS.cone(origin, dir, color, school)
 	Debris:AddItem(holder, 1.2)
 	shake(origin, 0.25)
 end
+-- a great foe's marked ground bursting
+function HANDLERS.boom(pos, radius)
+	shake(pos, 0.35)
+	local holder = part({ Transparency = 1, Size = Vector3.one, Position = pos + Vector3.new(0, 1, 0) })
+	local light = Instance.new("PointLight")
+	light.Range = radius * 2.5
+	light.Brightness = 3
+	light.Color = C(255, 210, 160)
+	light.Parent = holder
+	TweenService:Create(light, TweenInfo.new(0.45), { Brightness = 0 }):Play()
+	Debris:AddItem(holder, 0.5)
+end
+-- someone drinks from a flask: a warm glow round them
+function HANDLERS.flask(char)
+	local root = char and char:FindFirstChild("HumanoidRootPart")
+	if not root then
+		return
+	end
+	local glow = part({ Shape = Enum.PartType.Ball, Size = Vector3.one * 3, CFrame = root.CFrame, Material = M.Neon, Color = C(255, 170, 90), Transparency = 0.5 })
+	TweenService:Create(glow, TweenInfo.new(0.7), { Size = Vector3.one * 9, Transparency = 1 }):Play()
+	Debris:AddItem(glow, 0.75)
+end
 -- a monster has noticed you
 function HANDLERS.alert(model, pos)
 	local holder = part({ Transparency = 1, Size = Vector3.one * 0.2, Position = pos })

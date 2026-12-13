@@ -96,6 +96,19 @@ function Util.alive(player)
 	return nil
 end
 
+-- A blow landing on a player. Mid-roll (see Rest: the dodge gives a moment of safety) it passes
+-- through. Returns whether it landed.
+Util.safeUntil = setmetatable({}, { __mode = "k" })
+function Util.hurt(hum, dmg)
+	local player = hum.Parent and game:GetService("Players"):GetPlayerFromCharacter(hum.Parent)
+	if player and (Util.safeUntil[player] or 0) > os.clock() then
+		player:SetAttribute("Dodged", (player:GetAttribute("Dodged") or 0) + 1)
+		return false
+	end
+	hum:TakeDamage(dmg)
+	return true
+end
+
 -- ── the original game's looks ──
 -- A marker says "build this model from the browser game here" (see client/Modules/Looks).
 -- Stand-ins are the block-built versions; each player's game hides them once the original shows.

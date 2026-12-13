@@ -65,7 +65,7 @@ end
 
 -- ── an elder ──
 function Panels.dialog(d)
-	local c = card(460, d.elder, d.village)
+	local c = card(460, d.elder, d.place or d.village)
 	para(c, d.text, 16, 4)
 	if d.quest then
 		local q = new("Frame", { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundColor3 = C(236, 222, 190), BorderSizePixel = 0, LayoutOrder = 5, ZIndex = 47 }, c)

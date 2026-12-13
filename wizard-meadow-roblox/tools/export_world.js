@@ -98,36 +98,8 @@ window.__exportWorld = function () {
     else if (t === 'OctahedronGeometry') out.push({ k: 'gem', s: [P.radius * 2, P.radius * 2, P.radius * 2], m: I });
     else if (t === 'TorusGeometry') out.push({ k: 'ring', s: [(P.radius + P.tube) * 2, P.tube * 2, (P.radius + P.tube) * 2], m: new T.Matrix4().makeRotationX(Math.PI / 2) });
     else {
-      // split a merged mesh into the connected pieces it was built from
-      const pos = geo.attributes.position, idx = geo.index, col = geo.attributes.color;
-      const n = pos.count, parent = new Int32Array(n);
-      for (let a = 0; a < n; a++) parent[a] = a;
-      const find = a => { while (parent[a] !== a) { parent[a] = parent[parent[a]]; a = parent[a]; } return a; };
-      const join = (a, b) => { a = find(a); b = find(b); if (a !== b) parent[a] = b; };
-      const key = new Map();
-      for (let a = 0; a < n; a++) { const k = Math.round(pos.getX(a) * 1000) + ',' + Math.round(pos.getY(a) * 1000) + ',' + Math.round(pos.getZ(a) * 1000); const o = key.get(k); if (o !== undefined) join(a, o); else key.set(k, a); }
-      const tri = idx ? idx.count / 3 : n / 3;
-      for (let f = 0; f < tri; f++) { const a = idx ? idx.getX(f * 3) : f * 3, b = idx ? idx.getX(f * 3 + 1) : f * 3 + 1, c = idx ? idx.getX(f * 3 + 2) : f * 3 + 2; join(a, b); join(b, c); }
-      const groups = new Map();
-      for (let a = 0; a < n; a++) { const r = find(a); let g = groups.get(r); if (!g) { g = []; groups.set(r, g); } g.push(a); }
-      for (const g of groups.values()) {
-        if (g.length < 3) continue;
-        const mn = [1e9, 1e9, 1e9], mx = [-1e9, -1e9, -1e9]; let cr = 0, cg = 0, cb = 0;
-        for (const a of g) { const v = [pos.getX(a), pos.getY(a), pos.getZ(a)]; for (let q = 0; q < 3; q++) { mn[q] = Math.min(mn[q], v[q]); mx[q] = Math.max(mx[q], v[q]); } if (col) { cr += col.getX(a); cg += col.getY(a); cb += col.getZ(a); } }
-        const sz = [mx[0] - mn[0], mx[1] - mn[1], mx[2] - mn[2]].map(v => Math.max(v, 0.02));
-        const cen = [(mn[0] + mx[0]) / 2, (mn[1] + mx[1]) / 2, (mn[2] + mx[2]) / 2];
-        const vc = col ? [cr / g.length, cg / g.length, cb / g.length] : null;
-        let k = 'ball', d = 0;
-        const uniq = new Set(g.map(a => Math.round(pos.getX(a) * 100) + ',' + Math.round(pos.getY(a) * 100) + ',' + Math.round(pos.getZ(a) * 100))).size;
-        if (uniq <= 8) k = 'box';
-        else if (sz[1] > 1.25 * Math.max(sz[0], sz[2])) {
-          // tall: a cylinder, or a cone if one end is much narrower
-          const lowY = mn[1] + sz[1] * 0.2, highY = mx[1] - sz[1] * 0.2; let lo = 0, hi = 0;
-          for (const a of g) { const rr = Math.hypot(pos.getX(a) - cen[0], pos.getZ(a) - cen[2]); if (pos.getY(a) <= lowY) lo = Math.max(lo, rr); if (pos.getY(a) >= highY) hi = Math.max(hi, rr); }
-          if (hi < lo * 0.5) { k = 'cone'; d = 1; } else if (lo < hi * 0.5) { k = 'cone'; d = -1; } else k = 'cyl';
-        }
-        out.push({ k, s: sz, d, m: new T.Matrix4().makeTranslation(cen[0], cen[1], cen[2]), vc });
-      }
+      // split a merged mesh into its pieces, each fitted and turned the way it lies
+      for (const pc of window.__fitPieces(geo, T)) out.push(pc);
     }
     primCache.set(geo.uuid, out);
     return out;

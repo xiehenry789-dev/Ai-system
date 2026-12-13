@@ -47,6 +47,8 @@ Content.Achievements = {
 	{ id = "lv250", name = "Archmage", desc = "Reach level 250", stat = "level", n = 250 },
 	{ id = "lv500", name = "Grand Archmage", desc = "Reach level 500", stat = "level", n = 500 },
 	{ id = "lv1000", name = "Legend of Meadowvale", desc = "Reach level 1000", stat = "level", n = 1000 },
+	{ id = "foe1", name = "Through the Mist", desc = "Fell a great foe in its arena", stat = "foe", n = 1 },
+	{ id = "foe7", name = "Bane of the Seven", desc = "Fell all seven great foes", stat = "foe", n = 7 },
 	{ id = "guard12", name = "Guardian of Meadowvale", desc = "Defeat every land guardian", stat = "guard", n = 12 },
 	{ id = "flowers", name = "For You", desc = "Give flowers to 5 villagers", stat = "flowers", n = 5 },
 }

@@ -53,6 +53,11 @@ function Progress.load(player)
 	player:SetAttribute("Ways", math.max(1, data.ways or 1))
 	player:SetAttribute("Guardians", data.guardians or 0)
 	player:SetAttribute("SeenIntro", data.seenIntro or false)
+	player:SetAttribute("Foes", data.foes or 0)
+	player:SetAttribute("Quests2", data.quests2 or "")
+	if type(data.restAt) == "number" then
+		player:SetAttribute("RestAt", data.restAt)
+	end
 	Magic.load(player, data.magic)
 	local ls = Instance.new("Folder")
 	ls.Name = "leaderstats"
@@ -82,6 +87,10 @@ function Progress.reset(player)
 	player:SetAttribute("Ways", 1)
 	player:SetAttribute("Guardians", 0)
 	player:SetAttribute("SeenIntro", false)
+	player:SetAttribute("Foes", 0)
+	player:SetAttribute("Quests2", "")
+	player:SetAttribute("RestAt", nil)
+	player:SetAttribute("StainGold", 0)
 	Magic.reset(player)
 	local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
 	if hum then
@@ -96,7 +105,7 @@ function Progress.save(player)
 	end
 	local data = {
 		level = stat(player, "Level").Value,
-		gold = stat(player, "Gold").Value,
+		gold = stat(player, "Gold").Value + (player:GetAttribute("StainGold") or 0),
 		xp = player:GetAttribute("XP"),
 		chapter = player:GetAttribute("Chapter"),
 		wards = player:GetAttribute("Wards"),
@@ -104,6 +113,9 @@ function Progress.save(player)
 		ways = player:GetAttribute("Ways"),
 		guardians = player:GetAttribute("Guardians"),
 		seenIntro = player:GetAttribute("SeenIntro"),
+		foes = player:GetAttribute("Foes"),
+		quests2 = player:GetAttribute("Quests2"),
+		restAt = player:GetAttribute("RestAt"),
 		magic = Magic.save(player),
 	}
 	data.version = 2

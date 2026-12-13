@@ -172,6 +172,27 @@ function WorldMap.start(HUD)
 			icon(Vector3.new(r.portal.X, 0, r.portal.Z), "◎", C(200, 160, 255), 16, "Portal to " .. r.name .. " · Lv " .. r.unlock)
 		end
 	end
+	-- the ruins and the great foes' arenas (the server says where it raised them)
+	task.spawn(function()
+		local raw = ReplicatedStorage:GetAttribute("Ruins")
+		while not raw do
+			task.wait(1)
+			raw = ReplicatedStorage:GetAttribute("Ruins")
+		end
+		local ok, list = pcall(function()
+			return game:GetService("HttpService"):JSONDecode(raw)
+		end)
+		if ok and type(list) == "table" then
+			for _, r in ipairs(list) do
+				local pos = Vector3.new(r[2], 0, r[3])
+				if r[4] == "arena" then
+					icon(pos, "☠", C(255, 90, 70), 20, r[1])
+				else
+					icon(pos, "♜", C(200, 190, 170), 13, r[1])
+				end
+			end
+		end
+	end)
 	local P = Config.Places
 	for _, l in ipairs({ { P.tower, "Old Tower" }, { P.hollow, "Crown Hollow" }, { P.lake, "Mirror Lake" }, { P.stones, "Standing Stones" }, { P.rift, "The Rift" }, { P.start, "Start" } }) do
 		icon(l[1], "●", C(246, 240, 223), 10, l[2])
