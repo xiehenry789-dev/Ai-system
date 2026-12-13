@@ -150,6 +150,13 @@ and a glowing core in its chest, in the same deep-space colors as the orb.
   bubble beside it.
 - **Like a pet**, it breathes, blinks, follows your mouse with its eyes and now and then strolls
   a few steps around its spot. Right-click it → **Stroll around when idle** turns the strolling off.
+- **It has feelings.** It does a happy dance when a task is done (and droops sadly if it was
+  stopped or went wrong), hops when you click it, flails its legs when you pick it up, waves when
+  your mouse comes close, and pops a "!" when Watch mode has something to say. Right-click it →
+  **Dance!** any time. Left alone for a minute and a half it gets bored and sits down; after four
+  minutes it dozes off with "z z z" over its head. A click, a task or your mouse wakes it up.
+- While it works there's no step bubble beside it: you see what it's doing by where it walks.
+  The step still shows in the chat window.
 - **Click the robot** (or press Ctrl+Alt+J) to ask something. **Double-click** opens the full
   window. **Drag** it to give it a new spot. **Right-click** for its menu: ask, open, Watch &
   comment, stroll, come back to your spot, hide for an hour, quit.

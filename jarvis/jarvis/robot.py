@@ -13,7 +13,12 @@ an "arc reactor" core in its chest that glows in the same mood colors as the orb
 - Its chest and eyes show the mood: cyan when free, light blue with "..." over its head while
   it thinks, amber while it works, ripples from its chest while it talks, violet with a scanning
   visor while Watch mode is on.
-- When the task is done it walks back to its spot and answers in a bubble beside it.
+- When the task is done it walks back to its spot, does a little dance and answers in a bubble
+  beside it. If the task was stopped or went wrong it droops sadly for a moment.
+- It has moods of its own: it hops when you click it, flails when you pick it up, waves when
+  your mouse comes close, and pops a "!" when Watch mode has something to say. Left alone for a
+  while it gets bored and sits down, and later it dozes off with "z z z" over its head. Any
+  click, task or mouse nearby wakes it up. Now and then it dances by itself.
 - Click it to ask something, double-click to open the full window, right-click for its menu.
 
 On Windows 10 (version 2004) and later, the robot, its ping and its bubble are left out of
@@ -44,6 +49,10 @@ SPEED = 1300  # pixels a second when walking to where JARVIS acts
 STROLL = 70  # pixels a second when it strolls around its spot
 MAX_WALK = 0.85  # seconds: the longest walk before an action, so tasks don't slow down much
 POINT_MS = 180  # how long it points before the click happens
+BORED_AFTER = 90  # seconds without anything happening: it sits down
+SLEEP_AFTER = 240  # ... and later dozes off
+NEAR = 110  # the mouse this close (pixels) gets a wave
+REACTIONS = {"dance": 2.6, "hop": 0.5, "wave": 1.3, "sad": 2.2, "alert": 1.6, "surprise": 0.6}
 
 SHELL = "#0f1c33"  # the robot's body
 SHELL_HI = "#1b2c4c"  # its lit edge
@@ -194,6 +203,10 @@ class Robot:
         self.blink_at = time.monotonic() + 2.5
         self.next_stroll = time.monotonic() + self.rnd.uniform(20, 40)
         self.wander = wander
+        self.anim: tuple[str, float, float] | None = None  # (reaction, start, seconds)
+        self.last_active = time.monotonic()
+        self.wave_ok_at = time.monotonic() + 8
+        self.sit = 0.0  # 0 standing .. 1 sitting
 
         if position:
             x, y = position
@@ -223,6 +236,7 @@ class Robot:
         self.wander_var = tk.BooleanVar(value=wander)
         self.menu.add_checkbutton(label="Stroll around when idle", variable=self.wander_var,
                                   command=self._toggle_wander)
+        self.menu.add_command(label="Dance!", command=lambda: self.react("dance"))
         self.menu.add_command(label="Come back to your spot", command=lambda: self.go_home())
         self.menu.add_command(label="Hide the robot for an hour", command=self.snooze)
         self.menu.add_separator()
@@ -268,6 +282,11 @@ class Robot:
         self.i_arm, self.i_hand = line(6), oval()
         self.i_dots = [oval() for _ in range(3)]
         self.i_keys = [oval() for _ in range(4)]
+        text = lambda t, size: c.create_text(0, 0, text=t, fill=d, font=("Segoe UI", size, "bold"),  # noqa: E731
+                                             state="hidden")
+        self.i_notes = [text("♪", 13), text("♫", 12)]
+        self.i_zs = [text("z", 9 + 2 * i) for i in range(3)]
+        self.i_bang = text("!", 15)
         self._fills: dict = {}
 
     def _set(self, item, **kw) -> None:
@@ -295,7 +314,9 @@ class Robot:
             self.state = state
             set_click_through(self.win, state == "working")
             self.mood = "working" if state == "working" else "idle"
+            self.poke()
             if state == "working":
+                self.anim = None
                 self.next_stroll = time.monotonic() + 60
 
     def set_mood(self, mood: str) -> None:
@@ -303,6 +324,35 @@ class Robot:
 
     def speak(self, seconds: float = 4.0) -> None:
         self._speak_until = time.monotonic() + seconds
+        self.poke()
+
+    # ---- personality ----------------------------------------------------------------------------
+
+    def poke(self) -> None:
+        """Something happened: no more boredom. A dozing robot wakes up with a little hop."""
+        now = time.monotonic()
+        if now - self.last_active > SLEEP_AFTER and not self._playing():
+            self.anim = ("hop", now, REACTIONS["hop"])
+        self.last_active = now
+
+    def react(self, name: str) -> None:
+        """Play a reaction: dance, hop, wave, sad, alert or surprise."""
+        if name in REACTIONS:
+            self.poke()
+            self.anim = (name, time.monotonic(), REACTIONS[name])
+
+    def _playing(self, name: str | None = None) -> bool:
+        if not self.anim:
+            return False
+        n, t0, secs = self.anim
+        return time.monotonic() < t0 + secs and (name is None or n == name)
+
+    def bored(self) -> bool:
+        return (self.state == "idle" and not self.path and not self._press and not self._playing()
+                and time.monotonic() - self.last_active > BORED_AFTER)
+
+    def asleep(self) -> bool:
+        return self.bored() and time.monotonic() - self.last_active > SLEEP_AFTER
 
     def set_watching(self, on: bool) -> None:
         self.watching = on
@@ -343,6 +393,7 @@ class Robot:
         """Show an action of JARVIS's at (x, y), screen coordinates in Tk's space. For a click it
         walks over, points and pings, then calls `done` (when the click should happen)."""
         now = time.monotonic()
+        self.poke()
         if kind in KEYS or x is None or y is None:
             self.type_until = now + (1.4 if kind == "type" else 0.6)
             if done:
@@ -406,8 +457,12 @@ class Robot:
                 self.walk_phase = 0.0
         # now and then, stroll a few steps around its spot
         if (self.wander and self.state == "idle" and not self.path and not self._press
-                and now > self.next_stroll and self.win.winfo_viewable()):
+                and now > self.next_stroll and not self.bored() and not self._playing()
+                and self.win.winfo_viewable()):
             self.next_stroll = now + self.rnd.uniform(25, 55)
+            if self.rnd.random() < 0.2:  # now and then, a little dance just for fun
+                self.anim = ("dance", now, REACTIONS["dance"])
+                return
             hx, hy = self.home
             self.walk_to(hx + self.rnd.uniform(-170, 170), hy, speed=STROLL, longest=4.0)
 
@@ -418,11 +473,36 @@ class Robot:
         self.t += dt
         mood = self.current_mood()
         color, bob_hz, bob_px = MOODS[mood]
+        anim, ap = None, 0.0  # the reaction playing now, and how far along it is (0..1)
+        if self.anim:
+            name, t0, secs = self.anim
+            if now < t0 + secs:
+                anim, ap = name, (now - t0) / secs
+            elif not (name == "surprise" and self._press):
+                self.anim = None
+        if anim != "surprise" and self.anim and self.anim[0] == "surprise":
+            self.anim = None
+        bored, asleep = self.bored(), self.asleep()
+        if anim == "sad":
+            color = mix(color, "#64748b", 0.6)
+        elif asleep:
+            color = mix(color, DARK, 0.35)
         ease = min(1.0, dt * 4)
         self.color = tuple(a + (b - a) * ease for a, b in zip(self.color, _rgb(color)))
         col = _hex(self.color)
         self._move(now, dt)
         self._place()
+        self.sit += ((1.0 if bored else 0.0) - self.sit) * min(1.0, dt * (2.5 if bored else 6))
+
+        # the mouse comes close: wave (and wake up)
+        if self.state == "idle" and not self.path and not self._press and now > self.wave_ok_at:
+            try:
+                mx, my = self.win.winfo_pointerxy()
+                if math.hypot(mx - self.fx, my - (self.fy - 70)) < NEAR:
+                    self.wave_ok_at = now + 25
+                    self.react("hop" if asleep else "wave")
+            except tk.TclError:
+                pass
 
         c, f = self.c, self.facing
         t = self.t
@@ -430,10 +510,27 @@ class Robot:
         def X(x: float) -> float:  # local x (facing right) to canvas x
             return CX + x * f
 
+        if asleep:
+            bob_hz, bob_px = 0.18, 1.2
         bob = math.sin(t * 2 * math.pi * bob_hz) * bob_px
         bob -= abs(math.sin(self.walk_phase)) * 3 * self.moving
         lean = 2.5 * self.moving  # leans into the walk
-        up = FEET_Y + bob  # upper body baseline
+        sway = 0.0  # sideways sway while dancing (canvas pixels)
+        lift = 0.0  # the whole robot off the ground (hops)
+        stepping = self.moving  # how much the legs step
+        if anim == "dance":
+            sway = 6 * math.sin(t * 7)
+            lift = -abs(math.sin(t * 7)) * 5
+            stepping = max(stepping, 0.7)
+            self.walk_phase += dt * 7
+        elif anim == "hop":
+            lift = -math.sin(math.pi * ap) * 18
+        elif anim == "surprise":
+            stepping = max(stepping, 0.6)
+            self.walk_phase += dt * 14  # legs kick while it's held
+        ground = FEET_Y + lift
+        droop = 3 if anim == "sad" else 2 if asleep else 0
+        up = ground + bob + 16 * self.sit + droop  # upper body baseline
 
         # gaze: toward the spot it points at, else the mouse
         gx, gy = 0.0, 0.0
@@ -441,6 +538,8 @@ class Robot:
             gx, gy = 1.0, max(-1.0, min(1.0, (self.point_at[1] - (self.fy - 100)) / 200))
         elif self.moving > 0.3:
             gx = 1.0
+        elif bored or anim == "sad":
+            gx, gy = 0.2 * math.sin(t * 0.4), 0.9
         else:
             try:
                 mx, my = self.win.winfo_pointerxy()
@@ -454,8 +553,9 @@ class Robot:
         gx, gy = self.gaze
 
         # hover ring and jets
-        pad = 18 + 6 * self.moving
-        c.coords(self.i_pad, CX - pad, FEET_Y - 3, CX + pad, FEET_Y + 5)
+        pad = 18 + 6 * self.moving + 8 * self.sit
+        shrink = 1 + lift / 40  # the ring shrinks while it's up in the air
+        c.coords(self.i_pad, CX - pad * shrink, FEET_Y - 3, CX + pad * shrink, FEET_Y + 5)
         self._set(self.i_pad, outline=mix(DARK, col, 0.25 + 0.35 * self.moving))
         for i, jet in enumerate(self.i_jets):
             if self.climbing and self.moving > 0.2:
@@ -466,39 +566,53 @@ class Robot:
             else:
                 self._set(jet, state="hidden")
 
-        # legs and feet: a walking step while it moves
+        # legs and feet: a walking step while it moves or dances, splayed out when it sits
         for i, (leg, foot) in enumerate(zip(self.i_legs, self.i_feet)):
             side = -1 if i == 0 else 1
             ph = self.walk_phase + (0 if i == 0 else math.pi)
-            sx = math.sin(ph) * 9 * self.moving
-            lift = max(0.0, math.cos(ph)) * 6 * self.moving
-            hip = (X(side * 9 + lean * 0.4), up - 36)
-            fx, fy = X(side * 9 + sx), FEET_Y - 5 - lift
+            sx = math.sin(ph) * 9 * stepping
+            up_foot = max(0.0, math.cos(ph)) * 6 * stepping
+            hip = (X(side * 9 + lean * 0.4) + sway, up - 36)
+            fx = X(side * 9 + sx) + sway * 0.4 + side * f * 13 * self.sit
+            fy = ground - 5 - up_foot + 2 * self.sit
             c.coords(leg, *hip, fx, fy)
             self._set(leg, fill=SHELL_HI)
             c.coords(foot, fx - 7, fy - 3, fx + 7, fy + 4)
             self._set(foot, fill=mix(SHELL_HI, col, 0.25))
 
-        # arms: swing while walking, point at the spot, or tap away while typing
+        # arms: swing while walking, point at the spot, tap while typing, wave, dance...
         typing = now < self.type_until
         pointing = self.point_at is not None and now < self.point_until
         swing = math.sin(self.walk_phase) * 0.55 * self.moving
         for front in (False, True):
             side = 1 if front else -1
-            sh = (X(side * 21 + lean), up - 66)
+            sh = (X(side * 21 + lean) + sway, up - 66)
+            a = None  # arm angle in the robot's own frame: 0 = forward/outward, pi/2 = down
             if typing:
                 a = 0.55 + 0.25 * math.sin(t * 22 + (0 if front else math.pi))
-                vx, vy = math.cos(a) * side * f, math.sin(a)
             elif pointing and front:
                 px, py = self.point_at
                 lx = px - (self.fx - CX)  # the spot in canvas coordinates
                 ly = py - (self.fy - FEET_Y)
                 d = math.hypot(lx - sh[0], ly - sh[1]) or 1
                 vx, vy = (lx - sh[0]) / d, (ly - sh[1]) / d
-            else:
+            elif anim == "dance":
+                a = -0.5 - 0.7 * math.sin(t * 7 + (0 if front else math.pi))
+            elif anim == "wave" and front:
+                a = -1.25 + 0.45 * math.sin(t * 14)
+            elif anim in ("surprise", "alert"):
+                a = -1.2 + 0.15 * math.sin(t * 20 + side)
+            elif anim == "hop":
+                a = -0.3
+            elif anim == "sad":
+                a = math.pi / 2 + 0.05
+            elif self.sit > 0.5:
+                a = math.pi / 2 - 0.75  # hands on its lap
+            if a is None and not (pointing and front):
                 a = math.pi / 2 - 0.18 + (swing if front else -swing)
+                vx, vy = math.cos(a) * side * f + 0.25 * side * f, math.sin(a)
+            elif a is not None:
                 vx, vy = math.cos(a) * side * f, math.sin(a)
-                vx += 0.25 * side * f
             length = 26 if (pointing and front) else 22
             hx, hy = sh[0] + vx * length, sh[1] + vy * length
             arm, hand = (self.i_arm, self.i_hand) if front else (self.i_arm_back, self.i_hand_back)
@@ -509,18 +623,19 @@ class Robot:
             self._set(hand, fill=mix(SHELL_HI, col, 0.8 if (pointing and front) else 0.3))
 
         # body
-        bx = X(lean)
+        bx = X(lean) + sway
         c.coords(self.i_body, *rounded(bx - 21, up - 75, bx + 21, up - 32, 13))
         self._set(self.i_body, fill=SHELL, outline=mix(SHELL, col, 0.55))
         c.coords(self.i_belt, bx - 17, up - 39, bx + 17, up - 39)
         self._set(self.i_belt, fill=mix(SHELL, col, 0.3))
-        breathe = 1 + 0.08 * math.sin(t * 2 * math.pi * (0.25 if mood in ("idle", "watching") else 0.9))
+        hz = 0.12 if asleep else 0.25 if mood in ("idle", "watching") else 0.9
+        breathe = 1 + 0.08 * math.sin(t * 2 * math.pi * hz)
         for i, item in enumerate(self.i_core):
             r = (9.5 - i * 3) * breathe
             c.coords(item, bx - r, up - 56 - r, bx + r, up - 56 + r)
             self._set(item, fill=mix(mix(SHELL, col, 0.5 + i * 0.25), "#ffffff", i * 0.25))
         for i, item in enumerate(self.i_ripples):
-            if mood == "speaking":
+            if mood == "speaking" or anim == "dance":
                 age = (t * 0.9 + i * 0.5) % 1.0
                 r = 10 + 22 * age
                 c.coords(item, bx - r, up - 56 - r, bx + r, up - 56 + r)
@@ -528,10 +643,10 @@ class Robot:
             else:
                 self._set(item, state="hidden")
 
-        # head
-        hx = X(lean * 1.6)
-        hy = up - 101
-        c.coords(self.i_neck, hx - 6, hy + 18, hx + 6, up - 74)
+        # head (tilts its "chin" down when sad or asleep, bobs to the beat when dancing)
+        hx = X(lean * 1.6) + sway * 1.3
+        hy = up - 101 + droop
+        c.coords(self.i_neck, hx - 6, hy + 18 - droop, hx + 6, up - 74)
         self._set(self.i_neck, fill=SHELL_HI)
         for i, bolt in enumerate(self.i_bolts):
             s = -1 if i == 0 else 1
@@ -542,41 +657,59 @@ class Robot:
         c.coords(self.i_visor, *rounded(hx - 21, hy - 13, hx + 21, hy + 13, 11))
         self._set(self.i_visor, fill=VISOR, outline=mix(VISOR, col, 0.45))
 
-        # eyes: look around, blink, squint happily while talking
+        # eyes: look around, blink, squint happily, go wide, droop, or close to sleep
+        ew = 4.0
         if now > self.blink_at:
             if now > self.blink_at + 0.13:
                 self.blink_at = now + self.rnd.uniform(2.5, 6.0)
             eye_h = 1.0
+        elif asleep:
+            eye_h = 1.0
+        elif anim in ("dance", "hop", "wave"):
+            eye_h = 2.2  # happy squint
+        elif anim in ("surprise", "alert"):
+            eye_h, ew = 8.0, 5.5
+        elif anim == "sad":
+            eye_h = 3.0
+        elif bored:
+            eye_h = 3.5  # heavy eyelids
+        elif mood == "speaking":
+            eye_h = 4.0 + 1.5 * math.sin(t * 9)
         else:
-            eye_h = 7.0 if mood != "speaking" else 4.0 + 1.5 * math.sin(t * 9)
+            eye_h = 7.0
         eye_col = mix(col, "#ffffff", 0.35)
         for i, eye in enumerate(self.i_eyes):
             s = -1 if i == 0 else 1
             ex, ey = hx + s * 9 + gx * 4 * f, hy + gy * 3
-            c.coords(eye, *rounded(ex - 4, ey - eye_h, ex + 4, ey + eye_h, 3.5))
+            if anim in ("dance", "hop", "wave"):
+                ey -= 1.5
+            c.coords(eye, *rounded(ex - ew, ey - eye_h, ex + ew, ey + eye_h, min(3.5, eye_h)))
             self._set(eye, fill=eye_col, outline=eye_col)
-        if mood == "watching":
+        if mood == "watching" and not asleep:
             sx = hx + 17 * math.sin(t * 2.2)
             c.coords(self.i_scan, sx, hy - 10, sx, hy + 10)
             self._set(self.i_scan, fill=mix(VISOR, col, 0.8), state="normal")
         else:
             self._set(self.i_scan, state="hidden")
 
-        # antenna
-        sway = math.sin(t * 1.7) * 2 + lean * 1.5 * f
-        c.coords(self.i_antenna, hx, hy - 21, hx + 3 * f + sway, hy - 34)
+        # antenna (droops when sad or asleep, springs while dancing)
+        sway_a = math.sin(t * (9 if anim == "dance" else 1.7)) * (5 if anim == "dance" else 2) + lean * 1.5 * f
+        bend = 5 * f if (anim == "sad" or asleep) else 0
+        c.coords(self.i_antenna, hx, hy - 21, hx + 3 * f + sway_a + bend, hy - 34 + abs(bend) * 0.6)
         self._set(self.i_antenna, fill=SHELL_HI)
-        pulse = 0.5 + 0.5 * math.sin(t * (8 if mood in ("thinking", "working") else 2.5))
+        pulse = 0.5 + 0.5 * math.sin(t * (8 if mood in ("thinking", "working") or anim == "dance" else 2.5))
+        if asleep:
+            pulse *= 0.3
         r = 3.5 + pulse
-        tx, ty = hx + 3 * f + sway, hy - 37
+        tx, ty = hx + 3 * f + sway_a + bend, hy - 37 + abs(bend) * 0.6
         c.coords(self.i_tip, tx - r, ty - r, tx + r, ty + r)
         self._set(self.i_tip, fill=mix(mix(SHELL, col, 0.6), "#ffffff", 0.5 * pulse))
 
         # thinking: three dots over its head
         for i, dot in enumerate(self.i_dots):
             if mood == "thinking":
-                lift = max(0.0, math.sin(t * 6 - i * 0.7)) * 4
-                dx, dy = hx + 16 + i * 9, hy - 40 - lift - i * 3
+                rise = max(0.0, math.sin(t * 6 - i * 0.7)) * 4
+                dx, dy = hx + 16 + i * 9, hy - 40 - rise - i * 3
                 c.coords(dot, dx - 2.5, dy - 2.5, dx + 2.5, dy + 2.5)
                 self._set(dot, fill=mix(col, "#ffffff", 0.3), state="normal")
             else:
@@ -594,6 +727,32 @@ class Robot:
             else:
                 self._set(spark, state="hidden")
 
+        # dancing: music notes float up
+        for i, note in enumerate(self.i_notes):
+            if anim == "dance":
+                age = (t * 0.8 + i * 0.5) % 1.0
+                nx = hx + (30 if i == 0 else -30) + 4 * math.sin(t * 5 + i)
+                c.coords(note, nx, hy - 10 - age * 34)
+                self._set(note, fill=mix(DARK, mix(col, "#ffffff", 0.3), 1 - age * 0.8), state="normal")
+            else:
+                self._set(note, state="hidden")
+
+        # dozing: z z z drift up and away
+        for i, z in enumerate(self.i_zs):
+            if asleep:
+                age = (t * 0.35 + i / 3) % 1.0
+                c.coords(z, hx + 18 + age * 22, hy - 22 - age * 34)
+                self._set(z, fill=mix(DARK, mix(col, "#ffffff", 0.4), 1 - age), state="normal")
+            else:
+                self._set(z, state="hidden")
+
+        # something to say (or it got picked up): "!"
+        if anim in ("alert", "surprise"):
+            c.coords(self.i_bang, hx + 22 * f, hy - 34 - 3 * abs(math.sin(t * 10)))
+            self._set(self.i_bang, fill=mix(col, "#ffffff", 0.4), state="normal")
+        else:
+            self._set(self.i_bang, state="hidden")
+
     def _tick(self) -> None:
         try:
             if self.win.winfo_viewable():
@@ -601,7 +760,8 @@ class Robot:
         except tk.TclError:
             return  # the robot was closed
         busy = self.path or self.current_mood() not in ("idle", "watching") or self.moving > 0 \
-            or time.monotonic() < max(self.type_until, self.point_until)
+            or time.monotonic() < max(self.type_until, self.point_until) or self._playing() \
+            or 0.01 < self.sit < 0.99
         self.win.after(16 if self.path else 33 if busy else 50, self._tick)
 
     # ---- mouse ----------------------------------------------------------------------------------
@@ -615,6 +775,9 @@ class Robot:
             return
         x, y = e.x_root - self._press[0], e.y_root - self._press[1]
         if abs(x - self.fx) + abs(y - self.fy) > 2:
+            if not self._dragged:
+                self.anim = ("surprise", time.monotonic(), 3600)  # until it's put down
+                self.last_active = time.monotonic()
             self._dragged = True
             self.path = None
         self.fx = min(max(x, CX), self.sw - (W - CX))
@@ -625,12 +788,14 @@ class Robot:
         if self._dragged:
             self.home = (self.fx, self.fy)
             self.on_moved(*self._win_xy())
+            self.anim = ("hop", time.monotonic(), REACTIONS["hop"])  # lands with a bounce
         else:
             self.root.after(250, self._single_click)  # wait to see if it's a double-click
         self._press = None
 
     def _single_click(self) -> None:
         if not self._dragged:
+            self.react("hop")
             self.actions["ask"]()
 
     def _menu(self, e) -> None:

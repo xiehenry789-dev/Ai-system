@@ -596,8 +596,8 @@ class JarvisApp:
                     if self._busy():
                         self.status.config(text=item[1])
                         if self.bar_var.get() and self.root.state() in ("iconic", "withdrawn"):
-                            if self.is_bar() and self.orb.win.winfo_viewable():
-                                pass  # the bar shows it
+                            if (self.is_bar() or self.is_robot()) and self.orb.win.winfo_viewable():
+                                pass  # the bar shows it; the robot shows it by walking there
                             elif self.orb and self.orb.win.winfo_viewable():
                                 self.bubble.show(item[1], self.orb.box(), color="#fbbf24")
                             else:
@@ -610,6 +610,8 @@ class JarvisApp:
                     if self.root.focus_displayof() is None:
                         self.root.title(f"{APP_NAME} • new comment")
                     if self.orb and not self._busy():
+                        if self.is_robot():
+                            self.orb.react("alert")
                         self.bubble.show(item[1], self.orb.box(), seconds=20, color=WATCH)
                 elif kind == "report":
                     self._write("JARVIS: ", "name")
@@ -630,6 +632,8 @@ class JarvisApp:
                 elif kind == "robot":  # an action is about to happen: the robot shows it
                     self._robot_act(*item[1:])
                 elif kind == "files":
+                    if self.is_robot():
+                        self.orb.react("hop")
                     self.add_attachments(item[1])
                 elif kind == "side_note":
                     self._write(item[1] + "\n", "note")
@@ -692,7 +696,7 @@ class JarvisApp:
         self.reply = []
         if self.orb:
             self.orb.set_state("working")
-            if quick and not self.is_bar():
+            if quick and not self.is_bar() and not self.is_robot():
                 self.bubble.show("On it…", self.orb.box(), color="#fbbf24")
             elif quick:
                 self.bubble.hide()
@@ -763,12 +767,13 @@ class JarvisApp:
 
             if self.is_robot():  # the robot walks back to its spot first, then answers
                 self.bubble.hide()
-                orb.go_home(tell)
+                orb.go_home(lambda: (self._robot_feel(orb, outcome), tell()))
             else:
                 tell()
         else:
             if self.is_robot():
-                self.orb.go_home()
+                robot = self.orb
+                robot.go_home(lambda: self._robot_feel(robot, outcome))
             self.bubble.hide()
             self._show()
         if outcome:
@@ -1176,6 +1181,11 @@ class JarvisApp:
         self.events.put(("robot", kind, x, y, arrived))
         if kind in ("click", "drag", "move", "scroll"):
             arrived.wait(2.5)
+
+    def _robot_feel(self, robot, outcome: str | None) -> None:
+        """At the end of a task: a happy dance when it went well, a sad droop when it didn't."""
+        if self.orb is robot:
+            robot.react("sad" if outcome else "dance")
 
     def _robot_act(self, kind: str, x: int | None, y: int | None, arrived: threading.Event) -> None:
         robot = self.orb
