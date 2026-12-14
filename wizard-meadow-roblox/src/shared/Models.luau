@@ -1120,7 +1120,7 @@ Models.Rigs = {
 	} },
 	["frostwolf"] = { base = "wolf", group = "Monsters", parts = {
 		{ name = "root", mesh = nil, count = 11, parent = nil, side = 0, joint = CFrame.new(0, 0, 0, 0, 0, 0, 1) },
-		{ name = "head", mesh = nil, count = 17, parent = "root", side = 0, joint = CFrame.new(0, 2.41, 1.94, 0, 0, 0, 1) },
+		{ name = "head", mesh = nil, count = 26, parent = "root", side = 0, joint = CFrame.new(0, 2.41, 1.94, 0, 0, 0, 1) },
 		{ name = "legL", mesh = nil, count = 7, parent = "root", side = -1, joint = CFrame.new(-0.504, 1.743, 1.146, 0, 0, 0, 1) },
 		{ name = "legR", mesh = nil, count = 7, parent = "root", side = 1, joint = CFrame.new(0.504, 1.743, 1.146, 0, 0, 0, 1) },
 		{ name = "armL", mesh = nil, count = 7, parent = "root", side = -1, joint = CFrame.new(-0.504, 1.743, -1.234, 0, 0, 0, 1) },
@@ -1164,7 +1164,7 @@ Models.Rigs = {
 	} },
 	["fireimp"] = { base = "salamander", group = "Monsters", parts = {
 		{ name = "root", mesh = nil, count = 4, parent = nil, side = 0, joint = CFrame.new(0, 0, 0, 0, 0, 0, 1) },
-		{ name = "head", mesh = nil, count = 16, parent = "root", side = 0, joint = CFrame.new(0, 1.962, 1.731, 0, 0, 0, 1) },
+		{ name = "head", mesh = nil, count = 25, parent = "root", side = 0, joint = CFrame.new(0, 1.962, 1.731, 0, 0, 0, 1) },
 		{ name = "legL", mesh = nil, count = 7, parent = "root", side = -1, joint = CFrame.new(-0.661, 1.367, 1.023, 0, 0, 0, 1) },
 		{ name = "legR", mesh = nil, count = 7, parent = "root", side = 1, joint = CFrame.new(0.661, 1.367, 1.023, 0, 0, 0, 1) },
 		{ name = "armL", mesh = nil, count = 7, parent = "root", side = -1, joint = CFrame.new(-0.661, 1.367, -1.102, 0, 0, 0, 1) },
@@ -1184,7 +1184,7 @@ Models.Rigs = {
 	} },
 	["bog"] = { base = "gator", group = "Monsters", parts = {
 		{ name = "root", mesh = nil, count = 11, parent = nil, side = 0, joint = CFrame.new(0, 0, 0, 0, 0, 0, 1) },
-		{ name = "head", mesh = nil, count = 11, parent = "root", side = 0, joint = CFrame.new(0, 1.957, 2.484, 0, 0, 0, 1) },
+		{ name = "head", mesh = nil, count = 20, parent = "root", side = 0, joint = CFrame.new(0, 1.957, 2.484, 0, 0, 0, 1) },
 		{ name = "legL", mesh = nil, count = 7, parent = "root", side = -1, joint = CFrame.new(-0.963, 1.301, 1.468, 0, 0, 0, 1) },
 		{ name = "legR", mesh = nil, count = 7, parent = "root", side = 1, joint = CFrame.new(0.963, 1.301, 1.468, 0, 0, 0, 1) },
 		{ name = "armL", mesh = nil, count = 7, parent = "root", side = -1, joint = CFrame.new(-0.963, 1.301, -1.581, 0, 0, 0, 1) },
@@ -1227,7 +1227,7 @@ Models.Rigs = {
 	} },
 	["basilisk"] = { base = "basilisk", group = "Monsters", parts = {
 		{ name = "root", mesh = nil, count = 10, parent = nil, side = 0, joint = CFrame.new(0, 0, 0, 0, 0, 0, 1) },
-		{ name = "head", mesh = nil, count = 14, parent = "root", side = 0, joint = CFrame.new(0, 1.835, 1.619, 0, 0, 0, 1) },
+		{ name = "head", mesh = nil, count = 23, parent = "root", side = 0, joint = CFrame.new(0, 1.835, 1.619, 0, 0, 0, 1) },
 		{ name = "legL", mesh = nil, count = 7, parent = "root", side = -1, joint = CFrame.new(-0.618, 1.279, 0.957, 0, 0, 0, 1) },
 		{ name = "legR", mesh = nil, count = 7, parent = "root", side = 1, joint = CFrame.new(0.618, 1.279, 0.957, 0, 0, 0, 1) },
 		{ name = "armL", mesh = nil, count = 7, parent = "root", side = -1, joint = CFrame.new(-0.618, 1.279, -1.03, 0, 0, 0, 1) },
@@ -1239,7 +1239,7 @@ Models.Rigs = {
 	} },
 	["stalker"] = { base = "panther", group = "Monsters", parts = {
 		{ name = "root", mesh = nil, count = 4, parent = nil, side = 0, joint = CFrame.new(0, 0, 0, 0, 0, 0, 1) },
-		{ name = "head", mesh = nil, count = 15, parent = "root", side = 0, joint = CFrame.new(0, 2.708, 2.117, 0, 0, 0, 1) },
+		{ name = "head", mesh = nil, count = 24, parent = "root", side = 0, joint = CFrame.new(0, 2.708, 2.117, 0, 0, 0, 1) },
 		{ name = "legL", mesh = nil, count = 7, parent = "root", side = -1, joint = CFrame.new(-0.55, 1.98, 1.251, 0, 0, 0, 1) },
 		{ name = "legR", mesh = nil, count = 7, parent = "root", side = 1, joint = CFrame.new(0.55, 1.98, 1.251, 0, 0, 0, 1) },
 		{ name = "armL", mesh = nil, count = 7, parent = "root", side = -1, joint = CFrame.new(-0.55, 1.98, -1.347, 0, 0, 0, 1) },
@@ -1272,7 +1272,7 @@ Models.Rigs = {
 	} },
 	["skeleton"] = { base = "skknight", group = "Monsters", parts = {
 		{ name = "root", mesh = nil, count = 8, parent = nil, side = 0, joint = CFrame.new(0, 0, 0, 0, 0, 0, 1) },
-		{ name = "head", mesh = nil, count = 5, parent = "root", side = 0, joint = CFrame.new(0, 2.992, 0.263, 0, 0, 0, 1) },
+		{ name = "head", mesh = nil, count = 14, parent = "root", side = 0, joint = CFrame.new(0, 2.992, 0.263, 0, 0, 0, 1) },
 		{ name = "armL", mesh = nil, count = 6, parent = "root", side = -1, joint = CFrame.new(-0.987, 2.992, 0, 0, 0, 0, 1) },
 		{ name = "armR", mesh = nil, count = 5, parent = "root", side = 1, joint = CFrame.new(0.987, 2.992, 0, 0, 0, 0, 1) },
 		{ name = "legL", mesh = nil, count = 2, parent = "root", side = -1, joint = CFrame.new(-0.402, 1.396, 0, 0, 0, 0, 1) },
@@ -1357,7 +1357,7 @@ Models.Rigs = {
 	} },
 	["lavahound"] = { base = "wyvern", group = "Monsters", parts = {
 		{ name = "root", mesh = nil, count = 9, parent = nil, side = 0, joint = CFrame.new(0, 0, 0, 0, 0, 0, 1) },
-		{ name = "head", mesh = nil, count = 17, parent = "root", side = 0, joint = CFrame.new(0, 2.722, 2.19, 0, 0, 0, 1) },
+		{ name = "head", mesh = nil, count = 26, parent = "root", side = 0, joint = CFrame.new(0, 2.722, 2.19, 0, 0, 0, 1) },
 		{ name = "legL", mesh = nil, count = 7, parent = "root", side = -1, joint = CFrame.new(-0.569, 1.969, 1.294, 0, 0, 0, 1) },
 		{ name = "legR", mesh = nil, count = 7, parent = "root", side = 1, joint = CFrame.new(0.569, 1.969, 1.294, 0, 0, 0, 1) },
 		{ name = "armL", mesh = nil, count = 7, parent = "root", side = -1, joint = CFrame.new(-0.569, 1.969, -1.394, 0, 0, 0, 1) },
@@ -1503,7 +1503,7 @@ Models.Rigs = {
 	} },
 	["g_rimefang"] = { base = "wolf", group = "Monsters", parts = {
 		{ name = "root", mesh = nil, count = 16, parent = nil, side = 0, joint = CFrame.new(0, 0, 0, 0, 0, 0, 1) },
-		{ name = "head", mesh = nil, count = 15, parent = "root", side = 0, joint = CFrame.new(0, 7.562, 5.682, 0, 0, 0, 1) },
+		{ name = "head", mesh = nil, count = 24, parent = "root", side = 0, joint = CFrame.new(0, 7.562, 5.682, 0, 0, 0, 1) },
 		{ name = "legL", mesh = nil, count = 7, parent = "root", side = -1, joint = CFrame.new(-1.697, 5.316, 3.358, 0, 0, 0, 1) },
 		{ name = "legR", mesh = nil, count = 7, parent = "root", side = 1, joint = CFrame.new(1.697, 5.316, 3.358, 0, 0, 0, 1) },
 		{ name = "armL", mesh = nil, count = 7, parent = "root", side = -1, joint = CFrame.new(-1.697, 5.316, -3.616, 0, 0, 0, 1) },
@@ -1514,7 +1514,7 @@ Models.Rigs = {
 	} },
 	["g_pyraxis"] = { base = "salamander", group = "Monsters", parts = {
 		{ name = "root", mesh = nil, count = 10, parent = nil, side = 0, joint = CFrame.new(0, 0, 0, 0, 0, 0, 1) },
-		{ name = "head", mesh = nil, count = 13, parent = "root", side = 0, joint = CFrame.new(0, 6.468, 5.17, 0, 0, 0, 1) },
+		{ name = "head", mesh = nil, count = 22, parent = "root", side = 0, joint = CFrame.new(0, 6.468, 5.17, 0, 0, 0, 1) },
 		{ name = "legL", mesh = nil, count = 7, parent = "root", side = -1, joint = CFrame.new(-2.369, 4.336, 3.055, 0, 0, 0, 1) },
 		{ name = "legR", mesh = nil, count = 7, parent = "root", side = 1, joint = CFrame.new(2.369, 4.336, 3.055, 0, 0, 0, 1) },
 		{ name = "armL", mesh = nil, count = 7, parent = "root", side = -1, joint = CFrame.new(-2.369, 4.336, -3.29, 0, 0, 0, 1) },
@@ -1538,7 +1538,7 @@ Models.Rigs = {
 	} },
 	["g_mothermire"] = { base = "gator", group = "Monsters", parts = {
 		{ name = "root", mesh = nil, count = 11, parent = nil, side = 0, joint = CFrame.new(0, 0, 0, 0, 0, 0, 1) },
-		{ name = "head", mesh = nil, count = 11, parent = "root", side = 0, joint = CFrame.new(0, 4.949, 6.28, 0, 0, 0, 1) },
+		{ name = "head", mesh = nil, count = 20, parent = "root", side = 0, joint = CFrame.new(0, 4.949, 6.28, 0, 0, 0, 1) },
 		{ name = "legL", mesh = nil, count = 7, parent = "root", side = -1, joint = CFrame.new(-2.638, 3.289, 3.711, 0, 0, 0, 1) },
 		{ name = "legR", mesh = nil, count = 7, parent = "root", side = 1, joint = CFrame.new(2.638, 3.289, 3.711, 0, 0, 0, 1) },
 		{ name = "armL", mesh = nil, count = 7, parent = "root", side = -1, joint = CFrame.new(-2.638, 3.289, -3.996, 0, 0, 0, 1) },
@@ -1574,7 +1574,7 @@ Models.Rigs = {
 	} },
 	["g_bonetyrant"] = { base = "skknight", group = "Monsters", parts = {
 		{ name = "root", mesh = nil, count = 8, parent = nil, side = 0, joint = CFrame.new(0, 0, 0, 0, 0, 0, 1) },
-		{ name = "head", mesh = nil, count = 7, parent = "root", side = 0, joint = CFrame.new(0, 6.918, 0.837, 0, 0, 0, 1) },
+		{ name = "head", mesh = nil, count = 16, parent = "root", side = 0, joint = CFrame.new(0, 6.918, 0.837, 0, 0, 0, 1) },
 		{ name = "armL", mesh = nil, count = 4, parent = "root", side = -1, joint = CFrame.new(-3.139, 6.918, 0, 0, 0, 0, 1) },
 		{ name = "armR", mesh = nil, count = 5, parent = "root", side = 1, joint = CFrame.new(3.139, 6.918, 0, 0, 0, 0, 1) },
 		{ name = "legL", mesh = nil, count = 2, parent = "root", side = -1, joint = CFrame.new(-1.279, 3.229, 0, 0, 0, 0, 1) },
@@ -1595,7 +1595,7 @@ Models.Rigs = {
 	} },
 	["g_ashmaw"] = { base = "wyvern", group = "Monsters", parts = {
 		{ name = "root", mesh = nil, count = 10, parent = nil, side = 0, joint = CFrame.new(0, 0, 0, 0, 0, 0, 1) },
-		{ name = "head", mesh = nil, count = 17, parent = "root", side = 0, joint = CFrame.new(0, 6.591, 4.846, 0, 0, 0, 1) },
+		{ name = "head", mesh = nil, count = 26, parent = "root", side = 0, joint = CFrame.new(0, 6.591, 4.846, 0, 0, 0, 1) },
 		{ name = "legL", mesh = nil, count = 7, parent = "root", side = -1, joint = CFrame.new(-1.51, 4.593, 2.863, 0, 0, 0, 1) },
 		{ name = "legR", mesh = nil, count = 7, parent = "root", side = 1, joint = CFrame.new(1.51, 4.593, 2.863, 0, 0, 0, 1) },
 		{ name = "armL", mesh = nil, count = 7, parent = "root", side = -1, joint = CFrame.new(-1.51, 4.593, -3.084, 0, 0, 0, 1) },

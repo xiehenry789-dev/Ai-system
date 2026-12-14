@@ -97,7 +97,11 @@ module.exports = function (T) {
     } else if (sn > 0) {
       R.add('head', 'ball', [hs * 0.62, hs * 0.45, hs * sn * 1.3], [0, -hs * 0.1, hs * (0.5 + sn * 0.45)], belly);
       R.add('head', 'ball', [hs * 0.22, hs * 0.16, hs * 0.16], [0, hs * 0.08, hs * (0.55 + sn * 1.05)], INK);
-      if (o.fangs !== false) for (const sx of [-1, 1]) R.add('head', 'cone', [hs * 0.1, hs * 0.2, hs * 0.1], [sx * hs * 0.16, -hs * 0.32, hs * (0.55 + sn * 0.75)], IVORY, { d: -1 });
+      R.add('head', 'box', [hs * 0.56, hs * 0.05, hs * sn * 0.9], [0, -hs * 0.27, hs * (0.48 + sn * 0.5)], dark(c, 0.6), { h: 1 });
+      if (o.fangs !== false) {
+        for (const sx of [-1, 1]) R.add('head', 'cone', [hs * 0.11, hs * 0.24, hs * 0.11], [sx * hs * 0.17, -hs * 0.33, hs * (0.55 + sn * 0.75)], IVORY, { d: -1 });
+        for (let i = 0; i < 4; i++) for (const sx of [-1, 1]) R.add('head', 'cone', [hs * 0.06, hs * 0.1, hs * 0.06], [sx * hs * 0.25, -hs * 0.3, hs * (0.45 + sn * 0.12 * i)], IVORY, { d: -1 });
+      }
     }
     eyes(R, 'head', hs * 0.28, hs * 0.22, hs * 0.56, hs * (o.eye || 0.36), o.pupil, { skin: c, mask: o.mask, glow: o.glowEyes });
     if (o.ears === 'pointy') for (const sx of [-1, 1]) {
@@ -215,6 +219,12 @@ module.exports = function (T) {
     } else if (o.glowEyes) eyes(R, 'head', hs * 0.2, hs * 0.55, hs * 0.5, hs * 0.2, null, { glow: o.glowEyes });
     if (o.tusks) for (const sx of [-1, 1]) R.add('head', 'cone', [hs * 0.14, hs * 0.3, hs * 0.14], [sx * hs * 0.25, hs * 0.18, hs * 0.42], IVORY);
     if (o.jaw) R.add('head', 'box', [hs * 0.7, hs * 0.22, hs * 0.4], [0, hs * 0.05, hs * 0.3], o.jaw);
+    if (o.skull) {
+      R.add('head', 'box', [hs * 0.62, hs * 0.3, hs * 0.55], [0, hs * 0.02, hs * 0.18], o.skin || c);
+      for (const sx of [-1, 1]) R.add('head', 'ball', [hs * 0.3, hs * 0.26, hs * 0.2], [sx * hs * 0.2, hs * 0.5, hs * 0.38], INK, { h: 1 });
+      R.add('head', 'ball', [hs * 0.12, hs * 0.14, hs * 0.1], [0, hs * 0.3, hs * 0.47], INK, { h: 1 });
+      for (let i = -2; i <= 2; i++) R.add('head', 'box', [hs * 0.08, hs * 0.1, hs * 0.06], [i * hs * 0.1, hs * 0.13, hs * 0.46], IVORY, { h: 1 });
+    }
     if (o.horns) horns(R, 'head', hs * 0.33, hs * 0.75, 0, hs * o.horns, o.hornC || IVORY, 10, 35);
     if (o.ears) for (const sx of [-1, 1]) R.add('head', 'cone', [hs * 0.22, hs * 0.6, hs * 0.12], [sx * hs * 0.6, hs * 0.55, 0], o.skin || c, { r: [0, 0, -sx * 70] });
     // arms: big forearms and fists
@@ -432,8 +442,8 @@ module.exports = function (T) {
     archer: () => biped({ c: C(120, 160, 80), skin: C(120, 160, 80), acc: C(90, 64, 44), belly: C(160, 120, 80), ears: true, legC: C(90, 64, 44), armour: C(110, 80, 50), bow: C(140, 96, 50), height: 4.5, head: 0.32, eye: 0.34, base: 'archer' }),
     raider: () => biped({ c: C(170, 120, 90), skin: C(220, 170, 130), acc: C(80, 60, 50), armour: C(130, 50, 46), legC: C(70, 56, 50), sword: C(200, 200, 210), height: 5.5, head: 0.28, brow: true, base: 'bandit' }),
     g_kharr: () => biped({ c: C(180, 120, 80), skin: C(210, 160, 120), acc: C(70, 50, 40), armour: C(160, 40, 40), legC: C(60, 46, 40), sword: C(220, 220, 230), height: 7, head: 0.27, horns: 0.7, bulk: 1.25, brow: true, base: 'bandit' }),
-    skeleton: () => biped({ c: C(236, 230, 214), skin: C(240, 236, 222), acc: C(150, 146, 136), belly: C(200, 194, 180), ribs: C(250, 246, 236), armour: C(110, 116, 130), legC: C(220, 214, 200), glowEyes: C(120, 220, 255), sword: C(180, 186, 200), shield: C(150, 110, 60), bulk: 0.8, base: 'skknight' }),
-    g_bonetyrant: () => biped({ c: C(230, 222, 200), skin: C(236, 230, 214), acc: C(140, 130, 116), ribs: C(250, 246, 236), armour: C(90, 70, 110), legC: C(214, 206, 190), glowEyes: C(170, 120, 255), sword: C(170, 150, 200), horns: 1.0, bulk: 1.1, height: 9, base: 'skknight' }),
+    skeleton: () => biped({ c: C(236, 230, 214), skin: C(240, 236, 222), acc: C(150, 146, 136), belly: C(200, 194, 180), ribs: C(250, 246, 236), skull: true, armour: C(110, 116, 130), legC: C(220, 214, 200), glowEyes: C(120, 220, 255), sword: C(180, 186, 200), shield: C(150, 110, 60), bulk: 0.8, base: 'skknight' }),
+    g_bonetyrant: () => biped({ c: C(230, 222, 200), skin: C(236, 230, 214), acc: C(140, 130, 116), ribs: C(250, 246, 236), skull: true, armour: C(90, 70, 110), legC: C(214, 206, 190), glowEyes: C(170, 120, 255), sword: C(170, 150, 200), horns: 1.0, bulk: 1.1, height: 9, base: 'skknight' }),
     mummy: () => biped({ c: C(220, 204, 166), skin: C(220, 204, 166), acc: C(150, 130, 100), wraps: C(200, 184, 146), legC: C(200, 184, 146), glowEyes: C(120, 255, 170), bulk: 0.9, base: 'mummy' }),
     oakheart: () => biped({ c: C(120, 84, 52), skin: C(120, 84, 52), acc: C(80, 56, 36), belly: C(160, 120, 80), canopy: C(90, 170, 70), legC: C(100, 70, 44), hand: C(100, 70, 44), moss: C(110, 180, 80), fist: 1.2, bulk: 1.15, height: 9, base: 'treant' }),
     g_thornwood: () => biped({ c: C(100, 70, 46), skin: C(100, 70, 46), acc: C(64, 44, 30), canopy: C(70, 150, 70), legC: C(84, 58, 38), hand: C(84, 58, 38), backSpikes: true, spikeC: C(150, 200, 80), glowEyes: C(190, 255, 120), fist: 1.3, bulk: 1.3, height: 10, base: 'snapjaw' }),
