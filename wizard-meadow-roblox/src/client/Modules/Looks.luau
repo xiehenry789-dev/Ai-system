@@ -180,8 +180,8 @@ local function shapeParts(sh, scale, hint)
 	local kind, size, cf, color, glow, dir = sh[1], sh[2] * scale, sh[3], sh[4], sh[5], sh[6]
 	cf = CFrame.new(cf.Position * scale) * cf.Rotation
 	local out = {}
-	local function make(props, offset)
-		local p = Instance.new("Part")
+	local function make(props, offset, class)
+		local p = Instance.new(class or "Part")
 		p.Anchored = true
 		p.CanCollide = false
 		p.CanQuery = false
@@ -224,6 +224,9 @@ local function shapeParts(sh, scale, hint)
 			local y = (-h / 2 + h * (i + 0.5) / 3) * up
 			cyl(h / 3 + 0.02, d * (1 - i / 3) * 0.95, cf * CFrame.new(0, y, 0))
 		end
+	elseif kind == "wedge" then
+		-- half of a flat triangle (wing skin): two wedges make any triangle
+		make({ Size = Vector3.new(math.max(size.X, 0.05), math.max(size.Y, 0.05), math.max(size.Z, 0.05)) }, cf, "WedgePart")
 	elseif kind == "gem" then
 		make({ Size = size * 0.62 }, cf * CFrame.Angles(math.pi / 4, 0, math.pi / 4))
 	elseif kind == "ring" then

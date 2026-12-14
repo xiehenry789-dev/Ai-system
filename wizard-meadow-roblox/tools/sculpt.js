@@ -56,7 +56,7 @@
   }
   function isHard(s) {
     if (s.h !== undefined) return !!s.h;
-    if (s.k === 'cone') return true;
+    if (s.k === 'cone' || s.k === 'wedge') return true;
     const big = Math.max(s.s[0], s.s[1], s.s[2]);
     return s.k === 'ring' || big < 0.12;
   }

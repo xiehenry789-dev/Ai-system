@@ -54,6 +54,24 @@ module.exports = function (T) {
     const qq = new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 1, 0), d.normalize());
     R.add(part, (o && o.cone) ? 'cone' : 'cyl', [w, len, w], [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2, (A[2] + B[2]) / 2], c, Object.assign({ qq: [qq.x, qq.y, qq.z, qq.w] }, o || {}));
   }
+  // a flat triangle a-b-c as two Roblox wedges (the classic two-wedge triangle), t thick
+  function tri(R, part, A, B, Cc, t, c) {
+    let a = new T.Vector3(...A), b = new T.Vector3(...B), cc = new T.Vector3(...Cc);
+    const d2 = (u, v) => u.distanceToSquared(v);
+    const ab0 = d2(a, b), ac0 = d2(a, cc), bc0 = d2(b, cc);
+    if (ab0 > ac0 && ab0 > bc0) [a, cc] = [cc, a];
+    else if (ac0 > bc0 && ac0 > ab0) [a, b] = [b, a];
+    const ab = b.clone().sub(a), ac = cc.clone().sub(a), bc = cc.clone().sub(b);
+    const right = ac.clone().cross(ab).normalize(), up = bc.clone().cross(right).normalize(), back = bc.clone().normalize();
+    const h = Math.abs(ab.dot(up));
+    if (h < 1e-4) return;
+    const put = (pos, rt, bk, depth) => {
+      const m = new T.Matrix4().makeBasis(rt, up, bk), qq = new T.Quaternion().setFromRotationMatrix(m);
+      R.add(part, 'wedge', [t, h, Math.abs(depth)], [pos.x, pos.y, pos.z], c, { h: 1, qq: [qq.x, qq.y, qq.z, qq.w] });
+    };
+    put(a.clone().add(b).multiplyScalar(0.5), right, back, ab.dot(back));
+    put(a.clone().add(cc).multiplyScalar(0.5), right.clone().negate(), back.clone().negate(), ac.dot(back));
+  }
   function claws(R, part, x, y, z, w, n, c, size) {
     for (let i = 0; i < n; i++) {
       const cx = x + (n === 1 ? 0 : (i / (n - 1) - 0.5) * w);
@@ -146,42 +164,84 @@ module.exports = function (T) {
       if (o.tailSpikes) R.add(name, 'cone', [w * 0.6, w * 0.9, w * 0.4], [0, w * 0.55, -tl / 2], o.spikeC || acc, { r: [-25, 0, 0] });
       prev = name;
     }
-    if (o.wings) wings(R, 'root', bodyW * 0.45, by + bodyH * 0.35, L * 0.12, H * 1.25, o.wings, o.batWings);
+    if (o.wings) wings(R, 'root', bodyW * 0.45, by + bodyH * 0.35, L * 0.12, H * 1.25, o.wings, o.batWings, o.wingTip);
     return R;
   }
 
-  function wings(R, parent, x, y, z, span, c, bat) {
+  function wings(R, parent, x, y, z, span, c, bat, tip) {
     for (const [name, sx] of [['W0', -1], ['W1', 1]]) {
       R.part(name, parent, [sx * x, y, z]);
+      // the wing is laid out flat, then tilted up from the shoulder (a dihedral) so it reads in 3D
+      const Wq = new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 0, 1), sx * (bat ? 26 : 32) * D2R).multiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), sx * (bat ? 6 : 14) * D2R));
+      const P = (v) => { const r = new T.Vector3(v[0], v[1], v[2]).applyQuaternion(Wq); return [r.x, r.y, r.z]; };
+      const L = (t, A, B) => A.map((v, i) => v + (B[i] - v) * t);
+      // a flat leaf/plate from A to B (wing-local), lying in the wing's plane
+      // hand: the outer part of a feathered wing droops down from the wrist (a gull wing), so the
+      // wing is never one flat sheet seen edge-on
+      let pivot = null, Hq = new T.Quaternion();
+      const plate = (A, B, w, t, col, soft, hand) => {
+        const a = new T.Vector3(...A), b = new T.Vector3(...B), d = b.clone().sub(a), len = d.length();
+        const hq = hand ? Hq : new T.Quaternion();
+        const qq = Wq.clone().multiply(hq).multiply(new T.Quaternion().setFromUnitVectors(new T.Vector3(1, 0, 0), d.normalize()));
+        let m0 = a.add(b).multiplyScalar(0.5);
+        if (hand) m0 = m0.sub(pivot).applyQuaternion(Hq).add(pivot);
+        const m = m0.applyQuaternion(Wq);
+        R.add(name, 'ball', [len * 1.08, t, w], [m.x, m.y, m.z], col, { h: soft ? 0 : 1, qq: [qq.x, qq.y, qq.z, qq.w] });
+      };
+      const X = (v) => [sx * v[0] * span, v[1] * span, v[2] * span];
       if (bat) {
-        // an arm bone out to the wrist, fingers fanning back, skin stretched between them
-        const bone = mix(c, [235, 205, 150], 0.55), wrist = [sx * span * 0.42, span * 0.18, -span * 0.02];
-        seg(R, name, [0, 0, 0], wrist, span * 0.07, bone, { h: 1 });
-        R.add(name, 'ball', [span * 0.09, span * 0.09, span * 0.09], wrist, bone, { h: 1 });
-        R.add(name, 'cone', [span * 0.06, span * 0.14, span * 0.06], [wrist[0] + sx * span * 0.02, wrist[1] + span * 0.08, wrist[2]], IVORY, { h: 1 });
-        const tips = [[0.62, 0.05, -0.18], [0.5, -0.05, -0.38], [0.3, -0.1, -0.45]];
-        let prevTip = null;
-        for (const [tx, ty, tz] of tips) {
-          const tip = [sx * span * tx, span * ty, span * tz];
-          seg(R, name, wrist, tip, span * 0.035, bone, { h: 1 });
-          // the skin: a thin plate from the body, the wrist and this finger
-          const a = prevTip || [0, 0, 0], m = [(wrist[0] + tip[0] + a[0]) / 3, (wrist[1] + tip[1] + a[1]) / 3 - span * 0.02, (wrist[2] + tip[2] + a[2]) / 3];
-          const d = new T.Vector3(tip[0] - a[0], tip[1] - a[1], tip[2] - a[2]);
-          const qq = new T.Quaternion().setFromUnitVectors(new T.Vector3(1, 0, 0), d.clone().normalize());
-          R.add(name, 'ball', [d.length() * 1.05, span * 0.02, span * 0.36], m, c, { h: 1, qq: [qq.x, qq.y, qq.z, qq.w] });
-          prevTip = tip;
+        // leathery: a bony arm up to the wrist, four long fingers, skin panels stretched between them
+        const bone = mix(dark(c, 0.3), [235, 205, 150], 0.3), skin = c, skin2 = light(c, 0.14);
+        const E = X([0.2, 0.12, -0.03]), Wr = X([0.4, 0.24, 0.0]);
+        const tips = [X([0.74, 0.14, -0.12]), X([0.68, 0.0, -0.34]), X([0.52, -0.06, -0.48]), X([0.32, -0.06, -0.5])];
+        const B0 = X([0.06, -0.06, -0.34]);
+        R.add(name, 'ball', [span * 0.15, span * 0.15, span * 0.15], [0, 0, 0], skin);
+        seg(R, name, P([0, 0, 0]), P(E), span * 0.065, bone, { h: 1 });
+        seg(R, name, P(E), P(Wr), span * 0.05, bone, { h: 1 });
+        for (const j of [E, Wr]) R.add(name, 'ball', [span * 0.085, span * 0.085, span * 0.085], P(j), bone, { h: 1 });
+        R.add(name, 'cone', [span * 0.06, span * 0.15, span * 0.06], P(L(1, Wr, X([0.42, 0.33, 0.04]))), IVORY, { h: 1, r: [0, 0, -sx * 20] });
+        for (const t of tips) { seg(R, name, P(Wr), P(t), span * 0.026, bone, { h: 1 }); R.add(name, 'cone', [span * 0.04, span * 0.08, span * 0.04], P(t), IVORY, { h: 1, r: [-90, 0, 0] }); }
+        // skin: a fan of triangles between neighbouring fingers, notched in at the trailing edge
+        const edges = [tips[0], tips[1], tips[2], tips[3], B0], th = span * 0.02;
+        for (let i = 0; i < 4; i++) {
+          const a = edges[i], b2 = edges[i + 1], notch = L(0.16, L(0.5, a, b2), Wr), col = i % 2 ? skin2 : skin;
+          tri(R, name, P(Wr), P(a), P(notch), th, col);
+          tri(R, name, P(Wr), P(notch), P(b2), th, col);
         }
-        R.add(name, 'ball', [span * 0.5, span * 0.02, span * 0.34], [sx * span * 0.2, 0, -span * 0.16], c, { h: 1 });
+        // the inner skin back to the body
+        tri(R, name, P([0, 0, 0]), P(E), P(Wr), th, skin2);
+        tri(R, name, P([0, 0, 0]), P(Wr), P(B0), th, skin2);
       } else {
-        // rows of leaf-shaped feathers: long flight feathers behind, short coverts on top
-        R.add(name, 'ball', [span * 0.5, span * 0.12, span * 0.26], [sx * span * 0.22, span * 0.02, 0], c);
-        for (let i = 0; i < 6; i++) {
-          const len = span * (0.62 - i * 0.05), a = (4 + i * 17) * sx;
-          const q2 = q(0, a, sx * 4);
-          const fx = sx * (span * 0.12 + len * 0.42 * Math.cos(a * D2R)), fz = -len * 0.42 * Math.abs(Math.sin(a * D2R)) - span * 0.04;
-          R.add(name, 'ball', [len, span * 0.025, span * 0.12], [fx, -span * 0.01 * i, fz], i % 2 ? dark(c, 0.12) : c, { h: 1, qq: q2 });
+        // feathered: a soft arm along the leading edge, rows of coverts on top, secondaries hanging
+        // back from the forearm and long primaries fanning out from the hand, with darker tips
+        const tipC = tip || dark(c, 0.3), mid = dark(c, 0.08), cov = light(c, 0.3);
+        const S0 = [0, 0, 0], E = X([0.26, 0.05, 0.02]), Wr = X([0.5, 0.09, -0.01]), Hd = X([0.66, 0.08, -0.06]);
+        pivot = new T.Vector3(...Wr); Hq = new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 0, 1), -sx * 28 * D2R);
+        plate(S0, E, span * 0.17, span * 0.12, c, true);
+        plate(E, Wr, span * 0.14, span * 0.1, c, true);
+        plate(Wr, Hd, span * 0.11, span * 0.08, c, true, true);
+        // primaries: fan from the hand, the outermost nearly in line with the arm
+        for (let i = 0; i < 5; i++) {
+          const base = L(i / 5, Hd, Wr), ang = (62 - i * 10) * D2R, len = span * (0.5 - i * 0.03);
+          const end = [base[0] + sx * Math.sin(ang) * len, base[1] - span * 0.01 * i, base[2] - Math.cos(ang) * len];
+          const yb = span * (0.004 * i);
+          plate([base[0], base[1] - yb, base[2]], [end[0], end[1] - yb, end[2]], span * 0.1, span * 0.026, i % 2 ? mid : c, false, true);
+          plate([L(0.62, base, end)[0], end[1] - yb + span * 0.008, L(0.62, base, end)[2]], [end[0], end[1] - yb + span * 0.008, end[2]], span * 0.085, span * 0.026, tipC, false, true);
         }
-        for (let i = 0; i < 4; i++) R.add(name, 'ball', [span * 0.28, span * 0.03, span * 0.1], [sx * span * (0.12 + i * 0.08), span * 0.04, -span * 0.03 - i * span * 0.02], light(c, 0.4), { h: 1, r: [0, sx * (10 + i * 8), 0] });
+        // secondaries: along the forearm and upper arm, sweeping back
+        for (let i = 0; i < 6; i++) {
+          const base = L(i / 5.5, Wr, S0), ang = (14 - i * 3) * D2R, len = span * (0.44 - i * 0.03);
+          const end = [base[0] + sx * Math.sin(ang) * len, base[1] - span * 0.03, base[2] - Math.cos(ang) * len];
+          const yb = span * 0.006 * (i % 2);
+          plate([base[0], base[1] - yb, base[2]], [end[0], end[1] - yb, end[2]], span * 0.14, span * 0.026, i % 2 ? mid : c);
+          plate([L(0.7, base, end)[0], end[1] - yb + span * 0.008, L(0.7, base, end)[2]], [end[0], end[1] - yb + span * 0.008, end[2]], span * 0.1, span * 0.026, tipC);
+        }
+        // two rows of coverts over the top
+        for (let row = 0; row < 2; row++) for (let i = 0; i < 5; i++) {
+          const base = L(i / 4.5, Wr, S0), len = span * (row ? 0.16 : 0.26);
+          const end = [base[0] + sx * span * 0.03, base[1] + span * (0.035 + row * 0.02), base[2] - len];
+          plate([base[0], base[1] + span * (0.04 + row * 0.02), base[2] + span * 0.02], end, span * 0.15, span * 0.03, row ? cov : light(c, 0.15));
+        }
       }
     }
   }
@@ -278,8 +338,75 @@ module.exports = function (T) {
       if (o.toeClaws) claws(R, name, 0, -legH * 0.9, lw * 1.05, lw * 0.7, 3, IVORY, lw * 0.22);
     }
     if (o.tail) { R.part('tail0', 'root', [0, legH + th * 0.2, -td * 0.45]); R.add('tail0', 'cone', [lw * 0.8, H * 0.35, lw * 0.8], [0, 0, -H * 0.15], c, { r: [-70, 0, 0] }); }
-    if (o.wings) wings(R, 'root', tw * 0.3, ty + th * 0.3, -td * 0.35, H * 0.9, o.wings, o.batWings);
+    if (o.wings) wings(R, 'root', tw * 0.3, ty + th * 0.3, -td * 0.35, H * 0.9, o.wings, o.batWings, o.wingTip);
     if (o.halo) { R.part('halo', 'head', [0, hs * 1.4, 0]); R.add('halo', 'ring', [hs * 1.3, hs * 0.1, hs * 1.3], [0, 0, 0], o.halo, { g: true }); }
+    return R;
+  }
+
+  // ── golems: a hunched boulder of a body, a small head sunk low in front, huge gorilla arms
+  // with armoured bracers and big fists, stumpy legs, loose low-poly rocks and armour plates ──
+  function golem(o) {
+    const R = Rig(o.base || 'golem');
+    const H = o.height || 7, bulk = o.bulk || 1, c = o.c, acc = o.acc || dark(c, 0.35), belly = o.belly || light(c, 0.25);
+    const plate = o.plate || C(84, 112, 168), plateD = dark(plate, 0.3), rockC = [light(c, 0.12), dark(c, 0.15), acc];
+    const legH = H * 0.2, tw = H * 0.46 * bulk, th = H * 0.46, td = H * 0.38 * bulk, ty = legH + th * 0.52;
+    R.part('root', null, [0, 0, 0]);
+    // the body: broad rounded shoulders over a narrower waist, leaning forward
+    R.add('root', 'ball', [tw * 0.9, th, td], [0, ty, 0], c);
+    R.add('root', 'ball', [tw * 1.12, th * 0.62, td * 0.95], [0, ty + th * 0.26, -td * 0.04], c, { r: [12, 0, 0] });
+    R.add('root', 'ball', [tw * 0.66, th * 0.5, td * 0.72], [0, legH + th * 0.12, -td * 0.02], acc);
+    R.add('root', 'ball', [tw * 0.62, th * 0.5, td * 0.3], [0, ty - th * 0.02, td * 0.34], belly);
+    // an armour breastplate with a rim, strapped across the chest
+    R.add('root', 'box', [tw * 0.6, th * 0.36, td * 0.16], [0, ty + th * 0.12, td * 0.43], plate, { h: 1, r: [-14, 0, 0] });
+    R.add('root', 'box', [tw * 0.66, th * 0.06, td * 0.2], [0, ty + th * 0.3, td * 0.39], plateD, { h: 1, r: [-14, 0, 0] });
+    R.add('root', 'box', [tw * 0.66, th * 0.06, td * 0.2], [0, ty - th * 0.05, td * 0.47], plateD, { h: 1, r: [-14, 0, 0] });
+    R.add('root', 'ball', [tw * 0.1, tw * 0.1, tw * 0.06], [0, ty + th * 0.13, td * 0.52], o.gem || light(plate, 0.5), { h: 1, g: !!o.glowEyes });
+    R.add('root', 'cyl', [tw * 0.74, th * 0.1, td * 0.8], [0, legH + th * 0.2, 0], plateD, { h: 1 });
+    // loose rocks on the back and shoulders
+    const rocks = [[-0.34, 0.42, -0.2, 0.3], [0.3, 0.46, -0.28, 0.26], [0.02, 0.5, -0.36, 0.32], [-0.18, 0.2, -0.46, 0.24], [0.22, 0.12, -0.44, 0.22], [0.05, 0.62, -0.1, 0.2]];
+    rocks.forEach(([x, y, z, sz], i) => R.add('root', 'ball', [tw * sz, tw * sz * 0.8, tw * sz * 0.9], [tw * x, ty + th * y, td * z], rockC[i % 3], { h: 1, r: [i * 37, i * 53, i * 21] }));
+    if (o.crystals) [[-0.25, 0.55, -0.25, 0.55, -20], [0.05, 0.62, -0.35, 0.75, 5], [0.3, 0.52, -0.2, 0.5, 25], [-0.05, 0.35, -0.5, 0.45, -5]].forEach(([x, y, z, sz, rz]) =>
+      R.add('root', 'gem', [tw * 0.16 * sz * 2, th * sz, tw * 0.16 * sz * 2], [tw * x, ty + th * y, td * z], o.crystals, { h: 1, r: [-25, 0, rz] }));
+    if (o.moss) for (const [x, y, z, sz] of [[-0.3, 0.52, 0.0, 0.42], [0.25, 0.55, -0.1, 0.36], [0.0, 0.6, -0.2, 0.4]]) R.add('root', 'ball', [tw * sz, th * 0.14, td * sz], [tw * x, ty + th * y, td * z], o.moss);
+    if (o.cracks) for (const [x, y, r] of [[-0.28, -0.12, 25], [0.3, -0.2, -30], [-0.4, 0.2, 70], [0.38, 0.25, -60]]) R.add('root', 'box', [tw * 0.035, th * 0.3, td * 0.04], [tw * x, ty + th * y, td * 0.4], o.cracks, { r: [0, 0, r], g: true });
+    if (o.lava) R.add('root', 'ball', [tw * 0.4, th * 0.3, td * 0.1], [0, ty - th * 0.22, td * 0.42], o.lava, { g: true });
+    // the head: small, low and forward under a heavy brow
+    const hs = H * (o.head || 0.22);
+    R.part('head', 'root', [0, ty + th * 0.3, td * 0.4]);
+    R.add('head', 'box', [hs * 1.05, hs * 0.85, hs * 0.9], [0, hs * 0.3, 0], o.skin || c);
+    R.add('head', 'box', [hs * 1.2, hs * 0.24, hs * 0.42], [0, hs * 0.6, hs * 0.28], acc, { r: [12, 0, 0] });
+    R.add('head', 'box', [hs * 0.86, hs * 0.32, hs * 0.5], [0, hs * 0.0, hs * 0.22], dark(o.skin || c, 0.1));
+    for (const sx of [-1, 1]) R.add('head', 'box', [hs * 0.26, hs * 0.1, hs * 0.06], [sx * hs * 0.22, hs * 0.44, hs * 0.45], o.glowEyes || C(255, 220, 110), { g: true, r: [0, 0, sx * 10] });
+    R.add('head', 'box', [hs * 0.5, hs * 0.05, hs * 0.04], [0, hs * 0.1, hs * 0.47], INK, { h: 1 });
+    if (o.helm) {
+      R.add('head', 'box', [hs * 1.2, hs * 0.42, hs * 1.0], [0, hs * 0.66, -hs * 0.04], o.helm, { h: 1 });
+      for (const sx of [-1, 1]) R.add('head', 'box', [hs * 0.14, hs * 0.55, hs * 0.75], [sx * hs * 0.58, hs * 0.38, 0], o.helm, { h: 1 });
+      R.add('head', 'box', [hs * 0.1, hs * 0.26, hs * 0.95], [0, hs * 0.95, -hs * 0.06], dark(o.helm, 0.3), { h: 1 });
+    }
+    if (o.horns) horns(R, 'head', hs * 0.45, hs * 0.75, -hs * 0.05, hs * o.horns, o.hornC || IVORY, 30, 35);
+    // the arms: big round pauldrons, long arms, armoured forearms and huge fists
+    const aw = H * 0.17 * bulk, al = H * 0.42, f = o.fist || 1.2;
+    for (const [name, sx] of [['armL', -1], ['armR', 1]]) {
+      R.part(name, 'root', [sx * tw * 0.56, ty + th * 0.3, 0]);
+      R.add(name, 'ball', [aw * 1.75, aw * 1.25, aw * 1.7], [sx * aw * 0.15, aw * 0.3, 0], o.shoulders || plate, { h: 1, r: [0, 0, -sx * 18] });
+      R.add(name, 'cyl', [aw * 1.6, aw * 0.25, aw * 1.6], [sx * aw * 0.12, -aw * 0.02, 0], plateD, { h: 1, r: [0, 0, -sx * 18] });
+      R.add(name, 'ball', [aw * 1.2, al * 0.55, aw * 1.2], [sx * aw * 0.3, -al * 0.25, 0], c);
+      R.add(name, 'ball', [aw * 1.35, al * 0.5, aw * 1.35], [sx * aw * 0.42, -al * 0.6, aw * 0.08], c);
+      R.add(name, 'cyl', [aw * 1.5, al * 0.26, aw * 1.5], [sx * aw * 0.42, -al * 0.62, aw * 0.08], o.forearm || plate, { h: 1 });
+      R.add(name, 'cyl', [aw * 1.58, al * 0.05, aw * 1.58], [sx * aw * 0.42, -al * 0.5, aw * 0.08], plateD, { h: 1 });
+      R.add(name, 'ball', [aw * 1.3 * f, aw * 1.15 * f, aw * 1.35 * f], [sx * aw * 0.42, -al * 0.98, aw * 0.22], o.hand || dark(c, 0.15));
+      for (let i = -1; i <= 1; i++) R.add(name, 'ball', [aw * 0.42 * f, aw * 0.38 * f, aw * 0.42 * f], [sx * aw * 0.42 + i * aw * 0.38 * f, -al * 0.98 - aw * 0.12 * f, aw * 0.22 + aw * 0.55 * f], rockC[(i + 3) % 3], { h: 1, r: [i * 30, i * 40, 15] });
+      if (o.crystals) R.add(name, 'gem', [aw * 0.5, aw * 1.2, aw * 0.5], [sx * aw * 0.4, aw * 0.9, -aw * 0.2], o.crystals, { h: 1, r: [-20, 0, -sx * 25] });
+    }
+    if (o.sword) { R.add('armR', 'box', [aw * 0.25, H * 0.75, aw * 0.7], [aw * 0.42, -al * 0.95 - H * 0.28, aw * 0.9], o.sword, { h: 1, r: [70, 0, 0] }); R.add('armR', 'box', [aw * 1.3, aw * 0.22, aw * 0.3], [aw * 0.42, -al * 0.95, aw * 0.6], plateD, { h: 1 }); }
+    // the legs: short, thick stumps with a kneecap plate and broad feet
+    const lw = H * 0.22 * bulk;
+    for (const [name, sx] of [['legL', -1], ['legR', 1]]) {
+      R.part(name, 'root', [sx * tw * 0.26, legH + th * 0.05, 0]);
+      R.add(name, 'ball', [lw, legH * 1.2, lw], [0, -legH * 0.45, 0], acc);
+      R.add(name, 'box', [lw * 1.1, legH * 0.36, lw * 1.35], [0, -legH * 0.92, lw * 0.15], dark(acc, 0.2));
+      R.add(name, 'ball', [lw * 0.5, lw * 0.36, lw * 0.22], [0, -legH * 0.28, lw * 0.46], plate, { h: 1 });
+    }
     return R;
   }
 
@@ -306,7 +433,7 @@ module.exports = function (T) {
     }
     R.part('tail0', 'root', [0, legH + bs * 0.4, -bs * 0.5]);
     for (let i = 0; i < 3; i++) R.add('tail0', 'box', [H * 0.12, H * 0.03, H * 0.45], [(i - 1) * H * 0.1, 0, -H * 0.18], i === 1 ? acc : c, { r: [-15, (i - 1) * 18, 0] });
-    wings(R, 'root', bs * 0.42, legH + bs * 0.65, 0, H * (o.span || 1.5), o.wingC || c, o.bat);
+    wings(R, 'root', bs * 0.42, legH + bs * 0.65, 0, H * (o.span || 1.5), o.wingC || c, o.bat, o.wingTip);
     return R;
   }
 
@@ -450,7 +577,7 @@ module.exports = function (T) {
       R.add(name, 'ball', [H * 0.26, H * 0.22, H * 0.26], [sx * H * 0.21, -H * 0.44, H * 0.12], o.cloak || c);
       R.add(name, 'ball', [H * 0.15, H * 0.17, H * 0.15], [sx * H * 0.23, -H * 0.56, H * 0.14], o.hand || IVORY);
     }
-    if (o.wings) wings(R, 'root', H * 0.25, cy + H * 0.2, -H * 0.2, H * 1.1, o.wings, false);
+    if (o.wings) wings(R, 'root', H * 0.25, cy + H * 0.2, -H * 0.2, H * 1.1, o.wings, !!o.batWings);
     return R;
   }
 
@@ -506,12 +633,12 @@ module.exports = function (T) {
     g_pyraxis: () => quad({ kind: 'lizard', c: C(220, 90, 40), acc: C(130, 40, 20), belly: C(255, 200, 110), leg: 0.3, splay: 0.5, snout: 0.6, spikes: 6, spikeC: C(255, 210, 80), horns: 0.8, tail: 4, tailLen: 0.9, tailTip: C(255, 220, 90), bulk: 1.2, glowEyes: C(255, 220, 90), base: 'salamander' }),
     griffin: () => quad({ kind: 'cat', c: C(214, 168, 96), acc: C(150, 110, 60), belly: C(244, 226, 190), beak: C(250, 190, 60), ears: 'pointy', wings: C(240, 236, 226), tail: 3, tailTip: C(150, 110, 60), base: 'griffin' }),
     g_stormbeak: () => quad({ kind: 'cat', c: C(90, 110, 160), acc: C(50, 60, 100), belly: C(220, 226, 240), beak: C(250, 210, 70), crest: C(255, 230, 100), wings: C(170, 190, 240), tail: 3, tailTip: C(255, 230, 100), glowEyes: C(150, 220, 255), bulk: 1.15, base: 'griffin' }),
-    golem: () => biped({ c: C(150, 146, 136), acc: C(100, 96, 90), belly: C(176, 172, 160), blocky: true, moss: C(110, 160, 70), cracks: C(255, 210, 100), glowEyes: C(255, 220, 110), shoulders: C(84, 112, 168), hand: C(66, 64, 84), forearm: C(84, 112, 168), fist: 1.2, bulk: 1.1, base: 'golem' }),
-    icegolem: () => biped({ c: C(200, 226, 245), acc: C(130, 170, 210), belly: C(230, 244, 255), blocky: true, cracks: C(140, 230, 255), glowEyes: C(140, 230, 255), shoulders: C(90, 140, 210), hand: C(70, 100, 160), backSpikes: true, spikeC: C(170, 230, 255), fist: 1.35, bulk: 1.15, base: 'yeti' }),
-    magmagolem: () => biped({ c: C(70, 60, 58), acc: C(44, 36, 34), belly: C(90, 70, 60), blocky: true, cracks: C(255, 120, 40), glowEyes: C(255, 150, 50), shoulders: C(50, 44, 46), hand: C(40, 34, 36), forearm: C(150, 60, 40), fist: 1.4, bulk: 1.2, base: 'cindertoad' }),
-    crystalgolem: () => biped({ c: C(130, 110, 190), acc: C(80, 66, 130), belly: C(190, 170, 240), blocky: true, cracks: C(220, 180, 255), glowEyes: C(230, 200, 255), backSpikes: true, spikeC: C(210, 170, 255), fist: 1.3, base: 'shardback' }),
-    g_prismwarden: () => biped({ c: C(150, 120, 210), acc: C(90, 70, 150), belly: C(210, 190, 250), blocky: true, cracks: C(240, 200, 255), glowEyes: C(250, 220, 255), backSpikes: true, spikeC: C(230, 190, 255), fist: 1.4, bulk: 1.25, horns: 0.9, hornC: C(220, 180, 255), base: 'shardback' }),
-    obsidiangolem: () => biped({ c: C(40, 34, 48), acc: C(22, 18, 28), belly: C(70, 60, 84), blocky: true, armour: C(60, 52, 72), cracks: C(200, 90, 255), glowEyes: C(220, 120, 255), helm: C(54, 46, 64), sword: C(150, 140, 170), fist: 1.2, base: 'obknight' }),
+    golem: () => golem({ c: C(150, 146, 136), acc: C(100, 96, 90), belly: C(176, 172, 160), moss: C(110, 160, 70), cracks: C(255, 210, 100), glowEyes: C(255, 220, 110), shoulders: C(84, 112, 168), hand: C(66, 64, 84), forearm: C(84, 112, 168), fist: 1.2, bulk: 1.1, base: 'golem' }),
+    icegolem: () => golem({ plate: C(90, 140, 210), crystals: C(180, 235, 255),  c: C(200, 226, 245), acc: C(130, 170, 210), belly: C(230, 244, 255), cracks: C(140, 230, 255), glowEyes: C(140, 230, 255), shoulders: C(90, 140, 210), hand: C(70, 100, 160), fist: 1.35, bulk: 1.15, base: 'yeti' }),
+    magmagolem: () => golem({ plate: C(74, 64, 66), lava: C(255, 120, 40),  c: C(70, 60, 58), acc: C(44, 36, 34), belly: C(90, 70, 60), cracks: C(255, 120, 40), glowEyes: C(255, 150, 50), shoulders: C(50, 44, 46), hand: C(40, 34, 36), forearm: C(150, 60, 40), fist: 1.4, bulk: 1.2, base: 'cindertoad' }),
+    crystalgolem: () => golem({ plate: C(84, 70, 140), crystals: C(215, 180, 255),  c: C(130, 110, 190), acc: C(80, 66, 130), belly: C(190, 170, 240), cracks: C(220, 180, 255), glowEyes: C(230, 200, 255), fist: 1.3, base: 'shardback' }),
+    g_prismwarden: () => golem({ plate: C(230, 196, 110), crystals: C(235, 200, 255),  c: C(150, 120, 210), acc: C(90, 70, 150), belly: C(210, 190, 250), cracks: C(240, 200, 255), glowEyes: C(250, 220, 255), fist: 1.3, bulk: 1.08, horns: 0.9, hornC: C(220, 180, 255), base: 'shardback' }),
+    obsidiangolem: () => golem({ plate: C(76, 66, 92),  c: C(40, 34, 48), acc: C(22, 18, 28), belly: C(70, 60, 84), armour: C(60, 52, 72), cracks: C(200, 90, 255), glowEyes: C(220, 120, 255), helm: C(54, 46, 64), sword: C(150, 140, 170), fist: 1.2, base: 'obknight' }),
     brute: () => biped({ c: C(150, 170, 90), skin: C(150, 170, 90), acc: C(100, 76, 50), belly: C(200, 206, 150), tusks: true, ears: true, hand: C(130, 150, 80), legC: C(110, 80, 50), armour: C(120, 90, 60), fist: 1.25, bulk: 1.2, head: 0.3, brow: true, base: 'brute' }),
     archer: () => biped({ c: C(120, 160, 80), skin: C(120, 160, 80), acc: C(90, 64, 44), belly: C(160, 120, 80), ears: true, legC: C(90, 64, 44), armour: C(110, 80, 50), bow: C(140, 96, 50), height: 4.5, head: 0.32, eye: 0.34, base: 'archer' }),
     raider: () => biped({ c: C(170, 120, 90), skin: C(220, 170, 130), acc: C(80, 60, 50), armour: C(130, 50, 46), legC: C(70, 56, 50), sword: C(200, 200, 210), height: 5.5, head: 0.28, brow: true, base: 'bandit' }),
@@ -546,7 +673,7 @@ module.exports = function (T) {
     stormwisp: () => spirit({ c: C(120, 170, 255), glow: C(210, 230, 255), orbs: 3, base: 'jelly' }),
     ghost: () => spirit({ c: C(200, 210, 230), cloak: C(150, 160, 190), glowEyes: C(140, 230, 255), arms: true, orbs: 0, base: 'banshee' }),
     cinderimp: () => spirit({ c: C(80, 60, 60), cloak: C(60, 46, 46), glowEyes: C(255, 140, 50), arms: true, hand: C(255, 140, 60), orbs: 2, orbC: null, base: 'ashwraith' }),
-    gravebat: () => spirit({ c: C(80, 70, 100), cloak: C(60, 50, 80), glowEyes: C(150, 255, 160), arms: true, orbs: 3, wings: C(70, 60, 90), base: 'gravecaller' }),
+    gravebat: () => spirit({ c: C(80, 70, 100), cloak: C(60, 50, 80), glowEyes: C(150, 255, 160), arms: true, orbs: 3, wings: C(70, 60, 90), batWings: true, base: 'gravecaller' }),
     emberelem: () => spirit({ c: C(255, 120, 40), glow: C(255, 190, 80), rocks: C(70, 56, 52), orbs: 3, base: 'elemental' }),
     stormelem: () => spirit({ c: C(120, 160, 255), glow: C(200, 230, 255), rocks: C(90, 100, 130), orbs: 3, base: 'stormsprite' }),
     imp: () => spirit({ c: C(220, 90, 70), glow: C(255, 200, 100), orbs: 0, devil: true }),

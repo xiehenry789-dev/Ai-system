@@ -42,6 +42,15 @@ function prim(s) {
   else if (s.k === 'ball') { const big = Math.max(S[0], S[1], S[2]); g = new T.IcosahedronGeometry(0.5, big > 0.9 ? 1 : 0); g.scale(S[0], S[1], S[2]); }
   else if (s.k === 'cyl') { const d = (S[0] + S[2]) / 2; g = new T.CylinderGeometry(d / 2, d / 2, S[1], 6); }
   else if (s.k === 'cone') { const d = (S[0] + S[2]) / 2; g = new T.CylinderGeometry(0.02, d / 2, S[1], 5); if ((s.d || 0) < 0) g.rotateX(Math.PI); }
+  else if (s.k === 'wedge') {
+    // a Roblox WedgePart: full height at the back (+z), sloping down to the front (-z)
+    const [X, Y, Z] = [S[0] / 2, S[1] / 2, S[2] / 2];
+    const v = [[-X, -Y, -Z], [-X, -Y, Z], [-X, Y, Z], [X, -Y, -Z], [X, -Y, Z], [X, Y, Z]];
+    const f = [[0, 1, 2], [3, 5, 4], [0, 4, 1], [0, 3, 4], [1, 5, 2], [1, 4, 5], [0, 5, 3], [0, 2, 5]];
+    const pos = []; for (const t of f) for (const i of t) pos.push(...v[i]);
+    g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.computeVertexNormals();
+    return g;
+  }
   else if (s.k === 'gem') { g = new T.OctahedronGeometry(0.5, 0); g.scale(S[0], S[1], S[2]); }
   else if (s.k === 'ring') { const r = S[0] / 2, tube = Math.max(0.03, S[1] / 2); g = new T.TorusGeometry(Math.max(0.05, r - tube), tube, 4, 10); g.rotateX(Math.PI / 2); }
   else return null;
