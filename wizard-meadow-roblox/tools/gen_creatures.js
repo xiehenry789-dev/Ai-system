@@ -42,7 +42,7 @@ for (const name in rigs) {
     base: old.base, group: 'Monsters',
     parts: d.parts.map(p => ({
       name: p.name, parent: p.parent, side: p.side, pos: p.pos.map(sc), q: p.q.map(v => +v.toFixed(4)),
-      shapes: p.shapes.map(s => ({ k: s.k, s: s.s.map(sc), p: s.p.map(sc), q: s.q.map(v => +v.toFixed(4)), c: s.c.map(v => Math.max(0, Math.min(255, Math.round(v)))), g: s.g, d: s.d })),
+      shapes: p.shapes.map(s => ({ k: s.k, s: s.s.map(sc), p: s.p.map(sc), q: s.q.map(v => +v.toFixed(4)), c: s.c.map(v => Math.max(0, Math.min(255, Math.round(v)))), g: s.g, d: s.d, h: s.h })),
     })),
   };
   console.log(name.padEnd(14), 'scale', k.toFixed(2), 'parts', d.parts.length, 'shapes', d.parts.reduce((n, p) => n + p.shapes.length, 0));

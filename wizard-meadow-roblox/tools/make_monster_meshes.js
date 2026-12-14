@@ -12,12 +12,15 @@ const ROOT = path.join(__dirname, '..');
 // the monsters exactly as the game rigs them (assets/creatures.json, from tools/gen_creatures.js)
 const mon = JSON.parse(fs.readFileSync(path.join(ROOT, 'assets/creatures.json'), 'utf8'));
 
+const SCULPT = fs.readFileSync(path.join(__dirname, 'sculpt.js'), 'utf8');
 const page = `<html><body style="margin:0;background:#9fb8c8">
 <script type="importmap">{"imports":{"three":"http://lib/build/three.module.js"}}</script>
 <script type="module">
 import * as T from 'three';
 import { GLTFExporter } from 'http://lib/examples/jsm/exporters/GLTFExporter.js';
 const R = ${JSON.stringify(mon)};
+${SCULPT}
+const sculpt = globalThis.sculpt;
 // the palette: every colour used, one 8px square each, in a 256px texture
 const cols = [], index = new Map();
 function toon(c) {
@@ -62,7 +65,17 @@ function build(name, r) {
   const out = [{ name: '_o', geo: o.geometry.toNonIndexed(), cells: null, base: [80, 80, 80] }];
   for (const p of parts) {
     const geos = [], glows = [];
+    const sc = sculpt(p.shapes);
+    if (sc.soft && sc.soft.pos.length) {
+      const g = new T.BufferGeometry(), N = sc.soft.pos.length / 3, uvs = new Float32Array(N * 2);
+      g.setAttribute('position', new T.BufferAttribute(new Float32Array(sc.soft.pos), 3));
+      sc.soft.col.forEach((c, t) => { const uv = cell(c); for (let v = 0; v < 3; v++) { uvs[(t * 3 + v) * 2] = uv[0]; uvs[(t * 3 + v) * 2 + 1] = uv[1]; } });
+      g.setAttribute('uv', new T.BufferAttribute(uvs, 2));
+      g.applyMatrix4(world[p.name] || new T.Matrix4());
+      geos.push(g);
+    }
     for (const s of p.shapes) {
+      if (!s.g && !sc.hard.includes(s)) continue;
       const g = prim(s); if (!g) continue;
       g.applyMatrix4(cfOf(s.p, s.q));
       g.applyMatrix4(world[p.name] || new T.Matrix4());
@@ -112,6 +125,7 @@ window.preview = (names) => {
     const sc = new T.Scene(); sc.background = new T.Color(i % 2 ? 0xa9c3d3 : 0x9fbbcc);
     sc.add(new T.HemisphereLight(0xffffff, 0x667788, 0.7)); const dl = new T.DirectionalLight(0xfff4e8, 0.85); dl.position.set(4, 9, 6); sc.add(dl);
     const src = scene.getObjectByName(n); if (!src) return; const c = src.clone(); c.rotation.y = 0.6; sc.add(c);
+    c.children.filter(m => m.name === '_o').forEach(m => c.remove(m));
     const box = new T.Box3().setFromObject(c); const sz = box.getSize(new T.Vector3()), ce = box.getCenter(new T.Vector3());
     const g = new T.Mesh(new T.CircleGeometry(Math.max(sz.x, sz.z) * 1.2, 32), new T.MeshLambertMaterial({ color: 0x8a96a2 })); g.rotation.x = -Math.PI / 2; g.position.y = box.min.y; sc.add(g);
     const r = Math.max(sz.x, sz.y, sz.z);

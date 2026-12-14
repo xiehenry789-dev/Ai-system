@@ -16,7 +16,7 @@ module.exports = function (T) {
     const R = {
       base, parts,
       part(name, parent, pos, rot) { const p = { name, parent: parent || null, pos, q: rot ? q(...rot) : [0, 0, 0, 1], side: pos[0] < -0.01 ? -1 : pos[0] > 0.01 ? 1 : 0, shapes: [] }; parts.push(p); by[name] = p; return p; },
-      add(name, k, s, p, c, o) { o = o || {}; by[name].shapes.push({ k, s, p, q: o.r ? q(...o.r) : [0, 0, 0, 1], c, g: o.g ? 1 : 0, d: o.d === undefined ? 1 : o.d }); },
+      add(name, k, s, p, c, o) { o = o || {}; by[name].shapes.push({ k, s, p, q: o.qq || (o.r ? q(...o.r) : [0, 0, 0, 1]), c, g: o.g ? 1 : 0, d: o.d === undefined ? 1 : o.d, h: o.h ? 1 : 0 }); },
       by,
     };
     return R;
@@ -24,16 +24,35 @@ module.exports = function (T) {
 
   // ── pieces ──
   // two big cartoon eyes on a head part, looking along +Z (or `dir`)
+  // eyes: small fierce glossy ones under a heavy brow (the brow is sculpted into the head), or big
+  // round cute ones (o.cute) for slimes and wisps; o.glow makes them glowing slits instead
   function eyes(R, part, x, y, z, size, pupil, o) {
     o = o || {};
     for (const sx of [-1, 1]) {
       const px = sx * x;
-      if (o.glow) { R.add(part, 'ball', [size, size * (o.tall || 1), size * 0.7], [px, y, z], o.glow, { g: 1 }); continue; }
-      R.add(part, 'ball', [size, size * (o.tall || 1.1), size * 0.8], [px, y, z], WHITE);
-      if (o.brow) R.add(part, 'box', [size * 1.15, size * 0.28, size * 0.5], [px, y + size * 0.55, z + size * 0.05], o.brow, { r: [0, 0, -sx * 16] });
-      R.add(part, 'ball', [size * 0.6, size * 0.68, size * 0.5], [px + sx * size * 0.04, y - size * 0.04, z + size * 0.3], pupil || INK);
-      R.add(part, 'ball', [size * 0.2, size * 0.2, size * 0.15], [px + sx * size * 0.12, y + size * 0.16, z + size * 0.5], WHITE);
+      if (o.cute) {
+        if (o.glow) { R.add(part, 'ball', [size, size * (o.tall || 1), size * 0.7], [px, y, z], o.glow, { g: 1 }); continue; }
+        R.add(part, 'ball', [size, size * (o.tall || 1.1), size * 0.8], [px, y, z], WHITE, { h: 1 });
+        R.add(part, 'ball', [size * 0.6, size * 0.68, size * 0.5], [px + sx * size * 0.04, y - size * 0.04, z + size * 0.3], pupil || INK, { h: 1 });
+        R.add(part, 'ball', [size * 0.2, size * 0.2, size * 0.15], [px + sx * size * 0.12, y + size * 0.16, z + size * 0.5], WHITE, { h: 1 });
+        continue;
+      }
+      const e = size * 1.05;
+      if (o.mask) R.add(part, 'ball', [e * 1.9, e * 1.25, e * 0.9], [px + sx * e * 0.1, y, z - e * 0.25], o.mask);
+      if (o.glow) R.add(part, 'ball', [e * 1.05, e * 0.45, e * 0.5], [px, y, z + e * 0.3], o.glow, { g: 1, r: [0, 0, sx * 14] });
+      else {
+        R.add(part, 'ball', [e, e * 0.66, e * 0.45], [px, y, z + e * 0.02], pupil || INK, { h: 1, r: [0, 0, sx * 12] });
+        R.add(part, 'ball', [e * 0.26, e * 0.26, e * 0.16], [px + sx * e * 0.18, y + e * 0.12, z + e * 0.22], WHITE, { h: 1 });
+      }
+      // the brow: a ridge of the head's own colour, lower at the inner end
+      if (o.skin) R.add(part, 'ball', [e * 1.45, e * 0.5, e * 0.85], [px - sx * e * 0.05, y + e * 0.42, z - e * 0.08], o.skin, { r: [0, 0, -sx * 20] });
     }
+  }
+  // a limb piece from point A to point B (a cylinder, or a cone tapering towards B)
+  function seg(R, part, A, B, w, c, o) {
+    const d = new T.Vector3(B[0] - A[0], B[1] - A[1], B[2] - A[2]), len = d.length();
+    const qq = new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 1, 0), d.normalize());
+    R.add(part, (o && o.cone) ? 'cone' : 'cyl', [w, len, w], [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2, (A[2] + B[2]) / 2], c, Object.assign({ qq: [qq.x, qq.y, qq.z, qq.w] }, o || {}));
   }
   function claws(R, part, x, y, z, w, n, c, size) {
     for (let i = 0; i < n; i++) {
@@ -61,8 +80,9 @@ module.exports = function (T) {
     const by = legH + bodyH * 0.42;
     R.part('root', null, [0, 0, 0]);
     R.add('root', 'ball', [bodyW, bodyH, L * 0.62], [0, by, -L * 0.05], c);
-    R.add('root', 'ball', [bodyW * 1.12, bodyH * 1.1, L * 0.38], [0, by + bodyH * 0.06, L * 0.15], c);
-    R.add('root', 'ball', [bodyW * 0.8, bodyH * 0.6, L * 0.5], [0, by - bodyH * 0.24, L * 0.04], belly);
+    R.add('root', 'ball', [bodyW * 1.22, bodyH * 1.18, L * 0.42], [0, by + bodyH * 0.08, L * 0.17], c);
+    if (o.back !== false) R.add('root', 'ball', [bodyW * 0.82, bodyH * 0.6, L * 0.72], [0, by + bodyH * 0.3, -L * 0.04], o.back || mix(c, acc, 0.55));
+    R.add('root', 'ball', [bodyW * 0.85, bodyH * 0.62, L * 0.52], [0, by - bodyH * 0.22, L * 0.08], belly);
     if (o.mane) for (let i = 0; i < 7; i++) { const a = (i / 6 - 0.5) * 200 * D2R; R.add('root', 'cone', [bodyH * 0.32, bodyH * 0.55, bodyH * 0.25], [Math.sin(a) * bodyW * 0.5, by + bodyH * 0.25 + Math.cos(a) * bodyH * 0.35, L * 0.25], o.mane, { r: [-30, 0, -Math.sin(a) * 60] }); }
     if (o.spikes) spikes(R, 'root', o.spikes, by + bodyH * 0.45, L * 0.2, -L * 0.3, bodyH * 0.45, o.spikeC || acc);
     if (o.shell) { R.add('root', 'ball', [bodyW * 1.35, bodyH * 0.95, L * 0.75], [0, by + bodyH * 0.25, -L * 0.03], o.shell); R.add('root', 'ball', [bodyW * 0.9, bodyH * 0.35, L * 0.4], [0, by + bodyH * 0.68, -L * 0.03], light(o.shell, 0.25)); }
@@ -78,8 +98,11 @@ module.exports = function (T) {
       R.add('head', 'ball', [hs * 0.22, hs * 0.16, hs * 0.16], [0, hs * 0.08, hs * (0.55 + sn * 1.05)], INK);
       if (o.fangs !== false) for (const sx of [-1, 1]) R.add('head', 'cone', [hs * 0.1, hs * 0.2, hs * 0.1], [sx * hs * 0.16, -hs * 0.32, hs * (0.55 + sn * 0.75)], IVORY, { d: -1 });
     }
-    eyes(R, 'head', hs * 0.27, hs * 0.22, hs * 0.55, hs * (o.eye || 0.3), o.pupil, { brow: o.brow ? acc : null, glow: o.glowEyes });
-    if (o.ears === 'pointy') for (const sx of [-1, 1]) R.add('head', 'cone', [hs * 0.3, hs * 0.48, hs * 0.16], [sx * hs * 0.32, hs * 0.6, hs * 0.05], c, { r: [-10, 0, -sx * 18] });
+    eyes(R, 'head', hs * 0.28, hs * 0.22, hs * 0.56, hs * (o.eye || 0.36), o.pupil, { skin: c, mask: o.mask, glow: o.glowEyes });
+    if (o.ears === 'pointy') for (const sx of [-1, 1]) {
+      R.add('head', 'cone', [hs * 0.34, hs * 0.55, hs * 0.2], [sx * hs * 0.32, hs * 0.62, hs * 0.02], o.earC || mix(c, acc, 0.4), { r: [-10, 0, -sx * 18] });
+      R.add('head', 'cone', [hs * 0.2, hs * 0.38, hs * 0.08], [sx * hs * 0.31, hs * 0.58, hs * 0.1], o.earIn || mix(belly, [240, 150, 160], 0.4), { r: [-10, 0, -sx * 18] });
+    }
     if (o.ears === 'round') for (const sx of [-1, 1]) R.add('head', 'ball', [hs * 0.32, hs * 0.32, hs * 0.14], [sx * hs * 0.38, hs * 0.52, 0], acc);
     if (o.horns) horns(R, 'head', hs * 0.28, hs * 0.48, -hs * 0.05, hs * o.horns, o.hornC || IVORY, 35, 22);
     if (o.crest) spikes(R, 'head', 3, hs * 0.5, hs * 0.3, -hs * 0.3, hs * 0.45, o.crest);
@@ -89,11 +112,12 @@ module.exports = function (T) {
       const x = sx * bodyW * (o.splay || 0.34);
       const top = by - bodyH * 0.1;
       R.part(name, 'root', [x, top, z]);
-      R.add(name, 'ball', [lt * 1.6, lt * 1.9, lt * 1.7], [0, -lt * 0.3, 0], c);
-      R.add(name, 'cyl', [lt * 1.15, top * 0.6, lt * 1.15], [0, -top * 0.35, 0], c);
-      R.add(name, 'cyl', [lt * 0.9, top * 0.5, lt * 0.9], [0, -top * 0.72, 0.02], o.sock || c);
-      R.add(name, 'ball', [lt * 1.4, lt * 0.75, lt * 1.65], [0, -top + lt * 0.32, lt * 0.25], o.sock || acc);
-      claws(R, name, 0, -top + lt * 0.22, lt * 1.0, lt * 0.8, 3, o.clawC, lt * 0.28);
+      const f = name.startsWith('leg') ? 1.15 : 0.95, w = lt * f, paw = o.paw || o.sock || acc;
+      R.add(name, 'ball', [w * 1.7, w * 2.0, w * 1.8], [0, -w * 0.3, 0], c);
+      R.add(name, 'cyl', [w * 1.2, top * 0.6, w * 1.2], [0, -top * 0.35, 0], c);
+      R.add(name, 'cyl', [w * 0.95, top * 0.45, w * 0.95], [0, -top * 0.72, 0.02], o.sock || mix(c, paw, 0.5));
+      R.add(name, 'ball', [w * 1.5, w * 0.8, w * 1.75], [0, -top + w * 0.34, w * 0.25], paw);
+      claws(R, name, 0, -top + w * 0.24, w * 1.05, w * 0.85, 3, o.clawC, w * 0.32);
     }
     // the tail
     const tn = o.tail === undefined ? 3 : o.tail;
@@ -146,7 +170,9 @@ module.exports = function (T) {
     const sh = o.shoulders;
     // the head
     const hs = H * (o.head || 0.26);
-    R.part('head', 'root', [0, ty + th * (block ? 0.38 : 0.48), td * (block ? 0.28 : 0.05)]);
+    R.part('head', 'root', [0, ty + th * (block ? 0.32 : (o.cap || o.canopy ? 0.42 : 0.3)), td * (block ? 0.3 : 0.22)]);
+    // the shoulders rise round the neck, so the head sits low and forward like a brute's
+    if (!o.cap && !o.canopy) R.add('root', block ? 'box' : 'ball', [tw * 0.75, th * 0.4, td * 0.75], [0, ty + th * 0.38, -td * 0.05], o.armour || c);
     if (o.cap) {
       R.add('head', 'ball', [hs * 0.8, hs * 0.75, hs * 0.75], [0, hs * 0.3, 0], belly);
       R.add('head', 'ball', [hs * 2.1, hs * 0.9, hs * 2.1], [0, hs * 0.85, 0], o.cap);
@@ -163,8 +189,8 @@ module.exports = function (T) {
     }
     if (!o.helm) {
       const ez = o.cap ? hs * 0.36 : (o.canopy ? hs * 0.42 : hs * 0.48), ey = o.cap ? hs * 0.35 : hs * 0.5;
-      eyes(R, 'head', hs * 0.22, ey, ez, hs * (o.eye || 0.3), o.pupil, { glow: o.glowEyes, brow: o.brow ? acc : null });
-    } else if (o.glowEyes) eyes(R, 'head', hs * 0.18, hs * 0.55, hs * 0.48, hs * 0.16, null, { glow: o.glowEyes });
+      eyes(R, 'head', hs * 0.22, ey, ez - hs * 0.04, hs * (o.eye || 0.3), o.pupil, { glow: o.glowEyes, skin: o.cap ? null : (o.skin || c), cute: o.cap });
+    } else if (o.glowEyes) eyes(R, 'head', hs * 0.2, hs * 0.55, hs * 0.5, hs * 0.2, null, { glow: o.glowEyes });
     if (o.tusks) for (const sx of [-1, 1]) R.add('head', 'cone', [hs * 0.14, hs * 0.3, hs * 0.14], [sx * hs * 0.25, hs * 0.18, hs * 0.42], IVORY);
     if (o.jaw) R.add('head', 'box', [hs * 0.7, hs * 0.22, hs * 0.4], [0, hs * 0.05, hs * 0.3], o.jaw);
     if (o.horns) horns(R, 'head', hs * 0.33, hs * 0.75, 0, hs * o.horns, o.hornC || IVORY, 10, 35);
@@ -212,7 +238,7 @@ module.exports = function (T) {
     if (o.ears) for (const sx of [-1, 1]) R.add('head', 'cone', [hs * 0.42, hs * 0.8, hs * 0.16], [sx * hs * 0.32, hs * 0.85, 0], c, { r: [0, 0, -sx * 25] });
     if (o.fangs) for (const sx of [-1, 1]) R.add('head', 'cone', [hs * 0.1, hs * 0.2, hs * 0.1], [sx * hs * 0.12, hs * 0.02, hs * 0.55], IVORY, { d: -1 });
     if (o.crest) spikes(R, 'head', 3, hs * 0.75, hs * 0.2, -hs * 0.35, hs * 0.5, o.crest);
-    eyes(R, 'head', hs * 0.25, hs * 0.38, hs * 0.5, hs * (o.eye || 0.34), o.pupil, { glow: o.glowEyes });
+    eyes(R, 'head', hs * 0.25, hs * 0.38, hs * 0.46, hs * (o.eye || 0.34), o.pupil, { glow: o.glowEyes, skin: o.headC || c, mask: o.mask });
     for (const [name, sx] of [['legL', -1], ['legR', 1]]) {
       R.part(name, 'root', [sx * bs * 0.22, legH, 0]);
       R.add(name, 'cyl', [H * 0.07, legH, H * 0.07], [0, -legH * 0.5, 0], o.legC || [240, 180, 60]);
@@ -238,7 +264,7 @@ module.exports = function (T) {
     R.part('head', 'root', [0, by + body * 0.05, body * 0.5]);
     const hs = H * (o.head || 0.42);
     R.add('head', 'ball', [hs * 1.1, hs * 0.85, hs * 0.85], [0, 0, hs * 0.2], c);
-    eyes(R, 'head', hs * 0.25, hs * 0.18, hs * 0.5, hs * (o.eye || 0.36), o.pupil, { glow: o.glowEyes });
+    eyes(R, 'head', hs * 0.25, hs * 0.18, hs * 0.5, hs * (o.eye || 0.36), o.pupil, { glow: o.glowEyes, skin: c });
     if (o.extraEyes) for (const sx of [-1, 1]) R.add('head', 'ball', [hs * 0.15, hs * 0.15, hs * 0.12], [sx * hs * 0.12, hs * 0.38, hs * 0.55], o.extraEyes, { g: true });
     if (o.fangs) for (const sx of [-1, 1]) R.add('head', 'cone', [hs * 0.16, hs * 0.38, hs * 0.16], [sx * hs * 0.18, -hs * 0.3, hs * 0.55], o.fangs, { d: -1, r: [20, 0, 0] });
     if (o.horn) R.add('head', 'cone', [hs * 0.3, hs * 0.9, hs * 0.3], [0, hs * 0.45, hs * 0.45], o.horn, { r: [35, 0, 0] });
@@ -247,11 +273,13 @@ module.exports = function (T) {
       const z = body * (0.35 - row * (1.1 / Math.max(1, rows - 1)));
       const name = 'legs' + i;
       R.part(name, 'root', [sx * body * 0.45, by, z]);
-      const reach = H * (o.legReach || (legN > 6 ? 0.7 : 0.55)), up = H * 0.32, lw = H * 0.14;
-      R.add(name, 'ball', [lw * 1.5, lw * 1.5, lw * 1.5], [sx * reach * 0.9, up * 0.9, 0], o.legC || acc);
-      R.add(name, 'cyl', [lw, reach, lw], [sx * reach * 0.45, up * 0.45, 0], o.legC || acc, { r: [0, 0, -sx * 62] });
-      R.add(name, 'cyl', [lw * 0.85, by + up * 0.9, lw * 0.85], [sx * reach * 0.92, (up - by) * 0.45, 0], o.legC || acc, { r: [0, 0, sx * 12] });
-      R.add(name, 'cone', [lw * 0.85, H * 0.2, lw * 0.85], [sx * reach, -by + H * 0.05, 0], o.tipC || IVORY, { d: -1 });
+      const reach = H * (o.legReach || (legN > 6 ? 0.62 : 0.52)), up = H * 0.3, lw = H * 0.15;
+      const fz = (rows - 1) / 2 - row, knee = [sx * reach * 0.5, up, fz * body * 0.18], foot = [sx * reach * 1.0, -by + H * 0.06, fz * body * 0.45];
+      seg(R, name, [0, 0, 0], knee, lw * 1.1, o.legC || acc);
+      R.add(name, 'ball', [lw * 1.35, lw * 1.35, lw * 1.35], knee, o.legC || acc);
+      seg(R, name, knee, foot, lw * 0.9, o.legC || acc);
+      R.add(name, 'ball', [lw * 1.0, lw * 1.0, lw * 1.0], foot, o.legC || acc);
+      R.add(name, 'cone', [lw * 0.6, H * 0.16, lw * 0.6], [foot[0], foot[1] - H * 0.02, foot[2]], o.tipC || IVORY, { d: -1 });
     }
     if (o.pincers) for (const [name, sx] of [['arms0', -1], ['arms1', 1]]) {
       R.part(name, 'root', [sx * body * 0.4, by, body * 0.55]);
@@ -285,7 +313,7 @@ module.exports = function (T) {
     if (o.inside) R.add('root', o.inside[0], [H * 0.35, H * 0.35, H * 0.35], [H * 0.15, H * 0.4, -H * 0.1], o.inside[1], { r: [30, 20, 10] });
     if (o.crown) spikes(R, 'root', 3, H * 0.85, H * 0.25, -H * 0.25, H * 0.4, o.crown);
     R.part('head', 'root', [0, H * 0.5, H * 0.45]);
-    eyes(R, 'head', H * 0.2, H * 0.05, H * 0.15, H * 0.3, o.pupil, { glow: o.glowEyes });
+    eyes(R, 'head', H * 0.2, H * 0.05, H * 0.15, H * 0.3, o.pupil, { glow: o.glowEyes, cute: true });
     R.add('head', 'box', [H * 0.3, H * 0.07, H * 0.08], [0, -H * 0.2, H * 0.2], dark(c, 0.55));
     return R;
   }
@@ -308,8 +336,11 @@ module.exports = function (T) {
       for (const [x, z, s] of [[0, 0, 1], [-0.14, -0.08, 0.7], [0.14, -0.1, 0.65]]) R.add('root', 'cone', [H * 0.34 * s, H * 0.42 * s, H * 0.34 * s], [H * x, cy - H * 0.42 - H * 0.08 * (1 - s), H * z], c, { d: -1 });
     }
     R.part('head', 'root', [0, cy + H * (o.cloak ? 0.3 : 0.08), H * (o.cloak ? 0.3 : (o.rocks ? 0.32 : 0.22))]);
-    if (o.cloak) R.add('head', 'ball', [H * 0.48, H * 0.42, H * 0.2], [0, 0, H * 0.02], INK);
-    eyes(R, 'head', H * 0.13, 0, H * 0.1, H * 0.2, o.pupil, { glow: o.glowEyes, tall: 1.2 });
+    if (o.cloak) {
+      R.add('head', 'ball', [H * 0.42, H * 0.38, H * 0.14], [0, -H * 0.01, -H * 0.03], INK, { h: 1 });
+      R.add('root', 'ball', [H * 0.62, H * 0.2, H * 0.4], [0, cy + H * 0.5, H * 0.22], o.cloak);
+    }
+    eyes(R, 'head', H * 0.13, 0, H * 0.1, H * 0.2, o.pupil, { glow: o.glowEyes, tall: 1.2, cute: !o.cloak });
     const n = o.orbs || 3;
     for (let i = 0; i < n; i++) {
       const name = 'orbs' + i, a = (i / n) * Math.PI * 2;
@@ -317,9 +348,10 @@ module.exports = function (T) {
       R.add(name, o.orbKind || 'gem', [H * 0.22, H * 0.22, H * 0.22], [Math.cos(a) * H * 0.62, Math.sin(a * 2) * H * 0.15, Math.sin(a) * H * 0.62], o.orbC || glow, { g: !o.orbC });
     }
     if (o.arms) for (const [name, sx] of [['arms0', -1], ['arms1', 1]]) {
-      R.part(name, 'root', [sx * H * 0.38, cy + H * 0.1, 0]);
-      R.add(name, 'cone', [H * 0.22, H * 0.6, H * 0.22], [sx * H * 0.12, -H * 0.25, H * 0.05], o.cloak || c, { d: -1, r: [0, 0, sx * 20] });
-      R.add(name, 'ball', [H * 0.16, H * 0.16, H * 0.16], [sx * H * 0.22, -H * 0.55, H * 0.05], o.hand || IVORY);
+      R.part(name, 'root', [sx * H * 0.3, cy + H * 0.1, 0]);
+      seg(R, name, [0, 0, 0], [sx * H * 0.2, -H * 0.42, H * 0.12], H * 0.17, o.cloak || c);
+      R.add(name, 'ball', [H * 0.26, H * 0.22, H * 0.26], [sx * H * 0.21, -H * 0.44, H * 0.12], o.cloak || c);
+      R.add(name, 'ball', [H * 0.15, H * 0.17, H * 0.15], [sx * H * 0.23, -H * 0.56, H * 0.14], o.hand || IVORY);
     }
     if (o.wings) wings(R, 'root', H * 0.25, cy + H * 0.2, -H * 0.2, H * 1.1, o.wings, false);
     return R;
@@ -346,7 +378,7 @@ module.exports = function (T) {
     R.add('head', 'ball', [hs, hs * 0.8, hs * 1.1], [0, 0, hs * 0.3], c);
     R.add('head', 'ball', [hs * 0.75, hs * 0.35, hs * 0.85], [0, -hs * 0.25, hs * 0.4], belly);
     for (const sx of [-1, 1]) R.add('head', 'cone', [hs * 0.12, hs * 0.28, hs * 0.12], [sx * hs * 0.18, -hs * 0.32, hs * 0.8], IVORY, { d: -1 });
-    eyes(R, 'head', hs * 0.25, hs * 0.22, hs * 0.55, hs * 0.32, o.pupil, { glow: o.glowEyes, brow: acc });
+    eyes(R, 'head', hs * 0.25, hs * 0.22, hs * 0.52, hs * 0.32, o.pupil, { glow: o.glowEyes, skin: c });
     if (o.hood) for (const sx of [-1, 1]) R.add('head', 'box', [hs * 0.9, hs * 0.9, hs * 0.08], [sx * hs * 0.55, hs * 0.05, -hs * 0.05], o.hood, { r: [0, sx * 30, sx * 15] });
     if (o.crest) spikes(R, 'head', 3, hs * 0.4, hs * 0.2, -hs * 0.4, hs * 0.5, o.crest);
     if (o.horns) horns(R, 'head', hs * 0.25, hs * 0.35, 0, hs * 0.8, o.horns, 40, 20);
