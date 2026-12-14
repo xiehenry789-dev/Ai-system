@@ -75,7 +75,7 @@ module.exports = function (T) {
   // ── four-legged beasts (wolves, hounds, panthers, bears, gators, lizards, griffins) ──
   function quad(o) {
     const R = Rig(o.base || 'wolf');
-    const H = o.height || 4, L = o.len || 5, bulk = o.bulk || 1, legH = H * (o.leg || 0.42), bodyH = H * 0.42 * bulk, bodyW = H * 0.42 * bulk * (o.wide || 1);
+    const H = o.height || 4, L = o.len || 5, bulk = o.bulk || 1, legH = H * (o.leg || 0.36), bodyH = H * 0.42 * bulk, bodyW = H * 0.42 * bulk * (o.wide || 1);
     const c = o.c, belly = o.belly || light(c, 0.55), acc = o.acc || dark(c, 0.35);
     const by = legH + bodyH * 0.42;
     R.part('root', null, [0, 0, 0]);
@@ -87,9 +87,10 @@ module.exports = function (T) {
     if (o.spikes) spikes(R, 'root', o.spikes, by + bodyH * 0.45, L * 0.2, -L * 0.3, bodyH * 0.45, o.spikeC || acc);
     if (o.shell) { R.add('root', 'ball', [bodyW * 1.35, bodyH * 0.95, L * 0.75], [0, by + bodyH * 0.25, -L * 0.03], o.shell); R.add('root', 'ball', [bodyW * 0.9, bodyH * 0.35, L * 0.4], [0, by + bodyH * 0.68, -L * 0.03], light(o.shell, 0.25)); }
     // the head
-    const hs = H * (o.head || 0.36), hz = L * 0.42, hy = by + bodyH * (o.headUp || 0.35);
+    const hs = H * (o.head || 0.42), hz = L * 0.44, hy = by + bodyH * (o.headUp || 0.35);
     R.part('head', 'root', [0, hy, hz]);
     R.add('head', 'ball', [hs * 1.05, hs * 0.92, hs], [0, hs * 0.1, hs * 0.2], c);
+    if (!o.beak && o.cheek !== false && !(o.snout > 0.7)) for (const sx of [-1, 1]) R.add('head', 'ball', [hs * 0.42, hs * 0.42, hs * 0.5], [sx * hs * 0.36, -hs * 0.12, hs * 0.22], o.cheek || belly);
     const sn = o.snout === undefined ? 0.55 : o.snout;
     if (o.beak) {
       R.add('head', 'cone', [hs * 0.38, hs * 0.65, hs * 0.38], [0, hs * 0.0, hs * 0.75], o.beak, { r: [90, 0, 0] });
@@ -138,13 +139,34 @@ module.exports = function (T) {
     for (const [name, sx] of [['W0', -1], ['W1', 1]]) {
       R.part(name, parent, [sx * x, y, z]);
       if (bat) {
-        R.add(name, 'cyl', [span * 0.07, span * 0.62, span * 0.07], [sx * span * 0.3, span * 0.08, 0], dark(c, 0.3), { r: [0, 0, sx * 75] });
-        for (let i = 0; i < 3; i++) R.add(name, 'box', [span * (0.55 - i * 0.1), span * 0.025, span * 0.28], [sx * span * (0.3 - i * 0.02), 0, -span * (0.12 + i * 0.12)], c, { r: [0, sx * (15 + i * 18), 0] });
-      } else {
-        for (let i = 0; i < 5; i++) {
-          const len = span * (0.62 - i * 0.07);
-          R.add(name, 'box', [len, span * 0.035, span * 0.13], [sx * len * 0.5, span * 0.02 * i, -span * 0.09 * i], i % 2 ? light(c, 0.35) : c, { r: [0, sx * (8 + i * 12), sx * 6] });
+        // an arm bone out to the wrist, fingers fanning back, skin stretched between them
+        const bone = mix(c, [235, 205, 150], 0.55), wrist = [sx * span * 0.42, span * 0.18, -span * 0.02];
+        seg(R, name, [0, 0, 0], wrist, span * 0.07, bone, { h: 1 });
+        R.add(name, 'ball', [span * 0.09, span * 0.09, span * 0.09], wrist, bone, { h: 1 });
+        R.add(name, 'cone', [span * 0.06, span * 0.14, span * 0.06], [wrist[0] + sx * span * 0.02, wrist[1] + span * 0.08, wrist[2]], IVORY, { h: 1 });
+        const tips = [[0.62, 0.05, -0.18], [0.5, -0.05, -0.38], [0.3, -0.1, -0.45]];
+        let prevTip = null;
+        for (const [tx, ty, tz] of tips) {
+          const tip = [sx * span * tx, span * ty, span * tz];
+          seg(R, name, wrist, tip, span * 0.035, bone, { h: 1 });
+          // the skin: a thin plate from the body, the wrist and this finger
+          const a = prevTip || [0, 0, 0], m = [(wrist[0] + tip[0] + a[0]) / 3, (wrist[1] + tip[1] + a[1]) / 3 - span * 0.02, (wrist[2] + tip[2] + a[2]) / 3];
+          const d = new T.Vector3(tip[0] - a[0], tip[1] - a[1], tip[2] - a[2]);
+          const qq = new T.Quaternion().setFromUnitVectors(new T.Vector3(1, 0, 0), d.clone().normalize());
+          R.add(name, 'ball', [d.length() * 1.05, span * 0.02, span * 0.36], m, c, { h: 1, qq: [qq.x, qq.y, qq.z, qq.w] });
+          prevTip = tip;
         }
+        R.add(name, 'ball', [span * 0.5, span * 0.02, span * 0.34], [sx * span * 0.2, 0, -span * 0.16], c, { h: 1 });
+      } else {
+        // rows of leaf-shaped feathers: long flight feathers behind, short coverts on top
+        R.add(name, 'ball', [span * 0.5, span * 0.12, span * 0.26], [sx * span * 0.22, span * 0.02, 0], c);
+        for (let i = 0; i < 6; i++) {
+          const len = span * (0.62 - i * 0.06), a = (8 + i * 11) * sx;
+          const q2 = q(0, a, sx * 4);
+          const fx = sx * (span * 0.12 + len * 0.42 * Math.cos(a * D2R)), fz = -len * 0.42 * Math.abs(Math.sin(a * D2R)) - span * 0.04;
+          R.add(name, 'ball', [len, span * 0.025, span * 0.12], [fx, -span * 0.01 * i, fz], i % 2 ? light(c, 0.25) : c, { h: 1, qq: q2 });
+        }
+        for (let i = 0; i < 4; i++) R.add(name, 'ball', [span * 0.28, span * 0.03, span * 0.1], [sx * span * (0.12 + i * 0.08), span * 0.04, -span * 0.03 - i * span * 0.02], light(c, 0.4), { h: 1, r: [0, sx * (10 + i * 8), 0] });
       }
     }
   }
@@ -400,9 +422,9 @@ module.exports = function (T) {
     g_pyraxis: () => quad({ c: C(220, 90, 40), acc: C(130, 40, 20), belly: C(255, 200, 110), leg: 0.3, splay: 0.5, snout: 0.6, spikes: 6, spikeC: C(255, 210, 80), horns: 0.8, tail: 4, tailLen: 0.9, tailTip: C(255, 220, 90), bulk: 1.2, glowEyes: C(255, 220, 90), base: 'salamander' }),
     griffin: () => quad({ c: C(214, 168, 96), acc: C(150, 110, 60), belly: C(244, 226, 190), beak: C(250, 190, 60), ears: 'pointy', wings: C(240, 236, 226), tail: 3, tailTip: C(150, 110, 60), base: 'griffin' }),
     g_stormbeak: () => quad({ c: C(90, 110, 160), acc: C(50, 60, 100), belly: C(220, 226, 240), beak: C(250, 210, 70), crest: C(255, 230, 100), wings: C(170, 190, 240), tail: 3, tailTip: C(255, 230, 100), glowEyes: C(150, 220, 255), bulk: 1.15, base: 'griffin' }),
-    golem: () => biped({ c: C(150, 146, 136), acc: C(100, 96, 90), belly: C(176, 172, 160), blocky: true, moss: C(110, 160, 70), cracks: C(255, 210, 100), glowEyes: C(255, 220, 110), shoulders: C(170, 166, 154), fist: 1.2, bulk: 1.1, base: 'golem' }),
-    icegolem: () => biped({ c: C(200, 226, 245), acc: C(130, 170, 210), belly: C(230, 244, 255), blocky: true, cracks: C(140, 230, 255), glowEyes: C(140, 230, 255), shoulders: C(160, 210, 245), backSpikes: true, spikeC: C(170, 230, 255), fist: 1.35, bulk: 1.15, base: 'yeti' }),
-    magmagolem: () => biped({ c: C(70, 60, 58), acc: C(44, 36, 34), belly: C(90, 70, 60), blocky: true, cracks: C(255, 120, 40), glowEyes: C(255, 150, 50), shoulders: C(96, 80, 74), fist: 1.4, bulk: 1.2, base: 'cindertoad' }),
+    golem: () => biped({ c: C(150, 146, 136), acc: C(100, 96, 90), belly: C(176, 172, 160), blocky: true, moss: C(110, 160, 70), cracks: C(255, 210, 100), glowEyes: C(255, 220, 110), shoulders: C(84, 112, 168), hand: C(66, 64, 84), forearm: C(84, 112, 168), fist: 1.2, bulk: 1.1, base: 'golem' }),
+    icegolem: () => biped({ c: C(200, 226, 245), acc: C(130, 170, 210), belly: C(230, 244, 255), blocky: true, cracks: C(140, 230, 255), glowEyes: C(140, 230, 255), shoulders: C(90, 140, 210), hand: C(70, 100, 160), backSpikes: true, spikeC: C(170, 230, 255), fist: 1.35, bulk: 1.15, base: 'yeti' }),
+    magmagolem: () => biped({ c: C(70, 60, 58), acc: C(44, 36, 34), belly: C(90, 70, 60), blocky: true, cracks: C(255, 120, 40), glowEyes: C(255, 150, 50), shoulders: C(50, 44, 46), hand: C(40, 34, 36), forearm: C(150, 60, 40), fist: 1.4, bulk: 1.2, base: 'cindertoad' }),
     crystalgolem: () => biped({ c: C(130, 110, 190), acc: C(80, 66, 130), belly: C(190, 170, 240), blocky: true, cracks: C(220, 180, 255), glowEyes: C(230, 200, 255), backSpikes: true, spikeC: C(210, 170, 255), fist: 1.3, base: 'shardback' }),
     g_prismwarden: () => biped({ c: C(150, 120, 210), acc: C(90, 70, 150), belly: C(210, 190, 250), blocky: true, cracks: C(240, 200, 255), glowEyes: C(250, 220, 255), backSpikes: true, spikeC: C(230, 190, 255), fist: 1.4, bulk: 1.25, horns: 0.9, hornC: C(220, 180, 255), base: 'shardback' }),
     obsidiangolem: () => biped({ c: C(40, 34, 48), acc: C(22, 18, 28), belly: C(70, 60, 84), blocky: true, armour: C(60, 52, 72), cracks: C(200, 90, 255), glowEyes: C(220, 120, 255), helm: C(54, 46, 64), sword: C(150, 140, 170), fist: 1.2, base: 'obknight' }),
