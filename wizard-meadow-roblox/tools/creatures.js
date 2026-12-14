@@ -73,7 +73,15 @@ module.exports = function (T) {
   }
 
   // ── four-legged beasts (wolves, hounds, panthers, bears, gators, lizards, griffins) ──
+  // body types: proportions a design starts from (its own settings win)
+  const KIND = {
+    wolf: { leg: 0.44, bulk: 0.82, head: 0.38, snout: 0.78, ears: 'pointy', tail: 3, tailLen: 0.6, tailThick: 1.7, bushy: true },
+    cat: { leg: 0.42, bulk: 0.78, head: 0.34, snout: 0.3, ears: 'pointy', tail: 4, tailLen: 1.0, tailThick: 0.7, tailUp: 25 },
+    lizard: { leg: 0.24, splay: 0.58, bulk: 0.88, wide: 1.2, head: 0.36, snout: 1.0, ears: null, tail: 4, tailLen: 1.05, tailThick: 1.5, tailUp: 4, point: true, legThick: 1.1 },
+    bear: {},
+  };
   function quad(o) {
+    o = Object.assign({}, KIND[o.kind || 'bear'], o);
     const R = Rig(o.base || 'wolf');
     const H = o.height || 4, L = o.len || 5, bulk = o.bulk || 1, legH = H * (o.leg || 0.36), bodyH = H * 0.42 * bulk, bodyW = H * 0.42 * bulk * (o.wide || 1);
     const c = o.c, belly = o.belly || light(c, 0.55), acc = o.acc || dark(c, 0.35);
@@ -119,8 +127,8 @@ module.exports = function (T) {
       R.part(name, 'root', [x, top, z]);
       const f = name.startsWith('leg') ? 1.15 : 0.95, w = lt * f, paw = o.paw || o.sock || acc;
       R.add(name, 'ball', [w * 1.7, w * 2.0, w * 1.8], [0, -w * 0.3, 0], c);
-      R.add(name, 'cyl', [w * 1.2, top * 0.6, w * 1.2], [0, -top * 0.35, 0], c);
-      R.add(name, 'cyl', [w * 0.95, top * 0.45, w * 0.95], [0, -top * 0.72, 0.02], o.sock || mix(c, paw, 0.5));
+      R.add(name, 'ball', [w * 1.35, top * 0.66, w * 1.4], [0, -top * 0.33, -w * 0.05], c);
+      R.add(name, 'ball', [w * 1.02, top * 0.52, w * 1.05], [0, -top * 0.68, w * 0.04], o.sock || mix(c, paw, 0.45));
       R.add(name, 'ball', [w * 1.5, w * 0.8, w * 1.75], [0, -top + w * 0.34, w * 0.25], paw);
       claws(R, name, 0, -top + w * 0.24, w * 1.05, w * 0.85, 3, o.clawC, w * 0.32);
     }
@@ -129,9 +137,12 @@ module.exports = function (T) {
     let prev = 'root', tz = -L * 0.36, ty = by + bodyH * 0.1, tl = (o.tailLen || 0.5) * L / Math.max(1, tn), tw = bodyH * 0.35 * (o.tailThick || 1);
     for (let i = 0; i < tn; i++) {
       const name = 'tail' + i;
-      R.part(name, prev, i === 0 ? [0, ty, tz] : [0, 0, -tl]);
-      const w = tw * (1 - i / (tn + 1));
-      R.add(name, i === tn - 1 && o.tailTip ? 'ball' : 'cyl', [w, tl * 1.05, w], [0, 0, -tl / 2], i === tn - 1 && o.tailTip ? o.tailTip : c, { r: [90 + (o.tailUp || 12), 0, 0] });
+      const up = o.tailUp === undefined ? 12 : o.tailUp;
+      R.part(name, prev, i === 0 ? [0, ty, tz] : [0, 0, -tl], [i === 0 ? -up : -up * 0.35, 0, 0]);
+      const t = i / Math.max(1, tn - 1), w = o.bushy ? tw * (0.75 + 0.5 * Math.sin((t * 0.8 + 0.2) * Math.PI)) : tw * (1 - i / (tn + 0.6));
+      const tip = i === tn - 1;
+      R.add(name, 'ball', [w, w * 0.95, tl * 1.55], [0, 0, -tl / 2], tip && o.tailTip ? o.tailTip : (o.bushy && tip ? light(c, 0.4) : c));
+      if (tip && o.point) R.add(name, 'cone', [w * 0.6, tl * 0.9, w * 0.5], [0, 0, -tl * 1.2], c, { r: [-90, 0, 0] });
       if (o.tailSpikes) R.add(name, 'cone', [w * 0.6, w * 0.9, w * 0.4], [0, w * 0.55, -tl / 2], o.spikeC || acc, { r: [-25, 0, 0] });
       prev = name;
     }
@@ -165,10 +176,10 @@ module.exports = function (T) {
         // rows of leaf-shaped feathers: long flight feathers behind, short coverts on top
         R.add(name, 'ball', [span * 0.5, span * 0.12, span * 0.26], [sx * span * 0.22, span * 0.02, 0], c);
         for (let i = 0; i < 6; i++) {
-          const len = span * (0.62 - i * 0.06), a = (8 + i * 11) * sx;
+          const len = span * (0.62 - i * 0.05), a = (4 + i * 17) * sx;
           const q2 = q(0, a, sx * 4);
           const fx = sx * (span * 0.12 + len * 0.42 * Math.cos(a * D2R)), fz = -len * 0.42 * Math.abs(Math.sin(a * D2R)) - span * 0.04;
-          R.add(name, 'ball', [len, span * 0.025, span * 0.12], [fx, -span * 0.01 * i, fz], i % 2 ? light(c, 0.25) : c, { h: 1, qq: q2 });
+          R.add(name, 'ball', [len, span * 0.025, span * 0.12], [fx, -span * 0.01 * i, fz], i % 2 ? dark(c, 0.12) : c, { h: 1, qq: q2 });
         }
         for (let i = 0; i < 4; i++) R.add(name, 'ball', [span * 0.28, span * 0.03, span * 0.1], [sx * span * (0.12 + i * 0.08), span * 0.04, -span * 0.03 - i * span * 0.02], light(c, 0.4), { h: 1, r: [0, sx * (10 + i * 8), 0] });
       }
@@ -188,9 +199,12 @@ module.exports = function (T) {
     if (o.armour && block) { R.add('root', 'box', [tw * 0.85, th * 0.5, td * 1.08], [0, ty + th * 0.15, 0], o.armour); R.add('root', 'box', [tw * 1.0, th * 0.12, td * 1.12], [0, ty - th * 0.15, 0], dark(o.armour, 0.25)); }
     else if (o.armour) { R.add('root', 'ball', [tw * 1.06, th * 0.62, td * 1.08], [0, ty + th * 0.18, 0], o.armour); R.add('root', 'cyl', [tw * 0.9, th * 0.12, td * 0.95], [0, ty - th * 0.12, 0], dark(o.armour, 0.3)); }
     if (o.ribs) for (let i = 0; i < 3; i++) R.add('root', 'box', [tw * 0.8, th * 0.07, td * 0.25], [0, ty + th * (0.18 - i * 0.16), td * 0.45], o.ribs);
-    if (o.wraps) for (let i = 0; i < 5; i++) R.add('root', 'box', [tw * 1.03, th * 0.1, td * 1.04], [0, ty + th * (0.35 - i * 0.18), 0], i % 2 ? o.wraps : light(o.wraps, 0.2), { r: [0, 0, (i % 2 ? 7 : -6)] });
+    if (o.wraps) for (let i = 0; i < 5; i++) R.add('root', 'ring', [Math.max(tw, td) * 0.98, th * 0.09, Math.max(tw, td) * 0.98], [0, ty + th * (0.32 - i * 0.16), 0], i % 2 ? o.wraps : dark(o.wraps, 0.12), { h: 1, r: [0, 0, (i % 2 ? 7 : -6)] });
     if (o.moss) for (const [x, y, z, s] of [[-0.3, 0.45, 0.1, 0.35], [0.25, 0.48, -0.1, 0.3], [0.1, 0.4, 0.3, 0.22]]) R.add('root', 'ball', [tw * s, th * 0.12, td * s], [tw * x, ty + th * y, td * z], o.moss);
     if (o.cracks) for (const [x, y, r] of [[-0.18, 0.05, 25], [0.2, -0.1, -30], [0.02, 0.22, 70]]) R.add('root', 'box', [tw * 0.05, th * 0.35, td * 0.05], [tw * x, ty + th * y, td * 0.5], o.cracks, { r: [0, 0, r], g: true });
+    if (o.fins) {
+      for (let i = 0; i < 4; i++) R.add('root', 'ball', [tw * 0.08, th * (0.55 - i * 0.08), td * 0.4], [0, ty + th * (0.42 - i * 0.18), -td * (0.38 + i * 0.05)], o.fins, { h: 1, r: [-25, 0, 0] });
+    }
     if (o.backSpikes) spikes(R, 'root', 4, ty + th * 0.35, -td * 0.1, -td * 0.5, th * 0.4, o.spikeC || acc);
     // shoulders
     const sh = o.shoulders;
@@ -226,26 +240,40 @@ module.exports = function (T) {
       for (let i = -2; i <= 2; i++) R.add('head', 'box', [hs * 0.08, hs * 0.1, hs * 0.06], [i * hs * 0.1, hs * 0.13, hs * 0.46], IVORY, { h: 1 });
     }
     if (o.horns) horns(R, 'head', hs * 0.33, hs * 0.75, 0, hs * o.horns, o.hornC || IVORY, 10, 35);
+    if (o.fins) for (const sx of [-1, 1]) R.add('head', 'ball', [hs * 0.5, hs * 0.6, hs * 0.08], [sx * hs * 0.55, hs * 0.5, -hs * 0.05], o.fins, { h: 1, r: [0, sx * 35, sx * 30] });
+    if (o.fishMouth) { R.add('head', 'box', [hs * 0.75, hs * 0.07, hs * 0.2], [0, hs * 0.2, hs * 0.4], INK, { h: 1 }); for (let i = -2; i <= 2; i++) R.add('head', 'cone', [hs * 0.07, hs * 0.13, hs * 0.07], [i * hs * 0.14, hs * 0.26, hs * 0.45], IVORY, { h: 1, d: -1 }); }
     if (o.ears) for (const sx of [-1, 1]) R.add('head', 'cone', [hs * 0.22, hs * 0.6, hs * 0.12], [sx * hs * 0.6, hs * 0.55, 0], o.skin || c, { r: [0, 0, -sx * 70] });
     // arms: big forearms and fists
     const aw = H * 0.15 * bulk * (o.armThick || 1), al = H * (o.arm || 0.42);
     for (const [name, sx] of [['armL', -1], ['armR', 1]]) {
       R.part(name, 'root', [sx * (tw * 0.5 + aw * 0.25), ty + th * 0.3, 0]);
       if (sh || o.armour) R.add(name, block ? 'box' : 'ball', [aw * 1.6, aw * 1.2, aw * 1.5], [sx * aw * 0.25, -aw * 0.05, 0], sh || o.armour);
-      R.add(name, block ? 'box' : 'cyl', [aw * 0.9, al * 0.5, aw * 0.9], [sx * aw * 0.1, -al * 0.25, 0], o.skin || c);
-      R.add(name, block ? 'box' : 'cyl', [aw * 1.15, al * 0.45, aw * 1.15], [sx * aw * 0.15, -al * 0.68, 0.05], o.forearm || o.skin || c);
+      R.add(name, block ? 'box' : 'ball', block ? [aw * 0.9, al * 0.5, aw * 0.9] : [aw * 1.05, al * 0.58, aw * 1.05], [sx * aw * 0.1, -al * 0.27, 0], o.skin || c);
+      R.add(name, block ? 'box' : 'ball', block ? [aw * 1.15, al * 0.45, aw * 1.15] : [aw * 1.3, al * 0.55, aw * 1.3], [sx * aw * 0.15, -al * 0.68, 0.05], o.forearm || o.skin || c);
+      if (o.scythes) {
+        // a mantis's folded blade: a long hooked edge from the wrist
+        const bl = H * 0.55;
+        const w0 = [sx * aw * 0.15, -al * 0.9, aw * 0.15], k1 = [sx * aw * 0.25, -al * 0.9 + bl * 0.55, aw * 0.15 + bl * 0.35], k2 = [sx * aw * 0.25, -al * 0.9 + bl * 0.45, aw * 0.15 + bl * 0.8];
+        seg(R, name, w0, k1, aw * 0.5, o.scythes, { h: 1 });
+        seg(R, name, k1, k2, aw * 0.45, light(o.scythes, 0.35), { h: 1, cone: true });
+      }
       R.add(name, 'ball', [aw * 1.4 * (o.fist || 1), aw * 1.25 * (o.fist || 1), aw * 1.4 * (o.fist || 1)], [sx * aw * 0.15, -al * 0.95, aw * 0.1], o.hand || (block ? belly : acc));
       if (o.armClaws) claws(R, name, sx * aw * 0.15, -al * 1.05, aw * 0.65, aw * 0.8, 3, IVORY, aw * 0.25);
     }
     if (o.sword) R.add('armR', 'box', [aw * 0.25, H * 0.65, aw * 0.6], [aw * 0.2, -al * 0.95 - H * 0.25, aw * 0.9], o.sword, { r: [70, 0, 0] });
     if (o.shield) { R.add('armL', 'cyl', [H * 0.42, aw * 0.3, H * 0.42], [-aw * 1.0, -al * 0.6, aw * 0.2], o.shield, { r: [0, 0, 90] }); R.add('armL', 'ball', [aw * 0.5, aw * 0.5, aw * 0.5], [-aw * 1.2, -al * 0.6, aw * 0.2], IVORY); }
-    if (o.bow) R.add('armL', 'ring', [H * 0.5, aw * 0.18, H * 0.5], [-aw * 0.2, -al * 0.9, aw * 0.5], o.bow, { r: [0, 90, 0] });
+    if (o.bow) {
+      const bx = -aw * 0.2, by0 = -al * 0.95, bz = aw * 0.6, r = H * 0.3, pts = [];
+      for (let i = 0; i <= 6; i++) { const a = (-70 + i * (140 / 6)) * D2R; pts.push([bx, by0 + Math.sin(a) * r, bz + Math.cos(a) * r * 0.45]); }
+      for (let i = 0; i < 6; i++) seg(R, 'armL', pts[i], pts[i + 1], aw * (i === 0 || i === 5 ? 0.14 : 0.2), o.bow, { h: 1 });
+      seg(R, 'armL', pts[0], pts[6], aw * 0.04, IVORY, { h: 1 });
+    }
     if (o.staff) R.add('armR', 'cyl', [aw * 0.25, H * 0.85, aw * 0.25], [aw * 0.15, -al * 0.9, aw * 0.4], o.staff);
     // legs: short and stout
     const lw = H * 0.16 * bulk;
     for (const [name, sx] of [['legL', -1], ['legR', 1]]) {
       R.part(name, 'root', [sx * tw * 0.24, legH, 0]);
-      R.add(name, block ? 'box' : 'cyl', [lw, legH * 0.85, lw], [0, -legH * 0.45, 0], o.legC || acc);
+      R.add(name, block ? 'box' : 'ball', block ? [lw, legH * 0.85, lw] : [lw * 1.15, legH * 0.95, lw * 1.15], [0, -legH * 0.45, 0], o.legC || acc);
       R.add(name, block ? 'box' : 'ball', [lw * 1.25, legH * 0.32, lw * 1.6], [0, -legH * 0.88, lw * 0.3], o.foot || dark(o.legC || acc, 0.2));
       if (o.toeClaws) claws(R, name, 0, -legH * 0.9, lw * 1.05, lw * 0.7, 3, IVORY, lw * 0.22);
     }
@@ -293,6 +321,11 @@ module.exports = function (T) {
     R.add('root', 'ball', [body * 1.45 * (o.abdomen || 1), body * 1.15 * (o.abdomen || 1), body * 1.5 * (o.abdomen || 1)], [0, by + body * 0.18, -body * 1.0], o.shell || c);
     if (o.marking) R.add('root', 'ball', [body * 0.6, body * 0.25, body * 0.7], [0, by + body * 0.75, -body * 1.0], o.marking);
     if (o.shellShine) R.add('root', 'ball', [body * 0.9, body * 0.3, body * 1.0], [0, by + body * 0.72, -body * 0.9], light(o.shell || c, 0.3));
+    if (o.beetle) {
+      R.add('root', 'ball', [body * 1.85, body * 1.3, body * 2.3], [0, by + body * 0.25, -body * 0.65], o.shell || c);
+      R.add('root', 'ball', [body * 0.07, body * 1.32, body * 2.33], [0, by + body * 0.26, -body * 0.65], dark(o.shell || c, 0.45), { h: 1 });
+      R.add('root', 'ball', [body * 0.5, body * 0.25, body * 0.7], [-body * 0.35, by + body * 0.75, -body * 0.4], light(o.shell || c, 0.35), { h: 1 });
+    }
     R.part('head', 'root', [0, by + body * 0.05, body * 0.5]);
     const hs = H * (o.head || 0.42);
     R.add('head', 'ball', [hs * 1.1, hs * 0.85, hs * 0.85], [0, 0, hs * 0.2], c);
@@ -305,7 +338,7 @@ module.exports = function (T) {
       const z = body * (0.35 - row * (1.1 / Math.max(1, rows - 1)));
       const name = 'legs' + i;
       R.part(name, 'root', [sx * body * 0.45, by, z]);
-      const reach = H * (o.legReach || (legN > 6 ? 0.62 : 0.52)), up = H * 0.3, lw = H * 0.15;
+      const reach = H * (o.legReach || (legN > 6 ? 0.62 : 0.52)), up = H * (o.beetle ? 0.08 : 0.3), lw = H * (o.beetle ? 0.19 : 0.15);
       const fz = (rows - 1) / 2 - row, knee = [sx * reach * 0.5, up, fz * body * 0.18], foot = [sx * reach * 1.0, -by + H * 0.06, fz * body * 0.45];
       seg(R, name, [0, 0, 0], knee, lw * 1.1, o.legC || acc);
       R.add(name, 'ball', [lw * 1.35, lw * 1.35, lw * 1.35], knee, o.legC || acc);
@@ -360,19 +393,51 @@ module.exports = function (T) {
       R.add('root', 'cone', [H * 0.75, H * 1.0, H * 0.7], [0, cy - H * 0.05, 0], o.cloak, { d: 1 });
       R.add('root', 'ball', [H * 0.7, H * 0.5, H * 0.65], [0, cy + H * 0.35, 0], o.cloak);
     } else if (o.rocks) {
-      R.add('root', 'ball', [H * 0.55, H * 0.55, H * 0.55], [0, cy, 0], glow, { g: true });
-      for (const [x, y, z, s] of [[0, 0.32, 0, 0.5], [-0.3, 0.05, 0.1, 0.4], [0.3, 0.02, -0.05, 0.42], [0, -0.3, 0, 0.45]]) R.add('root', 'gem', [H * s, H * s, H * s], [H * x, cy + H * y, H * z], o.rocks, { r: [20, 45 * x * 3, 10] });
+      // a living boulder: rough rocks round a burning heart, cracks of light between them
+      for (const [x, y, z, s] of [[0, 0.05, 0, 0.62], [-0.22, 0.2, -0.05, 0.42], [0.24, 0.18, -0.02, 0.44], [0, -0.25, 0.02, 0.42], [0, 0.32, -0.08, 0.4]]) R.add('root', 'ball', [H * s, H * s * 0.85, H * s * 0.9], [H * x, cy + H * y, H * z], o.rocks);
+      for (const [x, y, r] of [[-0.1, 0.1, 30], [0.12, -0.05, -40], [0.02, 0.24, 80]]) R.add('root', 'box', [H * 0.05, H * 0.3, H * 0.05], [H * x, cy + H * y, H * 0.3], glow, { g: true, r: [0, 0, r] });
+      for (const [x, y, z, s] of [[-0.3, 0.45, 0, 0.22], [0.3, 0.42, 0.05, 0.2], [0, 0.55, -0.1, 0.24]]) R.add('root', 'gem', [H * s * 0.7, H * s * 1.4, H * s * 0.7], [H * x, cy + H * y, H * z], light(o.rocks, 0.25), { r: [x * 60, 0, -x * 90] });
+    } else if (o.devil) {
+      // a little devil: round body, pot belly, horns, a pointed tail and leathery wings
+      R.add('root', 'ball', [H * 0.62, H * 0.66, H * 0.58], [0, cy, 0], c);
+      R.add('root', 'ball', [H * 0.42, H * 0.4, H * 0.3], [0, cy - H * 0.08, H * 0.16], light(c, 0.35));
+      for (const sx of [-1, 1]) seg(R, 'root', [sx * H * 0.12, cy - H * 0.25, 0], [sx * H * 0.16, cy - H * 0.55, H * 0.04], H * 0.13, dark(c, 0.25));
+      R.part('tail0', 'root', [0, cy - H * 0.15, -H * 0.25], [-30, 0, 0]);
+      seg(R, 'tail0', [0, 0, 0], [0, 0, -H * 0.45], H * 0.07, dark(c, 0.2));
+      R.add('tail0', 'cone', [H * 0.16, H * 0.2, H * 0.06], [0, 0, -H * 0.52], dark(c, 0.35), { r: [-90, 0, 0] });
+      wings(R, 'root', H * 0.18, cy + H * 0.12, -H * 0.22, H * 0.85, dark(c, 0.3), true);
     } else {
-      R.add('root', 'ball', [H * 0.7, H * 0.75, H * 0.7], [0, cy, 0], c);
-      R.add('root', 'ball', [H * 0.45, H * 0.45, H * 0.45], [0, cy, 0], glow, { g: true });
-      for (const [x, z, s] of [[0, 0, 1], [-0.14, -0.08, 0.7], [0.14, -0.1, 0.65]]) R.add('root', 'cone', [H * 0.34 * s, H * 0.42 * s, H * 0.34 * s], [H * x, cy - H * 0.42 - H * 0.08 * (1 - s), H * z], c, { d: -1 });
+      // a flame: a round heart with licks of fire rising off it
+      R.add('root', 'ball', [H * 0.68, H * 0.62, H * 0.64], [0, cy, 0], c);
+      R.add('root', 'ball', [H * 0.4, H * 0.75, H * 0.4], [0, cy + H * 0.42, -H * 0.06], light(c, 0.25), { r: [-14, 0, 0] });
+      for (const sx of [-1, 1]) R.add('root', 'ball', [H * 0.28, H * 0.55, H * 0.28], [sx * H * 0.22, cy + H * 0.3, -H * 0.04], light(c, 0.12), { r: [-8, 0, -sx * 26] });
+      R.add('root', 'ball', [H * 0.3, H * 0.5, H * 0.3], [0, cy - H * 0.38, -H * 0.05], dark(c, 0.12), { r: [25, 0, 0] });
+      R.add('root', 'ball', [H * 0.42, H * 0.42, H * 0.42], [0, cy + H * 0.05, 0], glow, { g: true });
     }
-    R.part('head', 'root', [0, cy + H * (o.cloak ? 0.3 : 0.08), H * (o.cloak ? 0.3 : (o.rocks ? 0.32 : 0.22))]);
+    R.part('head', 'root', [0, cy + H * (o.cloak ? 0.3 : (o.rocks ? 0.34 : 0.08)), H * (o.cloak ? 0.3 : (o.rocks ? 0.22 : (o.devil ? 0.26 : 0.24)))]);
     if (o.cloak) {
       R.add('head', 'ball', [H * 0.42, H * 0.38, H * 0.14], [0, -H * 0.01, -H * 0.03], INK, { h: 1 });
       R.add('root', 'ball', [H * 0.62, H * 0.2, H * 0.4], [0, cy + H * 0.5, H * 0.22], o.cloak);
     }
-    eyes(R, 'head', H * 0.13, 0, H * 0.1, H * 0.2, o.pupil, { glow: o.glowEyes, tall: 1.2, cute: !o.cloak });
+    if (o.rocks) {
+      R.add('head', 'ball', [H * 0.4, H * 0.34, H * 0.3], [0, H * 0.02, -H * 0.06], o.rocks);
+      eyes(R, 'head', H * 0.1, H * 0.03, H * 0.08, H * 0.13, null, { glow: o.glowEyes || glow });
+    } else if (o.devil) {
+      eyes(R, 'head', H * 0.12, H * 0.05, H * 0.03, H * 0.15, o.pupil, { skin: c, glow: o.glowEyes });
+      horns(R, 'head', H * 0.16, H * 0.14, -H * 0.12, H * 0.28, o.hornC || IVORY, 30, 28);
+      R.add('head', 'box', [H * 0.2, H * 0.03, H * 0.05], [0, -H * 0.1, H * 0.05], INK, { h: 1, r: [0, 0, 0] });
+      for (const sx of [-1, 1]) R.add('head', 'cone', [H * 0.04, H * 0.07, H * 0.04], [sx * H * 0.06, -H * 0.12, H * 0.06], IVORY, { d: -1 });
+    } else {
+      eyes(R, 'head', H * 0.13, 0, H * 0.1, H * 0.2, o.pupil, { glow: o.glowEyes, tall: 1.2, cute: !o.cloak });
+      if (!o.cloak) R.add('head', 'ball', [H * 0.1, H * 0.07, H * 0.04], [0, -H * 0.15, H * 0.06], INK, { h: 1 });
+    }
+    if (o.rocks) for (const [name, sx] of [['arms0', -1], ['arms1', 1]]) {
+      // floating fists of stone
+      R.part(name, 'root', [sx * H * 0.42, cy + H * 0.1, 0]);
+      R.add(name, 'gem', [H * 0.24, H * 0.34, H * 0.24], [sx * H * 0.08, -H * 0.12, H * 0.05], o.rocks, { r: [0, 0, sx * 25] });
+      R.add(name, 'ball', [H * 0.3, H * 0.28, H * 0.3], [sx * H * 0.12, -H * 0.38, H * 0.1], o.rocks, { h: 1 });
+      R.add(name, 'ball', [H * 0.12, H * 0.12, H * 0.12], [sx * H * 0.12, -H * 0.38, H * 0.24], glow, { g: true });
+    }
     const n = o.orbs || 3;
     for (let i = 0; i < n; i++) {
       const name = 'orbs' + i, a = (i / n) * Math.PI * 2;
@@ -400,18 +465,27 @@ module.exports = function (T) {
     for (let i = 0; i < n; i++) {
       const name = 'segs' + i, s = w * (1 - (i + 1) / (n + 2) * 0.75);
       R.part(name, prev, [0, i === 0 ? w * 0.42 : 0, -w * 0.75]);
-      R.add(name, 'ball', [s, s * 0.9, s * 1.2], [0, 0, 0], i % 2 ? c : acc);
+      R.add(name, 'ball', [s * 1.1, s, w * 1.25], [0, 0, 0], c);
+      R.add(name, 'ball', [s * 0.8, s * 0.4, w * 1.0], [0, -s * 0.33, 0], belly);
+      R.add(name, 'ball', [s * 0.75, s * 0.35, w * 0.5], [0, s * 0.36, 0], acc);
       if (o.plates) R.add(name, 'cone', [s * 0.4, s * 0.55, s * 0.25], [0, s * 0.45, 0], o.plates, { r: [-20, 0, 0] });
       prev = name;
     }
     R.part('head', 'root', [0, w * (o.rear ? 1.6 : 0.6), w * 0.45]);
-    const hs = H * 0.5;
+    const hs = H * 0.6;
+    if (o.maw) {
+      R.add('head', 'ball', [hs * 0.72, hs * 0.72, hs * 0.12], [0, 0, hs * 0.78], INK, { h: 1 });
+      for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; R.add('head', 'cone', [hs * 0.09, hs * 0.2, hs * 0.09], [Math.cos(a) * hs * 0.3, Math.sin(a) * hs * 0.3, hs * 0.8], IVORY, { h: 1, r: [0, 0, a / D2R + 90] }); }
+    }
     if (o.rear) R.add('root', 'cyl', [w * 0.6, w * 1.3, w * 0.6], [0, w * 1.0, w * 0.3], c, { r: [20, 0, 0] });
     R.add('head', 'ball', [hs, hs * 0.8, hs * 1.1], [0, 0, hs * 0.3], c);
     R.add('head', 'ball', [hs * 0.75, hs * 0.35, hs * 0.85], [0, -hs * 0.25, hs * 0.4], belly);
-    for (const sx of [-1, 1]) R.add('head', 'cone', [hs * 0.12, hs * 0.28, hs * 0.12], [sx * hs * 0.18, -hs * 0.32, hs * 0.8], IVORY, { d: -1 });
-    eyes(R, 'head', hs * 0.25, hs * 0.22, hs * 0.52, hs * 0.32, o.pupil, { glow: o.glowEyes, skin: c });
-    if (o.hood) for (const sx of [-1, 1]) R.add('head', 'box', [hs * 0.9, hs * 0.9, hs * 0.08], [sx * hs * 0.55, hs * 0.05, -hs * 0.05], o.hood, { r: [0, sx * 30, sx * 15] });
+    if (!o.maw) for (const sx of [-1, 1]) R.add('head', 'cone', [hs * 0.12, hs * 0.28, hs * 0.12], [sx * hs * 0.18, -hs * 0.32, hs * 0.8], IVORY, { d: -1 });
+    eyes(R, 'head', hs * 0.3, hs * 0.22, hs * (o.maw ? 0.5 : 0.56), hs * 0.28, o.pupil, { glow: o.glowEyes, skin: c });
+    if (o.hood) for (const sx of [-1, 1]) {
+      R.add('head', 'ball', [hs * 0.95, hs * 1.2, hs * 0.14], [sx * hs * 0.5, hs * 0.05, -hs * 0.12], o.hood, { h: 1, r: [0, sx * 30, sx * 12] });
+      R.add('head', 'ball', [hs * 0.35, hs * 0.35, hs * 0.05], [sx * hs * 0.55, hs * 0.15, -hs * 0.02], o.crest || IVORY, { h: 1, r: [0, sx * 30, 0] });
+    }
     if (o.crest) spikes(R, 'head', 3, hs * 0.4, hs * 0.2, -hs * 0.4, hs * 0.5, o.crest);
     if (o.horns) horns(R, 'head', hs * 0.25, hs * 0.35, 0, hs * 0.8, o.horns, 40, 20);
     return R;
@@ -420,18 +494,18 @@ module.exports = function (T) {
   // ── every monster of the game: which design, its colours and its touches ──
   const C = (r, g, b) => [r, g, b];
   const DESIGNS = {
-    frostwolf: () => quad({ c: C(226, 236, 248), acc: C(120, 150, 196), sock: C(150, 180, 220), ears: 'pointy', mane: C(186, 210, 240), tail: 3, tailTip: C(150, 180, 220), pupil: C(40, 80, 160), brow: true }),
-    g_rimefang: () => quad({ c: C(214, 232, 252), acc: C(90, 130, 190), sock: C(120, 170, 230), ears: 'pointy', mane: C(150, 210, 255), spikes: 5, spikeC: C(170, 230, 255), tail: 3, tailTip: C(170, 230, 255), glowEyes: C(120, 220, 255), bulk: 1.15 }),
-    stalker: () => quad({ c: C(70, 58, 100), acc: C(40, 30, 60), belly: C(120, 104, 150), ears: 'pointy', tail: 4, tailLen: 0.8, glowEyes: C(190, 120, 255), leg: 0.38, base: 'panther' }),
-    lavahound: () => quad({ c: C(60, 48, 52), acc: C(30, 22, 24), belly: C(140, 70, 50), ears: 'pointy', spikes: 5, spikeC: C(255, 110, 40), tail: 3, tailTip: C(255, 120, 40), glowEyes: C(255, 150, 60), horns: 0.7, hornC: C(200, 50, 40) }),
+    frostwolf: () => quad({ kind: 'wolf', c: C(226, 236, 248), acc: C(120, 150, 196), sock: C(150, 180, 220), ears: 'pointy', mane: C(186, 210, 240), tail: 3, tailTip: C(150, 180, 220), pupil: C(40, 80, 160), brow: true }),
+    g_rimefang: () => quad({ kind: 'wolf', c: C(214, 232, 252), acc: C(90, 130, 190), sock: C(120, 170, 230), ears: 'pointy', mane: C(150, 210, 255), spikes: 5, spikeC: C(170, 230, 255), tail: 3, tailTip: C(170, 230, 255), glowEyes: C(120, 220, 255), bulk: 1.15 }),
+    stalker: () => quad({ kind: 'cat', c: C(70, 58, 100), acc: C(40, 30, 60), belly: C(120, 104, 150), ears: 'pointy', tail: 4, tailLen: 0.8, glowEyes: C(190, 120, 255), leg: 0.38, base: 'panther' }),
+    lavahound: () => quad({ kind: 'wolf', c: C(60, 48, 52), acc: C(30, 22, 24), belly: C(140, 70, 50), ears: 'pointy', spikes: 5, spikeC: C(255, 110, 40), tail: 3, tailTip: C(255, 120, 40), glowEyes: C(255, 150, 60), horns: 0.7, hornC: C(200, 50, 40) }),
     g_ashmaw: () => quad({ c: C(50, 42, 46), acc: C(26, 20, 22), belly: C(160, 70, 40), ears: 'pointy', spikes: 6, spikeC: C(255, 120, 40), tail: 4, tailTip: C(255, 120, 40), glowEyes: C(255, 160, 60), horns: 0.9, hornC: C(220, 60, 40), wings: C(150, 40, 30), batWings: true, bulk: 1.2 }),
-    basilisk: () => quad({ c: C(110, 150, 70), acc: C(70, 100, 50), belly: C(220, 210, 150), leg: 0.3, splay: 0.5, snout: 0.75, spikes: 6, spikeC: C(200, 80, 50), crest: C(220, 90, 60), tail: 4, tailLen: 0.9, tailSpikes: true, base: 'basilisk' }),
-    bog: () => quad({ c: C(84, 120, 70), acc: C(50, 76, 46), belly: C(200, 196, 140), leg: 0.24, splay: 0.55, len: 6.5, snout: 1.0, spikes: 7, spikeC: C(60, 90, 50), tail: 4, tailLen: 0.9, tailSpikes: true, wide: 1.2, ears: null, base: 'gator' }),
-    g_mothermire: () => quad({ c: C(96, 110, 70), acc: C(60, 70, 46), belly: C(210, 200, 140), leg: 0.24, splay: 0.55, len: 6.5, snout: 1.0, spikes: 7, spikeC: C(160, 200, 90), tail: 4, tailLen: 0.9, tailSpikes: true, wide: 1.3, horns: 0.6, glowEyes: C(190, 255, 120), base: 'gator' }),
-    fireimp: () => quad({ c: C(230, 110, 50), acc: C(150, 50, 30), belly: C(255, 210, 120), leg: 0.3, splay: 0.5, snout: 0.6, crest: C(255, 200, 60), tail: 4, tailLen: 0.9, tailTip: C(255, 220, 80), base: 'salamander' }),
-    g_pyraxis: () => quad({ c: C(220, 90, 40), acc: C(130, 40, 20), belly: C(255, 200, 110), leg: 0.3, splay: 0.5, snout: 0.6, spikes: 6, spikeC: C(255, 210, 80), horns: 0.8, tail: 4, tailLen: 0.9, tailTip: C(255, 220, 90), bulk: 1.2, glowEyes: C(255, 220, 90), base: 'salamander' }),
-    griffin: () => quad({ c: C(214, 168, 96), acc: C(150, 110, 60), belly: C(244, 226, 190), beak: C(250, 190, 60), ears: 'pointy', wings: C(240, 236, 226), tail: 3, tailTip: C(150, 110, 60), base: 'griffin' }),
-    g_stormbeak: () => quad({ c: C(90, 110, 160), acc: C(50, 60, 100), belly: C(220, 226, 240), beak: C(250, 210, 70), crest: C(255, 230, 100), wings: C(170, 190, 240), tail: 3, tailTip: C(255, 230, 100), glowEyes: C(150, 220, 255), bulk: 1.15, base: 'griffin' }),
+    basilisk: () => quad({ kind: 'lizard', c: C(110, 150, 70), acc: C(70, 100, 50), belly: C(220, 210, 150), leg: 0.3, splay: 0.5, snout: 0.75, spikes: 6, spikeC: C(200, 80, 50), crest: C(220, 90, 60), tail: 4, tailLen: 0.9, tailSpikes: true, base: 'basilisk' }),
+    bog: () => quad({ kind: 'lizard', c: C(84, 120, 70), acc: C(50, 76, 46), belly: C(200, 196, 140), leg: 0.24, splay: 0.55, len: 6.5, snout: 1.0, spikes: 7, spikeC: C(60, 90, 50), tail: 4, tailLen: 0.9, tailSpikes: true, wide: 1.2, ears: null, base: 'gator' }),
+    g_mothermire: () => quad({ kind: 'lizard', c: C(96, 110, 70), acc: C(60, 70, 46), belly: C(210, 200, 140), leg: 0.24, splay: 0.55, len: 6.5, snout: 1.0, spikes: 7, spikeC: C(160, 200, 90), tail: 4, tailLen: 0.9, tailSpikes: true, wide: 1.3, horns: 0.6, glowEyes: C(190, 255, 120), base: 'gator' }),
+    fireimp: () => quad({ kind: 'lizard', c: C(230, 110, 50), acc: C(150, 50, 30), belly: C(255, 210, 120), leg: 0.3, splay: 0.5, snout: 0.6, crest: C(255, 200, 60), tail: 4, tailLen: 0.9, tailTip: C(255, 220, 80), base: 'salamander' }),
+    g_pyraxis: () => quad({ kind: 'lizard', c: C(220, 90, 40), acc: C(130, 40, 20), belly: C(255, 200, 110), leg: 0.3, splay: 0.5, snout: 0.6, spikes: 6, spikeC: C(255, 210, 80), horns: 0.8, tail: 4, tailLen: 0.9, tailTip: C(255, 220, 90), bulk: 1.2, glowEyes: C(255, 220, 90), base: 'salamander' }),
+    griffin: () => quad({ kind: 'cat', c: C(214, 168, 96), acc: C(150, 110, 60), belly: C(244, 226, 190), beak: C(250, 190, 60), ears: 'pointy', wings: C(240, 236, 226), tail: 3, tailTip: C(150, 110, 60), base: 'griffin' }),
+    g_stormbeak: () => quad({ kind: 'cat', c: C(90, 110, 160), acc: C(50, 60, 100), belly: C(220, 226, 240), beak: C(250, 210, 70), crest: C(255, 230, 100), wings: C(170, 190, 240), tail: 3, tailTip: C(255, 230, 100), glowEyes: C(150, 220, 255), bulk: 1.15, base: 'griffin' }),
     golem: () => biped({ c: C(150, 146, 136), acc: C(100, 96, 90), belly: C(176, 172, 160), blocky: true, moss: C(110, 160, 70), cracks: C(255, 210, 100), glowEyes: C(255, 220, 110), shoulders: C(84, 112, 168), hand: C(66, 64, 84), forearm: C(84, 112, 168), fist: 1.2, bulk: 1.1, base: 'golem' }),
     icegolem: () => biped({ c: C(200, 226, 245), acc: C(130, 170, 210), belly: C(230, 244, 255), blocky: true, cracks: C(140, 230, 255), glowEyes: C(140, 230, 255), shoulders: C(90, 140, 210), hand: C(70, 100, 160), backSpikes: true, spikeC: C(170, 230, 255), fist: 1.35, bulk: 1.15, base: 'yeti' }),
     magmagolem: () => biped({ c: C(70, 60, 58), acc: C(44, 36, 34), belly: C(90, 70, 60), blocky: true, cracks: C(255, 120, 40), glowEyes: C(255, 150, 50), shoulders: C(50, 44, 46), hand: C(40, 34, 36), forearm: C(150, 60, 40), fist: 1.4, bulk: 1.2, base: 'cindertoad' }),
@@ -447,7 +521,7 @@ module.exports = function (T) {
     mummy: () => biped({ c: C(220, 204, 166), skin: C(220, 204, 166), acc: C(150, 130, 100), wraps: C(200, 184, 146), legC: C(200, 184, 146), glowEyes: C(120, 255, 170), bulk: 0.9, base: 'mummy' }),
     oakheart: () => biped({ c: C(120, 84, 52), skin: C(120, 84, 52), acc: C(80, 56, 36), belly: C(160, 120, 80), canopy: C(90, 170, 70), legC: C(100, 70, 44), hand: C(100, 70, 44), moss: C(110, 180, 80), fist: 1.2, bulk: 1.15, height: 9, base: 'treant' }),
     g_thornwood: () => biped({ c: C(100, 70, 46), skin: C(100, 70, 46), acc: C(64, 44, 30), canopy: C(70, 150, 70), legC: C(84, 58, 38), hand: C(84, 58, 38), backSpikes: true, spikeC: C(150, 200, 80), glowEyes: C(190, 255, 120), fist: 1.3, bulk: 1.3, height: 10, base: 'snapjaw' }),
-    vinehorror: () => biped({ c: C(80, 140, 70), skin: C(80, 140, 70), acc: C(50, 90, 46), belly: C(170, 210, 120), armClaws: true, legC: C(60, 100, 50), horns: 0.8, hornC: C(200, 230, 120), tail: true, base: 'mantis' }),
+    vinehorror: () => biped({ scythes: C(190, 230, 110), bulk: 0.8, arm: 0.36, c: C(80, 140, 70), skin: C(80, 140, 70), acc: C(50, 90, 46), belly: C(170, 210, 120), armClaws: true, legC: C(60, 100, 50), horns: 0.8, hornC: C(200, 230, 120), tail: true, base: 'mantis' }),
     shroomling: () => biped({ c: C(240, 230, 210), skin: C(240, 230, 210), acc: C(170, 150, 130), cap: C(210, 70, 70), legC: C(220, 206, 186), height: 4, head: 0.36, base: 'shroomfolk' }),
     sporebeast: () => biped({ c: C(200, 180, 210), skin: C(200, 180, 210), acc: C(120, 100, 140), cap: C(140, 80, 170), legC: C(170, 150, 180), height: 9, head: 0.33, bulk: 1.3, fist: 1.3, base: 'mycogiant' }),
     g_sporemother: () => biped({ c: C(210, 190, 220), skin: C(210, 190, 220), acc: C(120, 90, 140), cap: C(170, 70, 190), legC: C(180, 160, 190), height: 11, head: 0.34, bulk: 1.4, fist: 1.3, glowEyes: C(240, 160, 255), base: 'mycogiant' }),
@@ -455,15 +529,15 @@ module.exports = function (T) {
     sentinel: () => biped({ c: C(220, 214, 190), skin: C(230, 224, 200), acc: C(160, 140, 90), armour: C(236, 210, 130), helm: C(240, 220, 150), plume: C(200, 60, 60), glowEyes: C(255, 240, 170), wings: C(250, 244, 220), sword: C(240, 236, 220), halo: C(255, 230, 140), bulk: 1.1, base: 'sentinel' }),
     g_seraph: () => biped({ c: C(230, 224, 200), skin: C(240, 234, 210), acc: C(170, 150, 100), armour: C(245, 220, 140), helm: C(250, 230, 160), plume: C(255, 240, 200), glowEyes: C(255, 250, 200), wings: C(255, 250, 235), sword: C(250, 246, 230), halo: C(255, 240, 160), bulk: 1.2, height: 10, base: 'sentinel' }),
     boss: () => biped({ c: C(60, 40, 70), skin: C(90, 80, 100), acc: C(40, 26, 46), armour: C(80, 60, 96), helm: C(70, 56, 84), glowEyes: C(255, 80, 80), horns: 1.1, hornC: C(230, 200, 120), sword: C(200, 196, 210), bulk: 1.2, height: 9, shoulders: C(110, 86, 120), base: 'boss' }),
-    seabrute: () => biped({ c: C(70, 130, 160), skin: C(70, 130, 160), acc: C(40, 80, 110), belly: C(200, 230, 230), backSpikes: true, spikeC: C(240, 120, 90), armClaws: true, toeClaws: true, fist: 1.3, bulk: 1.3, head: 0.25, brow: true, base: 'spinefish' }),
+    seabrute: () => biped({ fins: C(240, 120, 90), fishMouth: true, c: C(70, 130, 160), skin: C(70, 130, 160), acc: C(40, 80, 110), belly: C(200, 230, 230), backSpikes: true, spikeC: C(240, 120, 90), armClaws: true, toeClaws: true, fist: 1.3, bulk: 1.3, head: 0.25, brow: true, base: 'spinefish' }),
     spider: () => bug({ c: C(70, 50, 100), acc: C(40, 28, 60), shell: C(80, 56, 116), marking: C(230, 60, 70), fangs: C(240, 230, 220), extraEyes: C(255, 80, 90), legs: 8 }),
     junglespider: () => bug({ c: C(50, 110, 60), acc: C(30, 60, 36), shell: C(60, 130, 70), marking: C(250, 200, 60), fangs: C(240, 230, 220), extraEyes: C(255, 220, 80), legs: 8, base: 'snapjaw' }),
     cavespider: () => bug({ c: C(90, 80, 76), acc: C(56, 50, 46), shell: C(110, 100, 94), shellShine: true, legs: 6, abdomen: 0.9, base: 'rollbug' }),
     scorpion: () => bug({ c: C(220, 150, 70), acc: C(150, 90, 40), shell: C(230, 160, 80), legs: 6, pincers: 1, claw: C(200, 120, 50), stinger: C(150, 60, 40), abdomen: 0.8, base: 'scorpion' }),
     crab: () => bug({ c: C(230, 100, 80), acc: C(160, 60, 50), shell: C(240, 120, 90), shellShine: true, legs: 6, pincers: 1.3, claw: C(240, 110, 80), abdomen: 0.7, base: 'reefcrab' }),
     g_kragmaw: () => bug({ c: C(200, 80, 70), acc: C(120, 40, 36), shell: C(150, 70, 90), shellShine: true, legs: 6, pincers: 1.5, claw: C(230, 100, 80), abdomen: 0.8, height: 3.5, glowEyes: C(120, 255, 220), base: 'reefcrab' }),
-    mirebeetle: () => bug({ c: C(60, 90, 60), acc: C(36, 54, 36), shell: C(70, 120, 80), shellShine: true, horn: C(200, 190, 140), legs: 6, abdomen: 1.1, base: 'beetle' }),
-    crystalbeetle: () => bug({ c: C(110, 90, 170), acc: C(70, 56, 110), shell: C(150, 120, 220), shellShine: true, horn: C(220, 190, 255), legs: 6, abdomen: 1.1, glowEyes: C(230, 200, 255), base: 'resonator' }),
+    mirebeetle: () => bug({ beetle: true, legReach: 0.34, c: C(60, 90, 60), acc: C(36, 54, 36), shell: C(70, 120, 80), shellShine: true, horn: C(200, 190, 140), legs: 6, abdomen: 1.1, base: 'beetle' }),
+    crystalbeetle: () => bug({ beetle: true, legReach: 0.34, c: C(110, 90, 170), acc: C(70, 56, 110), shell: C(150, 120, 220), shellShine: true, horn: C(220, 190, 255), legs: 6, abdomen: 1.1, glowEyes: C(230, 200, 255), base: 'resonator' }),
     greenslime: () => slime({ c: C(110, 220, 90), inside: ['ball', C(80, 170, 60)] }),
     frostslime: () => slime({ c: C(170, 220, 250), inside: ['gem', C(220, 245, 255)], crown: C(220, 245, 255), base: 'frostmoth' }),
     wisp: () => spirit({ c: C(170, 120, 255), glow: C(220, 190, 255), orbs: 3 }),
@@ -475,10 +549,10 @@ module.exports = function (T) {
     gravebat: () => spirit({ c: C(80, 70, 100), cloak: C(60, 50, 80), glowEyes: C(150, 255, 160), arms: true, orbs: 3, wings: C(70, 60, 90), base: 'gravecaller' }),
     emberelem: () => spirit({ c: C(255, 120, 40), glow: C(255, 190, 80), rocks: C(70, 56, 52), orbs: 3, base: 'elemental' }),
     stormelem: () => spirit({ c: C(120, 160, 255), glow: C(200, 230, 255), rocks: C(90, 100, 130), orbs: 3, base: 'stormsprite' }),
-    imp: () => spirit({ c: C(220, 100, 60), glow: C(255, 200, 100), orbs: 2 }),
+    imp: () => spirit({ c: C(220, 90, 70), glow: C(255, 200, 100), orbs: 0, devil: true }),
     duskbat: () => bird({ c: C(90, 70, 110), belly: C(150, 130, 170), ears: true, fangs: true, bat: true, wingC: C(110, 80, 130), legC: C(60, 46, 70), span: 1.8, base: 'bat' }),
     shellback: () => bird({ c: C(110, 80, 70), headC: C(220, 120, 110), belly: C(190, 170, 150), beak: C(240, 220, 160), wingC: C(90, 66, 58), span: 1.9, height: 3.5, base: 'vulture' }),
-    sandwyrm: () => serpent({ c: C(210, 170, 110), acc: C(170, 130, 80), belly: C(240, 220, 170), plates: C(150, 110, 70), horns: C(240, 230, 210), segs: 7 }),
+    sandwyrm: () => serpent({ maw: true, c: C(210, 170, 110), acc: C(170, 130, 80), belly: C(240, 220, 170), plates: C(150, 110, 70), horns: C(240, 230, 210), segs: 7 }),
     g_sekhmara: () => serpent({ c: C(220, 180, 90), acc: C(170, 120, 60), belly: C(250, 230, 170), plates: C(120, 80, 50), horns: C(250, 220, 120), segs: 8, height: 4.5, glowEyes: C(255, 230, 120) }),
     naga: () => serpent({ c: C(60, 150, 140), acc: C(40, 100, 100), belly: C(220, 230, 190), hood: C(50, 110, 120), crest: C(240, 200, 90), segs: 6, rear: true, base: 'naga' }),
   };

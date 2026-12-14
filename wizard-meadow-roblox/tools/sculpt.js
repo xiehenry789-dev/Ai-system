@@ -73,7 +73,7 @@
       const m0 = [1e9, 1e9, 1e9], m1 = [-1e9, -1e9, -1e9];
       for (const s of soft) { const r = Math.max(...s.s) / 2; for (let a = 0; a < 3; a++) { m0[a] = Math.min(m0[a], s.p[a] - r); m1[a] = Math.max(m1[a], s.p[a] + r); } }
       const c0 = Math.max(m1[0] - m0[0], m1[1] - m0[1], m1[2] - m0[2]) / (opts.res || 13);
-      const thin = soft.filter(s => Math.min(...s.s) < c0 * 1.3);
+      const thin = soft.filter(s => Math.min(...s.s) < c0 * (opts.res || 13) / 40 * 1.3);
       soft = soft.filter(s => !thin.includes(s)); hard = hard.concat(thin);
       if (!soft.length) return { soft: null, hard };
     }
@@ -88,7 +88,8 @@
       for (let a = 0; a < 3; a++) { mn[a] = Math.min(mn[a], l.p[a] - r); mx[a] = Math.max(mx[a], l.p[a] + r); }
     }
     const big = Math.max(mx[0] - mn[0], mx[1] - mn[1], mx[2] - mn[2]);
-    const cell = Math.max(big / (opts.res || 13), Math.min(...minors) / 2.2, 0.02);
+    const main = L.reduce((a, l) => (l.s.s[0] * l.s.s[1] * l.s.s[2] > a.s.s[0] * a.s.s[1] * a.s.s[2] ? l : a), L[0]);
+    const cell = Math.max(Math.min(big / (opts.res || 13), main.minor / 2.2), big / 40, 0.02);
     const n = [0, 1, 2].map(a => Math.max(2, Math.ceil((mx[a] - mn[a]) / cell)));
     const NX = n[0] + 1, NY = n[1] + 1, NZ = n[2] + 1;
     const field = new Float32Array(NX * NY * NZ), owner = new Int16Array(NX * NY * NZ);
