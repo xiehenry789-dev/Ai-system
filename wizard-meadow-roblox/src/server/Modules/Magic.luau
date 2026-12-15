@@ -25,18 +25,52 @@ end
 function Magic.load(player, saved)
 	local st = fresh()
 	if type(saved) == "table" then
-		for i, r in pairs(saved.rank or {}) do
-			st.rank[tonumber(i)] = r
+		local function dict(t)
+			return type(t) == "table" and t or {}
 		end
-		st.equip = saved.equip or st.equip
-		st.inv = saved.inv or st.inv
-		st.points = saved.points or 0
-		st.study = saved.study
-		st.quests = saved.quests or st.quests
-		st.lore = saved.lore or st.lore
-		st.ach = saved.ach or st.ach
-		for k, v in pairs(saved.stats or {}) do
-			st.stats[k] = v
+		for key, r in pairs(dict(saved.rank)) do
+			local i = tonumber(key)
+			if i and Book.Spells[i] and type(r) == "number" and r == r then
+				st.rank[i] = math.clamp(math.floor(r), 0, 10)
+			end
+		end
+		st.rank[1] = math.max(1, st.rank[1])
+		local equipped = false
+		for k = 1, 5 do
+			local i = dict(saved.equip)[k]
+			st.equip[k] = (st.rank[i] or 0) > 0 and i or 0
+			equipped = equipped or st.equip[k] > 0
+		end
+		if not equipped then
+			st.equip[1] = 1
+		end
+		if type(saved.inv) == "table" then
+			st.inv = {}
+			for id, n in pairs(saved.inv) do
+				if type(id) == "string" and type(n) == "number" and n > 0 then
+					st.inv[id] = math.floor(n)
+				end
+			end
+		end
+		st.points = math.max(0, tonumber(saved.points) or 0)
+		local study = saved.study
+		if type(study) == "table" and Book.Spells[study.i] and st.rank[study.i] < 10
+			and type(study.t) == "number" and type(study.dur) == "number" and study.dur > 0 then
+			st.study = { i = study.i, t = math.max(0, study.t), dur = study.dur }
+		end
+		st.quests = dict(saved.quests)
+		st.lore = dict(saved.lore)
+		local awarded = {}
+		for _, id in ipairs(dict(saved.ach)) do
+			if type(id) == "string" and not awarded[id] then
+				table.insert(st.ach, id)
+				awarded[id] = true
+			end
+		end
+		for key, v in pairs(dict(saved.stats)) do
+			if type(v) == "number" then
+				st.stats[key] = v
+			end
 		end
 	end
 	Magic.state[player] = st
@@ -111,7 +145,7 @@ local function study(player, i)
 		return false, "Already mastered."
 	end
 	-- each spell has a level to learn it at, and each rank after the first asks a little more
-	local need = Levels.spellLevel(i) + r * 10
+	local need = Levels.rankLevel(i, r)
 	if (player:GetAttribute("Level") or 1) < need then
 		return false, (r == 0 and "You can learn " or "You can rank up ") .. s.name .. " at level " .. need .. "."
 	end
@@ -137,12 +171,26 @@ local function study(player, i)
 end
 
 local function equip(player, i, slot)
+	if slot ~= nil and (type(slot) ~= "number" or slot ~= math.floor(slot) or slot < 1 or slot > 5) then
+		return false, "There are only five slots."
+	end
 	local st = Magic.state[player]
 	if not st or not Book.Spells[i] or st.rank[i] <= 0 then
 		return false, "Learn it first."
 	end
 	for k = 1, 5 do
 		if st.equip[k] == i then
+			if not slot then
+				local others = 0
+				for n = 1, 5 do
+					if n ~= k and st.equip[n] > 0 then
+						others = others + 1
+					end
+				end
+				if others == 0 then
+					return false, "Keep one spell on your bar."
+				end
+			end
 			st.equip[k] = 0
 			if not slot then
 				Magic.push(player)
@@ -337,6 +385,9 @@ function Magic.start()
 			return false, "One thing at a time."
 		end
 		lastAsk[player] = now
+		if action ~= "get" and not player:GetAttribute("Playing") then
+			return false, "Start playing first."
+		end
 		if action ~= "get" and (type(i) ~= "number" or i ~= math.floor(i) or not Book.Spells[i]) then
 			return false, "?"
 		end
@@ -353,7 +404,7 @@ function Magic.start()
 	RunService.Heartbeat:Connect(function(dt)
 		for player, st in pairs(Magic.state) do
 			local s = st.study
-			if s then
+			if s and player.Parent and player:GetAttribute("Playing") then
 				s.t = s.t + dt
 				if s.t >= s.dur then
 					st.study = nil
@@ -372,14 +423,10 @@ function Magic.start()
 						Net.notify(player, sp.name .. " is now rank " .. st.rank[s.i], sp.color, "banner")
 					end
 					Magic.push(player)
+					require(script.Parent.Ach).check(player)
 				end
 			end
 		end
-	end)
-	Players.PlayerRemoving:Connect(function(player)
-		task.delay(5, function()
-			Magic.state[player] = nil
-		end)
 	end)
 end
 

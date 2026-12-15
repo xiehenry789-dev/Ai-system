@@ -43,6 +43,8 @@ local function card(w, title, sub)
 		new("TextLabel", { Size = UDim2.new(1, 0, 0, 16), BackgroundTransparency = 1, Font = BODY, TextSize = 13, TextColor3 = FADED, Text = sub, TextXAlignment = Enum.TextXAlignment.Left, LayoutOrder = 2, ZIndex = 47 }, c)
 	end
 	new("Frame", { Size = UDim2.new(0.4, 0, 0, 2), BackgroundColor3 = GOLD, BorderSizePixel = 0, LayoutOrder = 3, ZIndex = 47 }, c)
+	local vs = workspace.CurrentCamera.ViewportSize
+	new("UIScale", { Scale = math.min(1, (vs.X - 36) / w, (vs.Y - 30) / 530) }, c)
 	Panels.open = shade
 	return c
 end

@@ -12,10 +12,16 @@ local Enemies = require(script.Parent.Enemies)
 local Magic = require(script.Parent.Magic)
 local Book = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Spellbook"))
 
+local Lanterns = require(script.Parent.Lanterns)
+local Levels = require(ReplicatedStorage.Shared.Levels)
 local Spells = {}
 local C = Color3.fromRGB
 local M = Enum.Material
-local lastCast = {}
+local lastCast = setmetatable({}, { __mode = "k" })
+local function horizontal(dir)
+	local v = Vector3.new(dir.X, 0, dir.Z)
+	return v.Magnitude > 0.001 and v.Unit or Vector3.zAxis
+end
 
 -- ── looks: every player's game draws them (client/Modules/SpellFX), the server only says what and where ──
 local FX = Net.get("FX")
@@ -53,7 +59,32 @@ local function hit(ctx, e, dmg)
 		return
 	end
 	local school, player = ctx.school, ctx.player
+	local frozen = e.iced and e.frozenUntil and os.clock() < e.frozenUntil
+	local shatter = school == "fire" and frozen
+	local weak = e.guardian and e.guardian.weak == school
+	if weak then
+		dmg = dmg * 1.35
+	end
+	if shatter then
+		-- Enemies.damage already grants the 1.5x frozen multiplier.
+		dmg = dmg * 1.5
+		ring(ctx, e.root.Position, 7, C(143, 228, 255))
+		sparks(ctx, e.root.Position, C(189, 244, 255), 28)
+	end
 	Enemies.damage(e, dmg, player, ctx.color)
+	if shatter then
+		e.iced = false
+		e.frozenUntil = 0
+	end
+	if not ctx.confirmed or shatter or weak then
+		ctx.confirmed = true
+		if player.Parent then
+			Net.get("Act"):FireClient(player, "hit", shatter and "Shatter" or weak and "Weak spot" or school == "frost" and "Frozen" or "", e.hum.Health <= 0)
+		end
+	end
+	if e.dead or e.hum.Health <= 0 then
+		return
+	end
 	if school == "fire" then
 		Enemies.dot(e, dmg * 0.12, 4, player, ctx.color)
 	elseif school == "frost" then
@@ -94,23 +125,45 @@ local function fly(ctx, from, velocity, size, gravity, life, onHit, homing)
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
 	params.FilterDescendantsInstances = { ctx.player.Character, workspace:FindFirstChild("Enemies") }
+	params.RespectCanCollide = true
 	local t, vel, pos, conn = 0, velocity, from, nil
 	conn = RunService.Heartbeat:Connect(function(dt)
 		t = t + dt
 		if homing then
 			local tg = homing()
 			if tg then
-				local want = (tg.root.Position - pos).Unit * vel.Magnitude
+				local delta = tg.root.Position - pos
+				local want = delta.Magnitude > 0.001 and delta.Unit * vel.Magnitude or vel
 				vel = vel:Lerp(want, math.min(1, dt * 5))
 			end
 		end
 		vel = vel - Vector3.new(0, gravity * dt, 0)
 		local step = vel * dt
 		local r = workspace:Raycast(pos, step, params)
-		local foe = Enemies.near(pos, size + 2)[1]
-		if r or foe or t > life then
+		local travel = r and (r.Position - pos) or step
+		local closest, foe = nil, nil
+		local len2 = travel:Dot(travel)
+		if len2 > 0.000001 then
+			for _, e in pairs(Enemies.all) do
+				if not e.dead then
+					local delta = e.root.Position - pos
+					local u = math.clamp(delta:Dot(travel) / len2, 0, 1)
+					local radius = size + math.max(2, math.min(e.size.X, e.size.Z) * 0.48, e.size.Y * 0.36)
+					if (delta - travel * u).Magnitude <= radius and (not closest or u < closest) then
+						closest, foe = u, e
+					end
+				end
+			end
+		end
+		if ctx.spell.index == 1 then
+			local lamp = Lanterns.trace(ctx.player, pos, travel)
+			if lamp and (not closest or lamp < closest) then
+				closest, foe = lamp, nil
+			end
+		end
+		if r or closest or t > life then
 			conn:Disconnect()
-			local p = r and r.Position or pos
+			local p = pos + travel * (closest or 1)
 			fx("projEnd", id, p)
 			onHit(p, foe)
 			return
@@ -143,9 +196,10 @@ function F.bolt(ctx)
 end
 
 function F.volley(ctx)
-	for k = -2, 2 do
+	local spread = (ctx.spell.index == 8 and ctx.rank >= 3) and 3 or 2
+	for k = -spread, spread do
 		local d = (CFrame.lookAt(Vector3.zero, ctx.dir) * CFrame.Angles(0, math.rad(k * 4), 0)).LookVector
-		task.delay((k + 2) * 0.04, function()
+		task.delay((k + spread) * 0.04, function()
 			fly(ctx, ctx.origin, d * 210, 0.45, 0, 1, function(p)
 				sparks(ctx, p, ctx.color, 8)
 				hitArea(ctx, p, 3, ctx.power * 0.7)
@@ -174,6 +228,9 @@ function F.lob(ctx)
 	-- straight and fast to where you aim, then it bursts
 	local boulder = ctx.form == "boulder"
 	fly(ctx, ctx.origin, ctx.dir * (boulder and 150 or 190), boulder and 1.6 or 1.1, 0, 1.6, function(p)
+		if ctx.spell.index == 1 then
+			Lanterns.impact(ctx.player, p)
+		end
 		burst(ctx, p, ctx.radius, ctx.color)
 		ring(ctx, p, ctx.radius * 1.2, ctx.color)
 		sparks(ctx, p, ctx.color, 30)
@@ -188,6 +245,7 @@ function F.beam(ctx)
 	params.FilterType = Enum.RaycastFilterType.Exclude
 	-- the beam goes through monsters (it hits all of them in its path) and stops at walls and ground
 	params.FilterDescendantsInstances = { ctx.player.Character, workspace:FindFirstChild("Enemies") }
+	params.RespectCanCollide = true
 	local r = workspace:Raycast(ctx.origin, ctx.dir * len, params)
 	local stop = r and (r.Position - ctx.origin).Magnitude or len
 	fx("beam", ctx.origin, ctx.origin + ctx.dir * stop, ctx.color, ctx.school)
@@ -325,7 +383,7 @@ function F.shield(ctx)
 end
 
 function F.regen(ctx)
-	local per = 6 + ctx.spell.tier * 5
+	local per = (6 + ctx.spell.tier * 5) * Levels.power(ctx.player:GetAttribute("Level"))
 	sparks(ctx, ctx.root.Position, ctx.color, 30)
 	for k = 1, 6 do
 		task.delay(k * 0.8, function()
@@ -423,8 +481,8 @@ function F.field(ctx)
 end
 
 local function wall(ctx, along)
-	local right = ctx.dir:Cross(Vector3.yAxis).Unit
-	local axis = along and Vector3.new(ctx.dir.X, 0, ctx.dir.Z).Unit or right
+	local flat = horizontal(ctx.dir)
+	local axis = along and flat or flat:Cross(Vector3.yAxis)
 	local segs = {}
 	for k = -3, 3 do
 		local p = ctx.aim + axis * k * 3.2
@@ -497,7 +555,7 @@ function F.comet(ctx)
 end
 
 function F.spikes(ctx)
-	local flat = Vector3.new(ctx.dir.X, 0, ctx.dir.Z).Unit
+	local flat = horizontal(ctx.dir)
 	local start = Vector3.new(ctx.root.Position.X, ctx.aim.Y, ctx.root.Position.Z)
 	for k = 1, 8 do
 		task.delay(k * 0.06, function()
@@ -520,7 +578,7 @@ function Spells.start()
 		local function finite(v)
 			return typeof(v) == "Vector3" and v.X == v.X and v.Y == v.Y and v.Z == v.Z and math.abs(v.X) < 1e6 and math.abs(v.Y) < 1e6 and math.abs(v.Z) < 1e6
 		end
-		if not st or not root or not finite(aim) or type(slot) ~= "number" then
+		if not st or not root or not finite(aim) or type(slot) ~= "number" or slot ~= math.floor(slot) or slot < 1 or slot > 5 then
 			return
 		end
 		if not finite(origin) then
@@ -532,12 +590,13 @@ function Spells.start()
 		if not spell or rank <= 0 then
 			return
 		end
-		local key = player.UserId .. ":" .. i
+		lastCast[player] = lastCast[player] or {}
+		local previous = lastCast[player][i]
 		local now = os.clock()
-		if lastCast[key] and now - lastCast[key] < Book.cooldown(i, rank) * 0.9 then
+		if previous and now - previous < Book.cooldown(i, rank) * 0.9 then
 			return
 		end
-		lastCast[key] = now
+		lastCast[player][i] = now
 		if typeof(origin) ~= "Vector3" or (origin - root.Position).Magnitude > 9 then
 			origin = root.Position + Vector3.new(0, 1.5, 0) + root.CFrame.LookVector * 2
 		end
@@ -550,7 +609,7 @@ function Spells.start()
 		if (player:GetAttribute("EmpoweredUntil") or 0) > now then
 			power = power * 1.5
 		end
-		local ctx = { player = player, root = root, spell = spell, school = spell.school, form = spell.form, color = spell.color,
+		local ctx = { rank = rank, player = player, root = root, spell = spell, school = spell.school, form = spell.form, color = spell.color,
 			power = power, radius = spell.radius * (1 + 0.08 * (rank - 1)), aim = aim, origin = origin, dir = dir }
 		local fn = F[spell.form] or F.bolt
 		local ok, err = pcall(fn, ctx)

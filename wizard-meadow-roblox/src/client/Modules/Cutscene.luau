@@ -113,7 +113,7 @@ local function eyes(seconds, skipped)
 	local t0 = os.clock()
 	while os.clock() - t0 < seconds and not skipped() do
 		local u = (os.clock() - t0) / seconds
-		local tr = 0
+		local tr = 1
 		for _, b in ipairs(blink) do
 			if u < b[1] then
 				tr = b[2]
@@ -127,13 +127,14 @@ local function eyes(seconds, skipped)
 end
 
 function Cutscene.play(name, done)
-	local shots = SCENES[name] and SCENES[name]()
+	local shots = not Cutscene.playing and SCENES[name] and SCENES[name]()
 	if not shots or Cutscene.playing then
 		if done then
 			done()
 		end
 		return
 	end
+	local previous = camera.CFrame
 	Cutscene.playing = true
 	local skipped = false
 	local conn = UserInputService.InputBegan:Connect(function(input)
@@ -157,6 +158,11 @@ function Cutscene.play(name, done)
 					return skipped
 				end)
 			else
+				if (camera.CFrame.Position - s[1].Position).Magnitude > 500 then
+					task.spawn(function()
+						pcall(function() player:RequestStreamAroundAsync(s[1].Position, 3) end)
+					end)
+				end
 				camera.CFrame = s[1]
 				if s[5] then
 					s[5]()
@@ -180,7 +186,18 @@ function Cutscene.play(name, done)
 			shots.cleanup()
 		end
 		HUD.subtitle.TextTransparency = 1
+		HUD.subtitle.Text = ""
 		HUD.letterbox(false)
+		-- Skipping any shot should hand the player the same first view.
+		local character = player.Character
+		local head = character and character:FindFirstChild("Head")
+		local subject = character and character:FindFirstChildOfClass("Humanoid")
+		if subject then camera.CameraSubject = subject end
+		if head and name == "waking" then
+			camera.CFrame = CFrame.lookAt(head.Position, Config.Beacons[1])
+		elseif head then
+			camera.CFrame = CFrame.new(head.Position) * previous.Rotation
+		end
 		camera.CameraType = Enum.CameraType.Custom
 		HUD.fade(false, 0.8)
 		if shots.title then

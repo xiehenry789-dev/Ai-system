@@ -6,6 +6,17 @@ local RunService = game:GetService("RunService")
 local TextChatService = game:GetService("TextChatService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+-- Leave Roblox chat and the system menu available alongside the custom HUD.
+task.spawn(function()
+	local starter = game:GetService("StarterGui")
+	for _, kind in ipairs({ Enum.CoreGuiType.PlayerList, Enum.CoreGuiType.Health }) do
+		for _ = 1, 4 do
+			if pcall(function() starter:SetCoreGuiEnabled(kind, false) end) then break end
+			task.wait(0.25)
+		end
+	end
+end)
+
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
 local Modules = ReplicatedStorage:WaitForChild("ClientModules")
 local HUD = require(Modules:WaitForChild("HUD"))
@@ -39,8 +50,7 @@ local camera = workspace.CurrentCamera
 local C = Color3.fromRGB
 
 HUD.build()
-Minimap.build(HUD.play, HUD.new)
-Prompts.start(HUD)
+local minimap = Minimap.build(HUD.play, HUD.new)
 Perf.start(HUD)
 Biomes.start(HUD)
 WorldMap.start(HUD)
@@ -70,7 +80,7 @@ local function refreshStats()
 	local L = require(game:GetService("ReplicatedStorage").Shared:WaitForChild("Levels"))
 	local xp, need = player:GetAttribute("XP") or 0, Config.xpToNext(lv)
 	HUD.xpText.Text = lv >= L.MAX and "Level 1000 · the greatest wizard of Meadowvale" or (L.short(xp) .. " / " .. L.short(need) .. " XP")
-	TweenService:Create(HUD.xp, TweenInfo.new(0.5, Enum.EasingStyle.Quad), { Size = UDim2.fromScale(math.clamp(xp / need, 0, 1), 1) }):Play()
+	TweenService:Create(HUD.xp, TweenInfo.new(0.5, Enum.EasingStyle.Quad), { Size = UDim2.fromScale(lv >= L.MAX and 1 or math.clamp(xp / need, 0, 1), 1) }):Play()
 	if lastLevel and lv > lastLevel then
 		-- a level: the badge flashes and swells
 		popXP("LEVEL " .. lv .. "!", Color3.fromRGB(255, 236, 140))
@@ -85,7 +95,7 @@ local function refreshStats()
 	lastLevel, lastXP = lv, xp
 	local ls = player:FindFirstChild("leaderstats")
 	HUD.gold.Text = "● " .. (ls and ls:FindFirstChild("Gold") and ls.Gold.Value or 0) .. " gold"
-	HUD.setObjective(player:GetAttribute("Chapter") or 1)
+	
 end
 for _, a in ipairs({ "Level", "XP", "Chapter", "Wards", "Wardens" }) do
 	player:GetAttributeChangedSignal(a):Connect(refreshStats)
@@ -115,20 +125,37 @@ local lastCast = {}
 local book = nil -- the latest copy of your Grimoire from the server
 local playing = false -- false on the title screen
 -- rolling, flasks, the great foes' bar and the big words across the screen
-require(Modules:WaitForChild("Trials")).start(HUD, Movement, function()
-	return playing and not Cutscene.playing and not WorldMap.open and not Bag.open and not Grimoire.open
-end)
+local function canAct()
+	return playing and not Cutscene.playing and not WorldMap.open and not Bag.open and not Grimoire.open and not Panels.open
+end
+local Trials = require(Modules:WaitForChild("Trials"))
+Trials.start(HUD, Movement, canAct)
+Prompts.start(HUD, canAct)
+require(Modules:WaitForChild("Guide")).start(HUD, minimap)
+require(Modules:WaitForChild("Layout")).start(HUD, minimap, Movement, Trials)
 
 local function slotSpell(k)
 	local idx = book and book.equip[k] or 0
 	return idx > 0 and idx or nil
 end
 
+local function cycle(step)
+	for n = 1, 5 do
+		local k = (selected - 1 + step * n) % 5 + 1
+		if slotSpell(k) then return k end
+	end
+	return selected
+end
 local function pickSpell(i)
+	if not slotSpell(i) then
+		return
+	end
+	local changed = i ~= selected or HUD.activeSpell ~= slotSpell(i)
 	selected = i
+	HUD.activeSpell = slotSpell(i)
 	HUD.setSelected(i)
 	local idx = slotSpell(i)
-	if idx then
+	if idx and changed then
 		Viewmodel.setColor(Book.Spells[idx].color)
 	end
 end
@@ -154,7 +181,7 @@ local function refreshJobs(st)
 	end
 	HUD.jobs.Text = table.concat(lines, "\n")
 	local p, b = st.inv.potion or 0, st.inv.bigpotion or 0
-	HUD.potions.Text = (p + b > 0) and ("[H] Potions: " .. p .. (b > 0 and (" · Greater: " .. b) or "")) or ""
+	HUD.potions.Text = (p + b > 0) and ((UserInputService.TouchEnabled and "" or "H  ") .. (p + b) .. (p + b == 1 and " potion" or " potions")) or ""
 end
 
 local function onBook(st)
@@ -167,13 +194,13 @@ local function onBook(st)
 		st.study.at = os.clock()
 	end
 	HUD.setEquip(st.equip)
-	pickSpell(selected)
+	pickSpell(slotSpell(selected) and selected or cycle(1))
 	Grimoire.setState(st)
 end
 Remotes.BookState.OnClientEvent:Connect(onBook)
 task.spawn(function()
-	local st = Remotes.BookAction:InvokeServer("get")
-	if st then
+	local ok, st = pcall(function() return Remotes.BookAction:InvokeServer("get") end)
+	if ok and type(st) == "table" and not book then
 		onBook(st)
 	end
 end)
@@ -197,7 +224,9 @@ task.spawn(function()
 				if title then
 					local d = Levels.danger(lv, mine)
 					title.TextColor3 = COL[d]
-					if d == "deadly" and not string.find(title.Text, "☠") then
+					if d ~= "deadly" then
+						title.Text = string.gsub(title.Text, "^☠ ", "")
+					elseif not string.find(title.Text, "☠") then
 						title.Text = "☠ " .. title.Text
 					end
 				end
@@ -241,11 +270,19 @@ HUD.menu.map.Activated:Connect(function()
 	end
 end)
 local cursorFree = false
+local holding = false
+local pointer = HUD.new("TextButton", { Name = "Pointer", Modal = true, Visible = false, Size = UDim2.fromOffset(1, 1), Text = "", BackgroundTransparency = 1 }, HUD.gui)
 RunService:BindToRenderStep("WizardCursor", Enum.RenderPriority.Last.Value, function()
-	cursorFree = UserInputService:IsKeyDown(Enum.KeyCode.LeftAlt) or Bag.open
+	local alt = UserInputService:IsKeyDown(Enum.KeyCode.LeftAlt)
+	Movement.blocked = not canAct()
+	pointer.Visible = canAct() and alt
+	cursorFree = not canAct() or alt
 	if cursorFree then
 		UserInputService.MouseBehavior = Enum.MouseBehavior.Default
 		UserInputService.MouseIconEnabled = true
+		holding = false
+	else
+		UserInputService.MouseIconEnabled = false
 	end
 end)
 Weather.start()
@@ -258,10 +295,27 @@ ReplicatedStorage:GetAttributeChangedSignal("RiftWave"):Connect(function()
 	HUD.rift.Text = w > 0 and ("The Rift · Wave " .. w) or ""
 end)
 
+local feedback = HUD.new("TextLabel", { Visible = false, ZIndex = 60, BackgroundColor3 = C(15, 35, 41),
+	BackgroundTransparency = 0.04, BorderSizePixel = 0, Font = Enum.Font.GothamBold, TextSize = 15, TextWrapped = true,
+	Size = UDim2.new(0.82, 0, 0, 52), AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0.08), Text = "" }, HUD.gui)
+HUD.new("UICorner", { CornerRadius = UDim.new(0, 11) }, feedback)
+HUD.new("UISizeConstraint", { MaxSize = Vector2.new(548, 70) }, feedback)
+local recentAction = 0
 Grimoire.start(HUD, function(action, i)
-	local ok, msg = Remotes.BookAction:InvokeServer(action, i)
+	local success, ok, msg = pcall(function() return Remotes.BookAction:InvokeServer(action, i) end)
+	if not success then msg, ok = "The book is busy. Try again.", false end
 	if msg then
-		HUD.message(msg, ok and C(235, 220, 180) or C(240, 160, 130))
+		local color = ok and C(235, 220, 180) or C(250, 164, 132)
+		if Grimoire.open then
+			recentAction = recentAction + 1
+			local id = recentAction
+			feedback.Text, feedback.TextColor3, feedback.Visible = msg, color, true
+			task.delay(2.6, function()
+				if recentAction == id then feedback.Visible = false end
+			end)
+		else
+			HUD.message(msg, color)
+		end
 	end
 end)
 
@@ -302,9 +356,8 @@ local function aimFrom(screenPos, isTouch)
 	return ray.Origin + ray.Direction * 200
 end
 
-local holding = false
 local function cast(screenPos, isTouch)
-	if not playing or Cutscene.playing or Grimoire.open or Panels.open or WorldMap.open or Bag.open or UserInputService:IsKeyDown(Enum.KeyCode.LeftAlt) then
+	if not canAct() or UserInputService:IsKeyDown(Enum.KeyCode.LeftAlt) then
 		return
 	end
 	local idx = slotSpell(selected)
@@ -330,7 +383,13 @@ end
 
 for i, s in ipairs(HUD.slots) do
 	s.button.Activated:Connect(function()
-		pickSpell(i)
+		if canAct() then
+			if slotSpell(i) then
+				pickSpell(i)
+			else
+				Grimoire.openBook(3)
+			end
+		end
 	end)
 end
 
@@ -339,33 +398,25 @@ UserInputService.InputBegan:Connect(function(input, processed)
 	if processed then
 		return
 	end
-	if input.KeyCode == Enum.KeyCode.B and playing and not Cutscene.playing then
+	if not playing or Cutscene.playing then return end
+	local key = input.KeyCode
+	if key == Enum.KeyCode.B then
 		openOnly("bag")
 		Bag.toggle()
 		return
-	end
-	if input.KeyCode == Enum.KeyCode.K and playing and not Cutscene.playing then
-		Bag.close()
-		Panels.close()
+	elseif key == Enum.KeyCode.K or key == Enum.KeyCode.ButtonY then
+		openOnly("book")
 		Grimoire.toggle()
 		return
-	end
-	if (input.KeyCode == Enum.KeyCode.M or input.KeyCode == Enum.KeyCode.ButtonSelect) and playing and not Cutscene.playing then
-		Panels.close()
-		if Grimoire.open then
-			Grimoire.toggle()
-		end
+	elseif key == Enum.KeyCode.M or key == Enum.KeyCode.ButtonSelect then
+		openOnly("map")
 		WorldMap.toggle()
 		return
-	end
-	if WorldMap.open or Bag.open then
+	elseif not canAct() then
+		if key == Enum.KeyCode.ButtonB or key == Enum.KeyCode.Backspace then openOnly(nil) end
 		return
-	end
-	if input.KeyCode == Enum.KeyCode.H and playing then
+	elseif key == Enum.KeyCode.H then
 		Remotes.UsePotion:FireServer()
-		return
-	end
-	if Grimoire.open then
 		return
 	end
 	for i, k in ipairs(KEYS) do
@@ -379,11 +430,9 @@ UserInputService.InputBegan:Connect(function(input, processed)
 		holding = true
 		cast(camera.ViewportSize / 2)
 	elseif input.KeyCode == Enum.KeyCode.DPadRight or input.KeyCode == Enum.KeyCode.Q then
-		pickSpell(selected % 5 + 1)
+		pickSpell(cycle(1))
 	elseif input.KeyCode == Enum.KeyCode.DPadLeft then
-		pickSpell((selected - 2) % 5 + 1)
-	elseif input.KeyCode == Enum.KeyCode.ButtonY then
-		Grimoire.toggle()
+		pickSpell(cycle(-1))
 	end
 end)
 UserInputService.InputEnded:Connect(function(input)
@@ -392,8 +441,8 @@ UserInputService.InputEnded:Connect(function(input)
 	end
 end)
 UserInputService.InputChanged:Connect(function(input, processed)
-	if not processed and not Grimoire.open and input.UserInputType == Enum.UserInputType.MouseWheel then
-		pickSpell((selected - 1 - math.sign(input.Position.Z)) % 5 + 1)
+	if not processed and canAct() and input.UserInputType == Enum.UserInputType.MouseWheel then
+		pickSpell(cycle(-math.sign(input.Position.Z)))
 	end
 end)
 -- on a phone, tap where you want the spell to land
@@ -445,8 +494,9 @@ RunService.RenderStepped:Connect(function()
 			t = (now - lastCast[idx]) / Book.cooldown(idx, book.rank[idx])
 		end
 		slot.cd.Size = UDim2.fromScale(1, math.clamp(1 - t, 0, 1))
+		slot.seconds.Text = idx and t < 1 and string.format("%.1f", (1 - t) * Book.cooldown(idx, book.rank[idx])) or ""
 	end
-	Viewmodel.visible = playing and not Cutscene.playing and not Grimoire.open
+	Viewmodel.visible = canAct()
 	if holding then
 		if UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton1) or UserInputService:IsGamepadButtonDown(Enum.UserInputType.Gamepad1, Enum.KeyCode.ButtonR2) then
 			cast(camera.ViewportSize / 2)
@@ -455,11 +505,15 @@ RunService.RenderStepped:Connect(function()
 		end
 	end
 	-- the landing ring for area spells
-	local ri = playing and not Cutscene.playing and not Grimoire.open and not Panels.open and slotSpell(selected)
+	local ri = canAct() and slotSpell(selected)
 	local rs = ri and Book.Spells[ri]
 	if rs and AREA[Book.Forms[rs.form]] and not UserInputService.TouchEnabled then
 		local at = aimFrom(camera.ViewportSize / 2)
-		local d = rs.radius * 2
+		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+		if root and (at - root.Position).Magnitude > 160 and rs.rune then
+			at = root.Position + (at - root.Position).Unit * 160
+		end
+		local d = rs.radius * 2 * (1 + 0.08 * ((book.rank[ri] or 1) - 1))
 		reticle.Size = Vector3.new(0.15, d, d)
 		reticle.CFrame = CFrame.new(at + Vector3.new(0, 0.1, 0)) * CFrame.Angles(0, 0, math.rad(90))
 		reticle.Color = Book.Schools[rs.school].color
@@ -467,7 +521,7 @@ RunService.RenderStepped:Connect(function()
 	else
 		reticle.Parent = nil
 	end
-	Fairy.visible = playing and not Cutscene.playing
+	Fairy.visible = canAct()
 	-- what you are studying, counting down
 	local st = book and book.study
 	if st then
@@ -535,7 +589,14 @@ local function showTip()
 	HUD.pip.Visible = true
 	HUD.pipText.Text = Config.PipTips[tip]
 	HUD.pipCount.Text = tip .. " / " .. #Config.PipTips
+	local current = tip
+	task.delay(11, function()
+		if tip == current then HUD.pip.Visible = false end
+	end)
 end
+player:GetAttributeChangedSignal("Beacons"):Connect(function()
+	if playing and player:GetAttribute("Beacons") == 7 and tip == 1 then showTip() end
+end)
 HUD.pipNext.Activated:Connect(showTip)
 HUD.pipSkip.Activated:Connect(function()
 	tip = #Config.PipTips
@@ -552,11 +613,13 @@ end)
 
 -- ── the story ──
 Remotes.Story.OnClientEvent:Connect(function(chapter, event)
+	openOnly(nil)
 	Cutscene.play(event, function()
+		RemoteFolder.Act:FireServer("sceneDone")
 		local c = Config.Story[chapter]
 		if c and event ~= "ending" then
 			HUD.showBanner(HUD.banner, c.title, C(235, 196, 110))
-			HUD.showBanner(HUD.banner2, c.objective, C(242, 230, 202))
+			HUD.showBanner(HUD.banner2, event == "waking" and "Cast Fireball at the floating lanterns." or c.objective, C(242, 230, 202))
 		end
 		refreshStats()
 		if event == "waking" and tip == 0 then

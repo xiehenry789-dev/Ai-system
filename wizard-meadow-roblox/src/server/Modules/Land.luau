@@ -19,7 +19,7 @@ local BIOME_MAT = { M.Snow, M.Basalt, M.Sand, M.Mud, M.Salt, M.Sandstone, M.Leaf
 local COLORS = {
 	[M.Grass] = C(104, 168, 66), [M.Snow] = C(236, 242, 250), [M.Basalt] = C(64, 52, 50), [M.Sand] = C(226, 196, 134), [M.Mud] = C(78, 88, 58),
 	[M.Salt] = C(196, 184, 230), [M.Sandstone] = C(196, 112, 72), [M.LeafyGrass] = C(64, 132, 54), [M.Slate] = C(92, 90, 104), [M.Limestone] = C(238, 228, 202),
-	[M.Asphalt] = C(96, 74, 118), [M.Ground] = C(150, 118, 80), [M.Rock] = C(128, 124, 118), [M.Glacier] = C(190, 222, 240), [M.Mud] = C(78, 88, 58),
+	[M.Asphalt] = C(96, 74, 118), [M.Ground] = C(150, 118, 80), [M.Rock] = C(128, 124, 118), [M.Glacier] = C(190, 222, 240),
 	[M.CrackedLava] = C(255, 110, 40),
 }
 
@@ -28,12 +28,18 @@ local STEP = 8 -- heights are worked out every 8 studs and blended between
 local CHUNK = 128 -- studs per chunk side
 
 -- the worn paths, as segments in studs
-local SEG = {}
+local SEG, NONE = {}, {}
 for _, p in ipairs(W.paths) do
-	table.insert(SEG, { p[1], p[2], p[3], p[4] })
+	for i = math.floor((math.min(p[1], p[3]) - 8) / CHUNK), math.floor((math.max(p[1], p[3]) + 8) / CHUNK) do
+		for k = math.floor((math.min(p[2], p[4]) - 8) / CHUNK), math.floor((math.max(p[2], p[4]) + 8) / CHUNK) do
+			local key = i * 4096 + k
+			SEG[key] = SEG[key] or {}
+			table.insert(SEG[key], p)
+		end
+	end
 end
 local function nearPath(x, z)
-	for _, s in ipairs(SEG) do
+	for _, s in ipairs(SEG[math.floor(x / CHUNK) * 4096 + math.floor(z / CHUNK)] or NONE) do
 		local ax, az, bx, bz = s[1], s[2], s[3], s[4]
 		if x > math.min(ax, bx) - 8 and x < math.max(ax, bx) + 8 and z > math.min(az, bz) - 8 and z < math.max(az, bz) + 8 then
 			local vx, vz = bx - ax, bz - az
@@ -50,11 +56,10 @@ end
 -- where there is standing water, and how high
 local LAKE = Ground.LAKE
 local LAKE_R = (W.consts.LAKE_WR + 4) * 3
-local function waterAt(x, z, h)
+local function waterAt(x, z, h, bi, w)
 	if (x - LAKE.X) ^ 2 + (z - LAKE.Z) ^ 2 < LAKE_R * LAKE_R and h < Ground.WATER_Y then
 		return Ground.WATER_Y
 	end
-	local bi, w = Ground.biomeOriginal(x, z)
 	if bi == 4 and w > 0.35 and h < Ground.SWAMP_Y then
 		return Ground.SWAMP_Y
 	end
@@ -131,7 +136,7 @@ local function buildChunk(T, cx, cz, ri)
 				if lavaAt(x, z) then
 					mat = M.CrackedLava
 				end
-				local water = waterAt(x, z, h)
+				local water = waterAt(x, z, h, bi, bw)
 				if water and (mat == M.Grass or mat == M.LeafyGrass) then
 					mat = M.Mud
 				end
@@ -206,7 +211,29 @@ local function buildChunk(T, cx, cz, ri)
 	T:WriteVoxels(region, RES, mats, occ)
 end
 
+-- Calls from camps, travel, respawns and the background builder share the same cache.
+-- WriteVoxels is synchronous. Only successful writes (or verified empty chunks) are cached.
+local built = {}
+local function ensure(T, x, z, ri)
+	local key = x * 65536 + z
+	if built[key] then
+		return true
+	end
+	local ok, err = pcall(buildChunk, T, x, z, ri)
+	if ok then
+		built[key] = true
+	else
+		warn("[Wizard Meadow] Land at " .. x .. ", " .. z .. " failed: " .. tostring(err))
+	end
+	return ok
+end
+
+local coloured = false
 local function colours(T)
+	if coloured then
+		return
+	end
+	coloured = true
 	for mat, c in pairs(COLORS) do
 		pcall(function()
 			T:SetMaterialColor(mat, c)
@@ -246,38 +273,44 @@ function Land.build(onProgress)
 	end
 	Land.chunks = #list
 	local t0 = os.clock()
+	local failed = 0
 	for idx, c in ipairs(list) do
-		local ok, err = pcall(buildChunk, T, c[1], c[2], c[3])
-		if not ok then
-			warn("[Wizard Meadow] land chunk " .. c[1] .. "," .. c[2] .. " failed: " .. tostring(err))
+		if not ensure(T, c[1], c[2], c[3]) then
+			failed = failed + 1
 		end
 		Land.chunksDone = idx
-		if onProgress then
+		if onProgress and (idx % 64 == 0 or idx == #list) then
 			onProgress(idx / #list)
 		end
-		if os.clock() - t0 > 0.05 then
+		if os.clock() - t0 > 0.006 then
 			task.wait()
 			t0 = os.clock()
 		end
 	end
-	Land.done = true
+	Land.done = failed == 0
 end
 
--- the land round one spot, straight away (the meadow at the start; a realm when someone arrives)
+-- Build the landing square first. The rest of the requested area is filled over several frames.
 function Land.buildNear(center, radius)
 	local T = workspace.Terrain
 	colours(T)
 	local ri = Ground.realmAt(center.X, center.Z)
 	if not ri then
-		return
+		return false
 	end
-	local half = math.ceil(radius / CHUNK)
 	local ci, ck = math.floor(center.X / CHUNK), math.floor(center.Z / CHUNK)
-	for i = ci - half, ci + half do
-		for k = ck - half, ck + half do
-			pcall(buildChunk, T, i * CHUNK, k * CHUNK, ri)
+	local ok = ensure(T, ci * CHUNK, ck * CHUNK, ri)
+	local t0 = os.clock()
+	for i = math.floor((center.X - radius) / CHUNK), math.floor((center.X + radius) / CHUNK) do
+		for k = math.floor((center.Z - radius) / CHUNK), math.floor((center.Z + radius) / CHUNK) do
+			ok = ensure(T, i * CHUNK, k * CHUNK, ri) and ok
+			if os.clock() - t0 > 0.008 then
+				task.wait()
+				t0 = os.clock()
+			end
 		end
 	end
+	return ok
 end
 
 return Land

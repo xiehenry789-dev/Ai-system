@@ -41,8 +41,8 @@ light.Range = 10
 light.Brightness = 0.5
 light.Parent = orb
 local fire = Instance.new("Fire")
-fire.Size = 0.9
-fire.Heat = 2
+fire.Size = 0.35
+fire.Heat = 0.5
 fire.Parent = orb
 
 -- the browser game's staff; until it is built (or if it cannot be), a plain wooden one
@@ -105,10 +105,10 @@ function Viewmodel.start()
 		-- held to the right, as far as the screen's shape allows
 		local vs = camera.ViewportSize
 		local tanH = math.tan(math.rad(camera.FieldOfView) / 2)
-		local staffX = math.min(0.5, tanH * (vs.X / vs.Y) * 0.72 * (vs.X < vs.Y and 0.86 or 0.66))
+		local staffX = math.min(0.89, tanH * (vs.X / math.max(vs.Y, 1)) * 0.56 + 0.08)
 		local px = staffX + math.cos(b) * 0.012 * m - st.yawVel * 0.35
-		local py = -0.56 - math.clamp(st.vy, -8, 8) * 0.004 + math.sin(b * 2) * 0.014 * m + st.pitchVel * 0.25 + math.sin(t * 1.3) * 0.004
-		local pz = -0.72
+		local py = -0.76 - math.clamp(st.vy, -8, 8) * 0.004 + math.sin(b * 2) * 0.014 * m + st.pitchVel * 0.25 + math.sin(t * 1.3) * 0.004
+		local pz = -0.84
 		local rx, ry, rz = -0.32, 0, 0.16 + math.cos(b) * 0.02 * m - st.yawVel * 0.8
 		-- the cast: wind up, thrust, a little recoil
 		if castT < 1 then
@@ -146,7 +146,7 @@ function Viewmodel.start()
 		orb.CFrame = orbCF
 		orb.Size = Vector3.one * 0.29 * (1 + flare * 0.6)
 		glow.CFrame = orbCF
-		glow.Size = Vector3.one * (0.3 * pulse * S + flare * 1.2)
+		glow.Size = Vector3.one * (0.21 * pulse * S + flare * 0.65)
 		light.Brightness = (0.3 + flare * 2.4) * 1.5
 	end)
 end

@@ -7,8 +7,28 @@ local C = Color3.fromRGB
 
 -- the loading screen reads these to show what is being built
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local STEPS, done = 25, 0
+local STEPS, done = 23, 0
 ReplicatedStorage:SetAttribute("WorldReady", false)
+-- Keep early joiners above the unbuilt terrain. The title and intro release them via Story.
+local function prepare(player)
+	local function park(char)
+		local root = char:WaitForChild("HumanoidRootPart", 15)
+		if root and not player:GetAttribute("Playing") then
+			root.Anchored = true
+			local start = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("WorldData")).places.start.pos
+			root.CFrame = CFrame.new(start + Vector3.new(0, 4, 0))
+		end
+	end
+	player.CharacterAdded:Connect(park)
+	if player.Character then
+		task.spawn(park, player.Character)
+	end
+end
+Players.PlayerAdded:Connect(prepare)
+for _, player in ipairs(Players:GetPlayers()) do
+	prepare(player)
+end
+
 local function step(name, fn)
 	ReplicatedStorage:SetAttribute("LoadStage", name)
 	task.wait()
@@ -71,7 +91,7 @@ step("World", function()
 end)
 step("The land round the tower", function()
 	-- the meadow first, so there is ground under everyone straight away; the rest fills in below
-	Land.buildNear(World.TOWER, 600)
+	assert(Land.buildNear(World.TOWER, 435), "Starting area failed to build")
 end)
 step("Buildings", function()
 	World.buildBlocks()
@@ -86,6 +106,7 @@ step("Houses", function()
 	Houses.build(CFrame.new(cot.pos) * CFrame.Angles(0, cot.yaw or 0, 0), Util.folder("Cottage", workspace), { noResident = true })
 	-- every village of the browser game's, with its own houses where they stand there
 	for _, v in ipairs(WD.villages) do
+		Land.buildNear(v.pos, 65)
 		local ok, err = pcall(Village.build, v.name, v.pos, { radius = v.r * 1.9 })
 		if not ok then
 			warn("[Wizard Meadow] village " .. v.name .. " failed: " .. tostring(err))
@@ -102,7 +123,7 @@ step("Houses", function()
 end)
 
 step("Well and windmill", function()
-	local wellCd = {}
+	local wellCd = setmetatable({}, { __mode = "k" })
 	Util.prompt(World.wellPart, "Drink", "Well", 0, 12).Triggered:Connect(function(player)
 		if wellCd[player] and os.clock() < wellCd[player] then
 			Net.notify(player, "The bucket is still coming up.", C(191, 227, 255))
@@ -126,16 +147,8 @@ step("Monsters", function()
 	-- spread over its band of levels, the browser game's gentlest camps lowest
 	local Levels = require(ReplicatedStorage.Shared:WaitForChild("Levels"))
 	local Ground = require(ReplicatedStorage.Shared:WaitForChild("Ground"))
-	local lo, hi = {}, {}
 	for _, c in ipairs(WD.camps) do
-		local ri = Ground.realmAt(c.pos.X, c.pos.Z) or 1
-		lo[ri] = math.min(lo[ri] or math.huge, c.lv)
-		hi[ri] = math.max(hi[ri] or -math.huge, c.lv)
-	end
-	for _, c in ipairs(WD.camps) do
-		local ri = Ground.realmAt(c.pos.X, c.pos.Z) or 1
-		local t = (hi[ri] > lo[ri]) and (c.lv - lo[ri]) / (hi[ri] - lo[ri]) or 0.5
-		local level = Levels.inBand(ri, 0.05 + t * 0.8)
+		local level = c.level
 		local crew = {}
 		for _, t in ipairs(c.crew) do
 			table.insert(crew, Config.kindOf(t))
@@ -145,6 +158,8 @@ step("Monsters", function()
 			warn("[Wizard Meadow] camp " .. c.name .. " failed: " .. tostring(err))
 		end
 	end
+	-- A small, quick-respawning first encounter just west of the tower.
+	Enemies.camp("slime", Config.Practice, 3, 9, { name = "Lantern Glade", level = 2, respawn = 12, practice = true })
 	-- small bands roaming the meadow
 	for _, r in ipairs(WD.roamers) do
 		local crew = {}
@@ -152,15 +167,14 @@ step("Monsters", function()
 			table.insert(crew, Config.kindOf(t))
 		end
 		local d = (Vector3.new(r.pos.X, 0, r.pos.Z) - Vector3.new(World.TOWER.X, 0, World.TOWER.Z)).Magnitude
-		pcall(camp, crew[1], r.pos, #crew, 8, { crew = crew, name = "Roaming band", level = Levels.inBand(1, math.clamp(d / 700, 0, 1) * 0.5) })
+		pcall(camp, crew[1], r.pos, #crew, 8, { crew = crew, name = "Roaming band", level = Levels.inBand(Ground.realmAt(r.pos.X, r.pos.Z) or 1, math.clamp(d / 700, 0, 1) * 0.5) })
 	end
 	-- the Hollow King on his throne in Crown Hollow
-	camp("king", World.HOLLOW + Vector3.new(0, 0, -20), 1, 0, { level = Levels.inBand(1, 0.9) })
+	camp("king", World.HOLLOW + Vector3.new(0, 0, -20), 1, 0, { level = Config.KingLevel, solo = true })
 	-- a Warden at each ward stone
 	-- the land guardians, each in its lair (the first three are the Wardens of the ward stones)
 	for _, g in ipairs(Config.Guardians) do
 		-- the strongest thing in its realm
-		g.level = Levels.inBand(Ground.realmAt(g.pos.X, g.pos.Z) or 1, 1)
 		Enemies.guardianLair(g, g.pos)
 	end
 	-- far camps can wake before the land under them is built: build it first
@@ -182,7 +196,11 @@ step("Monsters", function()
 			local L = require(ReplicatedStorage.Shared:WaitForChild("Levels"))
 			local boss = e.guardian and 15 or (e.cfg.boss and 10 or 1)
 			local g1, g2 = L.goldFor(e.level or 1)
-			Progress.addXP(player, L.xpFor(e.level or 1) * boss)
+			local xp = L.xpFor(e.level or 1) * boss
+			if e.camp and e.camp.practice and (player:GetAttribute("Level") or 1) < 3 then
+				xp = xp + 16
+			end
+			Progress.addXP(player, xp)
 			Progress.addGold(player, math.random(g1, g2) * boss)
 			Magic.drop(player, e.kind, e.guardian ~= nil)
 		end
@@ -192,7 +210,7 @@ step("Monsters", function()
 		Story.onKill(player, e.kind)
 	end
 	Enemies.onCampCleared = function(camp, player)
-		if player and player.Parent and camp.kind ~= "king" then
+		if player and player.Parent and camp.kind ~= "king" and not camp.practice then
 			Magic.campCleared(player, camp)
 			Story.onCamp(player, camp.kind)
 		end
@@ -207,6 +225,7 @@ step("Reagents", function()
 	Magic.plantReagents()
 end)
 step("Spells", function()
+	require(Modules.Lanterns).build()
 	Spells.start()
 end)
 step("Merchants", function()
@@ -251,7 +270,6 @@ step("Ruins and great foes", function()
 		local g1, g2 = L.goldFor(level)
 		local gold = math.random(g1, g2) * 6
 		Progress.addGold(player, gold)
-		Net.notify(player, "+" .. gold .. " gold", C(255, 210, 120))
 		Progress.addXP(player, L.xpFor(level) * 2)
 		if math.random() < 0.45 then
 			Magic.give(player, math.random() < 0.3 and "bigpotion" or "potion", 1)
@@ -282,6 +300,7 @@ end)
 step("Story", function()
 	Story.start()
 end)
+ReplicatedStorage:SetAttribute("LoadProgress", 1)
 ReplicatedStorage:SetAttribute("WorldReady", true)
 print("[Wizard Meadow] ready")
 -- the rest of the land, out to the mountains at the edge of the world, fills in while you play
@@ -292,5 +311,35 @@ task.spawn(function()
 	if not ok then
 		warn("[Wizard Meadow] land failed: " .. tostring(err))
 	end
-	print("[Wizard Meadow] the whole land is built")
+	if ok and Land.done then
+		print("[Wizard Meadow] the whole land is built")
+	end
+end)
+
+-- Prioritize the terrain ahead of early travellers, even on a fresh server in a distant realm.
+local lastTile, filling = {}, {}
+Players.PlayerRemoving:Connect(function(player)
+	lastTile[player], filling[player] = nil, nil
+end)
+task.spawn(function()
+	while not Land.done do
+		for _, player in ipairs(Players:GetPlayers()) do
+			local char = player.Character
+			local root = char and char:FindFirstChild("HumanoidRootPart")
+			if root and player:GetAttribute("Playing") and not filling[player] then
+				local at = root.Position
+				local tile = math.floor(at.X / 96) .. "/" .. math.floor(at.Z / 96)
+				if tile ~= lastTile[player] then
+					filling[player] = true
+					task.spawn(function()
+						local ok, complete = pcall(Land.buildNear, at, 280)
+						if ok and complete and player.Parent then lastTile[player] = tile end
+						filling[player] = nil
+					end)
+				end
+			end
+		end
+		task.wait(0.75)
+	end
+	table.clear(lastTile)
 end)

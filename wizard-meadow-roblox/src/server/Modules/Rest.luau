@@ -34,7 +34,7 @@ end
 
 -- three flasks to start; one more for every two land guardians and every great foe you fell
 function Rest.flaskMax(player)
-	return math.min(12, 3 + math.floor(bits(player:GetAttribute("Guardians")) / 2) + bits(player:GetAttribute("Foes")))
+	return math.min(12, 3 + math.floor((bits(player:GetAttribute("Guardians")) + bits(player:GetAttribute("Wardens"))) / 2) + bits(player:GetAttribute("Foes")))
 end
 
 function Rest.refill(player)
@@ -69,14 +69,7 @@ function Rest.clearStain(player)
 		s.part:Destroy()
 	end
 end
-local function clearStain(player)
-	local s = stains[player]
-	stains[player] = nil
-	player:SetAttribute("StainGold", 0)
-	if s and s.part.Parent then
-		s.part:Destroy()
-	end
-end
+local clearStain = Rest.clearStain
 
 local function dropStain(player, pos)
 	local gold = player:FindFirstChild("leaderstats") and player.leaderstats:FindFirstChild("Gold")
@@ -128,6 +121,43 @@ local function dropStain(player, pos)
 end
 
 -- ── the roll and the flask ──
+-- Called after loading the save and choosing Continue, and on subsequent respawns.
+function Rest.arrive(player, char)
+	Rest.refill(player)
+	local name = player:GetAttribute("RestName")
+	local site = Rest.sites[player:GetAttribute("RestAt") or 0]
+	if name then
+		site = nil
+		for k, s in ipairs(Rest.sites) do
+			if s.name == name then
+				site = s
+				player:SetAttribute("RestAt", k)
+				break
+			end
+		end
+		if not site then
+			player:SetAttribute("RestAt", nil)
+			player:SetAttribute("RestName", nil)
+		end
+	end
+	if not char or not site then
+		return
+	end
+	local root = char:WaitForChild("HumanoidRootPart", 10)
+	if root then
+		local to = Ground.at(site.pos + Vector3.new(5, 0, 5)) + Vector3.new(0, 5, 0)
+		local Land = require(script.Parent.Land)
+		if not Land.done and not Land.buildNear(to, 220) then
+			return
+		end
+		Util.streamTo(player, to)
+		if root.Parent and player.Character == char then
+			root.CFrame = CFrame.new(to)
+			root.AssemblyLinearVelocity = Vector3.zero
+		end
+	end
+end
+
 function Rest.start()
 	for i, w in ipairs(W.ways) do
 		Rest.sites[i] = { name = w.name ~= "" and w.name or "Waystone", pos = w.pos }
@@ -156,6 +186,7 @@ function Rest.start()
 				return
 			end
 			local n = player:GetAttribute("Flasks") or 0
+			nextFlask[player] = now + 0.4
 			if n <= 0 then
 				Net.notify(player, "Your flasks are empty. Rest at a waystone to refill them.", C(240, 160, 130))
 				return
@@ -194,40 +225,15 @@ function Rest.start()
 				hum.Died:Connect(function()
 					local root = char:FindFirstChild("HumanoidRootPart")
 					if root then
-						dropStain(player, root.Position)
+						if player:GetAttribute("Playing") then
+							dropStain(player, root.Position)
+						end
 					end
 					Net.get("Act"):FireClient(player, "fallen", stains[player] and stains[player].amount or 0)
 				end)
 			end
-			-- rise at the last place you rested (found by name, so a save survives new sites;
-			-- the ruins' fires are added a moment after the server starts, so wait for them)
-			local name = player:GetAttribute("RestName")
-			local site
-			for _ = 1, 40 do
-				if name then
-					for k, s in ipairs(Rest.sites) do
-						if s.name == name then
-							site = s
-							player:SetAttribute("RestAt", k)
-						end
-					end
-				else
-					site = Rest.sites[player:GetAttribute("RestAt") or 0]
-				end
-				if site or not name or Rest.ready then
-					break
-				end
-				task.wait(0.5)
-			end
-			if site then
-				local root = char:WaitForChild("HumanoidRootPart", 10)
-				task.wait(0.2)
-				if root and root.Parent then
-					local to = site.pos + Vector3.new(5, 4, 5)
-					Util.streamTo(player, to)
-					root.CFrame = CFrame.new(to)
-					root.AssemblyLinearVelocity = Vector3.zero
-				end
+			if player:GetAttribute("Playing") then
+				Rest.arrive(player, char)
 			end
 		end
 		player.CharacterAdded:Connect(spawned)

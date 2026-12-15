@@ -44,6 +44,7 @@ local window = new("Frame", { AnchorPoint = Vector2.new(0.5, 0), Position = UDim
 
 -- title, a turning rune, the bar and what is happening
 local center = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.44), Size = UDim2.fromOffset(560, 300), BackgroundTransparency = 1 }, bg)
+local scale = new("UIScale", {}, center)
 local title = new("TextLabel", { Size = UDim2.new(1, 0, 0, 70), BackgroundTransparency = 1, Font = Enum.Font.Fantasy, TextSize = 64, TextColor3 = PARCH, Text = "Wizard Meadow" }, center)
 new("UIStroke", { Color = INK, Thickness = 2 }, title)
 new("UIGradient", { Color = ColorSequence.new(PARCH, GOLD), Rotation = 90 }, title)
@@ -61,7 +62,7 @@ local bar = new("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = GOLD
 new("UICorner", { CornerRadius = UDim.new(1, 0) }, bar)
 new("UIGradient", { Color = ColorSequence.new(C(255, 220, 150), C(220, 140, 60)) }, bar)
 local status = new("TextLabel", { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromOffset(280, 200), Size = UDim2.fromOffset(500, 22), BackgroundTransparency = 1, Font = Enum.Font.Merriweather, TextSize = 16, TextColor3 = PARCH, Text = "Opening the old maps..." }, center)
-local hint = new("TextLabel", { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -34), Size = UDim2.fromOffset(700, 40), BackgroundTransparency = 1, Font = Enum.Font.Merriweather, TextSize = 15, TextColor3 = C(200, 190, 170), TextWrapped = true, TextTransparency = 0.1, Text = "" }, bg)
+local hint = new("TextLabel", { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -34), Size = UDim2.new(0.9, 0, 0, 42), BackgroundTransparency = 1, Font = Enum.Font.Merriweather, TextSize = 15, TextColor3 = C(200, 190, 170), TextWrapped = true, TextTransparency = 0.1, Text = "" }, bg)
 
 -- what the server is building, said the way the game would say it
 local STAGES = {
@@ -93,6 +94,8 @@ hint.Text = HINTS[h]
 local shown, t0 = 0, os.clock()
 local conn = RunService.RenderStepped:Connect(function(dt)
 	local t = os.clock() - t0
+	local vs = bg.AbsoluteSize
+	scale.Scale = math.max(0.1, math.min(1.25, vs.X / 590, vs.Y / 395))
 	rune.Rotation = t * 40
 	rune2.Rotation = 45 - t * 70
 	core.Size = UDim2.fromOffset(10 + math.sin(t * 3) * 3, 10 + math.sin(t * 3) * 3)
@@ -108,8 +111,8 @@ local conn = RunService.RenderStepped:Connect(function(dt)
 	shown = shown + (p - shown) * math.min(1, dt * 4)
 	bar.Size = UDim2.fromScale(math.clamp(shown, 0.02, 1), 1)
 	local stage = ReplicatedStorage:GetAttribute("LoadStage")
-	if stage and STAGES[stage] and status.Text ~= STAGES[stage] then
-		status.Text = STAGES[stage]
+	if stage and not ReplicatedStorage:GetAttribute("WorldReady") then
+		status.Text = STAGES[stage] or ("Preparing " .. string.lower(stage) .. "...")
 	end
 	if t > 6 and math.floor(t / 6) ~= h then
 		h = math.floor(t / 6)
@@ -120,14 +123,18 @@ end)
 if not game:IsLoaded() then
 	game.Loaded:Wait()
 end
--- wait for the server to finish the world (a minute at most, then let them in anyway)
+-- Begin is registered in the final stage. Never allow a click to disappear during startup.
 local waited = 0
-while not ReplicatedStorage:GetAttribute("WorldReady") and waited < 60 do
+while not ReplicatedStorage:GetAttribute("WorldReady") do
 	waited = waited + task.wait(0.1)
 end
-ReplicatedStorage:SetAttribute("LoadProgress", 1)
+if not player:FindFirstChild("leaderstats") then
+	status.Text = "Finding your wizard..."
+	player:WaitForChild("leaderstats", 20)
+end
 status.Text = "Ready."
-task.wait(0.8)
+task.wait(0.35)
+conn:Disconnect()
 
 -- fade everything out, then tell the game it can show the title screen
 for _, d in ipairs(gui:GetDescendants()) do
@@ -142,5 +149,4 @@ for _, d in ipairs(gui:GetDescendants()) do
 end
 player:SetAttribute("LoadingDone", true)
 task.wait(1.3)
-conn:Disconnect()
 gui:Destroy()

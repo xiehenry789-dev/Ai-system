@@ -24,7 +24,7 @@ local function check(player)
 	end
 	local value = {
 		kills = stats.kills, level = level, spells = learned, chests = stats.chests, gold = gold and gold.Value or 0, camps = stats.camps,
-		guard = stats.guard, warden = stats.warden, level = stats.level, king = stats.king, rift = stats.rift, story = stats.story, lore = #st.lore, quests = stats.quests, flowers = stats.flowers,
+		guard = stats.guard, warden = stats.warden, foe = stats.foe, king = stats.king, rift = stats.rift, story = stats.story, lore = #st.lore, quests = stats.quests, flowers = stats.flowers,
 	}
 	local got = {}
 	for _, id in ipairs(st.ach) do
@@ -33,6 +33,7 @@ local function check(player)
 	local changed = false
 	for _, a in ipairs(Content.Achievements) do
 		if not got[a.id] and (value[a.stat] or 0) >= a.n then
+			got[a.id] = true
 			table.insert(st.ach, a.id)
 			changed = true
 			Net.notify(player, "Achievement: " .. a.name, C(235, 196, 110), "banner")

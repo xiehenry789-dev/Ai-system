@@ -12,6 +12,7 @@ local S = 3
 local WALK, RUN = 4.3 * S, 4.3 * 1.75 * S
 local kick, land, applied = 0, 0, CFrame.new()
 local running = false
+Movement.sprint = false
 local hasteUntil = 0
 -- Haste: much faster, and higher jumps, for a while
 function Movement.haste(seconds)
@@ -76,8 +77,8 @@ function Movement.start()
 		end
 		local st = Movement.state
 		local fast = os.clock() < hasteUntil and 1.6 or 1
-		hum.WalkSpeed = ((running and hum.MoveDirection.Magnitude > 0.1) and RUN or WALK) * fast
-		hum.JumpHeight = 1.3 * S * (fast > 1 and 1.8 or 1)
+		hum.WalkSpeed = (Movement.blocked and 0 or ((running or Movement.sprint) and hum.MoveDirection.Magnitude > 0.1) and RUN or WALK) * fast
+		hum.JumpHeight = Movement.blocked and 0 or 1.3 * S * (fast > 1 and 1.8 or 1)
 		local vel = root.AssemblyLinearVelocity
 		local v = Vector3.new(vel.X, 0, vel.Z).Magnitude / S
 		local grounded = hum.FloorMaterial ~= Enum.Material.Air

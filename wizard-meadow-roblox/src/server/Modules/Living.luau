@@ -203,13 +203,17 @@ function Living.addChest(camp)
 	local chest = { camp = camp, prompt = prompt, opened = {} }
 	chests[#chests + 1] = chest
 	prompt.Triggered:Connect(function(player)
+		if not prompt.Enabled or not camp.cleared then return end
 		if chest.opened[player] then
 			Net.notify(player, "Empty. It fills again when the camp does.", C(232, 220, 192))
 			return
 		end
 		chest.opened[player] = true
 		local Progress = require(script.Parent.Progress)
-		Progress.addGold(player, math.random(10, 30))
+		local L = require(ReplicatedStorage.Shared.Levels)
+		local low, high = L.goldFor(camp.level)
+		Progress.addGold(player, math.random(low, high) * 6)
+		Progress.addXP(player, L.xpFor(camp.level) * 3)
 		Magic.give(player, "dust", math.random(2, 4))
 		local reag = {}
 		for _, list in pairs(Book.Reagents) do

@@ -46,6 +46,27 @@ Config.Places = {
 for _, c in ipairs(W.camps) do
 	table.insert(Config.Places.camps, c.pos)
 end
+-- The lanterns are individual targets. Progress is personal to each wizard.
+Config.Beacons = { Vector3.new(3, 5, 49), Vector3.new(-13, 4.8, 61), Vector3.new(19, 4.8, 61) }
+Config.Practice = Ground.at(Vector3.new(-113, 0, 105))
+Config.IceSpell = 8
+local Levels = require(script.Parent:WaitForChild("Levels"))
+Config.LeaderBonus = 2
+Config.KingLevel = Levels.inBand(1, 0.9) + Config.LeaderBonus
+-- Keep several options between the practice encounter and the first boss.
+local meadowLevels = { ["Spider Nest"] = 3, ["Goblin Camp"] = 6, ["Slime Pond"] = 9,
+	["Raider Camp"] = 12, ["Ogre Den"] = 15, ["Wisp Shrine"] = 18, ["Golem Quarry"] = 21 }
+local lo, hi = {}, {}
+for _, camp in ipairs(W.camps) do
+	local realm = Ground.realmAt(camp.pos.X, camp.pos.Z) or 1
+	lo[realm] = math.min(lo[realm] or math.huge, camp.lv)
+	hi[realm] = math.max(hi[realm] or -math.huge, camp.lv)
+end
+for _, camp in ipairs(W.camps) do
+	local realm = Ground.realmAt(camp.pos.X, camp.pos.Z) or 1
+	local t = hi[realm] > lo[realm] and (camp.lv - lo[realm]) / (hi[realm] - lo[realm]) or 0.5
+	camp.level = (realm == 1 and meadowLevels[camp.name]) or Levels.inBand(realm, 0.05 + t * 0.8)
+end
 Config.Places.rift = Ground.at(W.places.crown.pos + Vector3.new(-110, 0, 120))
 
 -- Every creature fights differently, and wears its model from the browser game (mesh).
@@ -122,7 +143,7 @@ for _, id in ipairs({ "rimefang", "mothermire", "bonetyrant", "pyraxis", "sekhma
 		table.insert(Config.Guardians, {
 			id = g.id, name = g.name, title = g.title, mesh = base and base.mesh or "golem", scale = g.scale, ward = #Config.Guardians < 3 and #Config.Guardians + 1 or nil,
 			hp = 900 + g.lv * 60, damage = 12 + g.lv, speed = base and math.min(20, base.speed * 0.9) or 12, abilities = abilities, adds = adds, color = g.color,
-			pos = g.pos, level = g.lv, weak = g.weak,
+			pos = g.pos, level = Levels.inBand(Ground.realmAt(g.pos.X, g.pos.Z) or 1, 1), weak = g.weak,
 		})
 	end
 end
@@ -251,16 +272,11 @@ Config.ResidentSleep = { "Mmf... five more minutes...", "Zzz... no, the other tu
 Config.DrawerFinds = { "A folded letter, never sent. You put it back.", "Socks. Only socks.", "A wooden horse with one leg missing.", "Candle stubs and a lot of string." }
 
 Config.PipTips = {
-	"Right. Staff, wizard, meadow full of monsters. Let's start with the basics.",
-	"Move with WASD and look around with the mouse. Space jumps.",
-	"Click to throw a Fireball at the little circle in the middle. On a phone, tap the spot.",
-	"Press K to open your Grimoire. A hundred spells, ten schools. Study one when you have what its page asks for.",
-	"Glowing plants are reagents: walk over them to pick them. Monsters drop parts, and cleared camps leave runes.",
-	"Up to five spells go on your bar. Press 1 to 5, Q, or scroll the wheel to switch.",
-	"Each village has an elder with jobs and a merchant with potions. Press H to drink one when you're hurt.",
-	"Every monster camp keeps a chest. Clear the camp and it opens. Signposts show you the way if you read them.",
-	"When a prompt appears, press E: doors, beds, people, wells, all sorts.",
-	"Our first job: reach level 3. The slimes and wolves around the tower will help with that. Unwillingly.",
+	"Aim at the three floating lanterns. Light them with Fireball and I’ll teach you Ice Shards.",
+	"Freeze a foe with Ice Shards, then hit it with fire before it thaws. The ice shatters for extra damage.",
+	"Rest at the blue waystone to refill your flasks. You’ll return there if you fall.",
+	"Your Grimoire holds a hundred spells. Gather glowing plants, defeat monsters and collect runes to study them.",
+	"Find the elders in Brookhollow and Eastmere for jobs. Look for the gold diamond when you need a heading.",
 }
 
 return Config

@@ -76,9 +76,10 @@ function Trials.start(HUD, Movement, canAct)
 	new("UICorner", { CornerRadius = UDim.new(1, 0) }, st)
 	new("UIGradient", { Color = ColorSequence.new(C(170, 240, 130), C(70, 150, 50)), Rotation = 90 }, st)
 	HUD.gold.Position = UDim2.fromOffset(34, 44)
-	HUD.potions.Position = UDim2.fromOffset(150, 44)
+	HUD.potions.Position = UDim2.fromOffset(153, 44)
+	HUD.potions.Size = UDim2.fromOffset(107, 20)
 	-- the flask: a little bottle by the bars with how many you have left
-	local flask = new("Frame", { Position = UDim2.fromOffset(262, 30), Size = UDim2.fromOffset(58, 34), BackgroundColor3 = C(40, 22, 14), BorderSizePixel = 0 }, stats)
+	local flask = new("TextButton", { Text = "", Position = UDim2.fromOffset(262, 30), Size = UDim2.fromOffset(58, 34), BackgroundColor3 = C(40, 22, 14), BorderSizePixel = 0 }, stats)
 	new("UICorner", { CornerRadius = UDim.new(0, 8) }, flask)
 	new("UIStroke", { Color = C(200, 150, 80), Thickness = 1.5 }, flask)
 	local bottle = text({ Position = UDim2.fromOffset(2, 0), Size = UDim2.fromOffset(26, 34), Font = Enum.Font.GothamBold, TextSize = 20, TextColor3 = C(255, 150, 90), Text = "⚱" }, flask)
@@ -88,6 +89,9 @@ function Trials.start(HUD, Movement, canAct)
 
 	-- the great foe's bar, wide along the bottom
 	local foe = new("Frame", { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -70), Size = UDim2.fromOffset(640, 44), BackgroundTransparency = 1, Visible = false }, play)
+	HUD.foe = foe
+	HUD.flask = flask
+	HUD.flaskKey = key
 	local foeName = text({ Size = UDim2.new(1, 0, 0, 22), Font = Enum.Font.Fantasy, TextSize = 20, TextColor3 = C(242, 232, 210), TextXAlignment = Enum.TextXAlignment.Left, Text = "" }, foe)
 	local foeBg = new("Frame", { Position = UDim2.fromOffset(0, 26), Size = UDim2.new(1, 0, 0, 12), BackgroundColor3 = C(20, 8, 6), BorderSizePixel = 0 }, foe)
 	new("UIStroke", { Color = C(150, 120, 70), Thickness = 1.5 }, foeBg)
@@ -104,6 +108,7 @@ function Trials.start(HUD, Movement, canAct)
 		sub = text({ Position = UDim2.fromOffset(0, 70), Size = UDim2.new(1, 0, 0, 30), Font = Enum.Font.Merriweather, TextSize = 18, TextColor3 = C(230, 220, 200), Text = "", TextTransparency = 1, ZIndex = 21 }, band),
 	}
 
+	HUD.moment = big
 	local shownHp = 1
 	RunService.RenderStepped:Connect(function(dt)
 		local s = (player:GetAttribute("Stamina") or 100) / 100
@@ -159,6 +164,11 @@ function Trials.start(HUD, Movement, canAct)
 		end
 		Act:FireServer("flask")
 	end
+	flask.Activated:Connect(function()
+		if canAct() then drink() end
+	end)
+	Trials.dodge = function() if canAct() then dodge() end end
+	Trials.drink = function() if canAct() then drink() end end
 	UserInputService.InputBegan:Connect(function(input, processed)
 		if processed or not canAct() then
 			return

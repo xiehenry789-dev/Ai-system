@@ -65,8 +65,10 @@ local function build(group, name)
 	local ok, result = false, nil
 	if e then
 		ok, result = pcall(function()
-			local buf = decode(e.data)
 			local em = AssetService:CreateEditableMesh()
+			-- Devices have different mesh budgets. Leave the built-in scenery visible at the limit.
+			if not em then return nil end
+			local buf = decode(e.data)
 			local mn, sz = e.min, e.size
 			local half = sz / 2
 			local ids, pos = table.create(e.verts), table.create(e.verts)
@@ -153,12 +155,14 @@ folder.Parent = workspace
 local hidden, live, dynamic = {}, {}, {}
 local standIns = {}
 
+local savedTransparency = setmetatable({}, { __mode = "k" })
 local function hideStandIn(p)
 	if p:IsA("BasePart") then
 		p.LocalTransparencyModifier = 1
 	end
 	for _, d in ipairs(p:GetChildren()) do
 		if d:IsA("Decal") or d:IsA("Texture") then
+			savedTransparency[d] = savedTransparency[d] or d.Transparency
 			d.Transparency = 1
 		end
 	end
@@ -167,7 +171,7 @@ end
 -- a monster: its parts, each on its own joint, moved by MonsterRig
 local function hideFor(marker)
 	local id = marker:GetAttribute("Id")
-	hidden[id] = true
+	hidden[id] = marker
 	for _, p in ipairs(standIns[id] or {}) do
 		if p.Parent then
 			hideStandIn(p)
@@ -336,12 +340,28 @@ placeRig = function(marker, name, group)
 	live[marker] = true
 	MonsterRig.add(marker, def, built, scale)
 	hideFor(marker)
-	marker.AncestryChanged:Connect(function()
-		if not marker:IsDescendantOf(workspace) then
-			MonsterRig.remove(marker)
-			live[marker] = nil
+end
+
+local function unhide(p)
+	if p:IsA("BasePart") then p.LocalTransparencyModifier = 0 end
+	for _, d in ipairs(p:GetChildren()) do
+		if savedTransparency[d] then
+			d.Transparency = savedTransparency[d]
+			savedTransparency[d] = nil
 		end
-	end)
+	end
+end
+
+local function removeLook(marker)
+	local item = live[marker]
+	if not item then return end
+	if item == true then MonsterRig.remove(marker) elseif typeof(item) == "Instance" then item:Destroy() end
+	dynamic[marker], live[marker] = nil, nil
+	local id = marker:GetAttribute("Id")
+	if id and hidden[id] == marker then
+		hidden[id] = nil
+		for _, p in ipairs(standIns[id] or {}) do unhide(p) end
+	end
 end
 
 local function place(marker)
@@ -350,14 +370,21 @@ local function place(marker)
 		return
 	end
 	local group, name = string.match(spec, "^(%w+)/(.+)$")
-	live[marker] = true
+	local token = {}
+	live[marker] = token
 	if Models.Rigs and Models.Rigs[name] and (Models.Rigs[name].group or "Monsters") == group then
-		task.spawn(placeRig, marker, name, group)
+		task.spawn(function()
+			if live[marker] == token then placeRig(marker, name, group) end
+		end)
 		return
 	end
 	task.spawn(function()
 		local look = Looks.get(group, name)
-		if not look or not marker.Parent then
+		if not look or not marker:IsDescendantOf(workspace) or live[marker] ~= token then
+			if live[marker] ~= token then
+				if look then look:Destroy() end
+				return
+			end
 			live[marker] = nil
 			if look then
 				look:Destroy()
@@ -367,28 +394,14 @@ local function place(marker)
 		local scale = marker:GetAttribute("Scale") or 1
 		look.Size = look.Size * scale
 		-- exactly where the original stands: its middle, measured from the marker at its origin
-		local offset = CFrame.new(Looks.offset(group, name) * scale)
+		local offset = marker:GetAttribute("Center") and CFrame.identity or CFrame.new(Looks.offset(group, name) * scale)
 		look.CFrame = marker.CFrame * offset
 		look.Parent = folder
 		live[marker] = look
 		if marker:GetAttribute("Dynamic") then
 			dynamic[marker] = { look = look, offset = offset }
 		end
-		-- the stand-in for this spot is no longer needed
-		local id = marker:GetAttribute("Id")
-		hidden[id] = true
-		for _, p in ipairs(standIns[id] or {}) do
-			if p.Parent then
-				hideStandIn(p)
-			end
-		end
-		marker.AncestryChanged:Connect(function()
-			if not marker:IsDescendantOf(workspace) then
-				look:Destroy()
-				dynamic[marker] = nil
-				live[marker] = nil
-			end
-		end)
+		hideFor(marker)
 	end)
 end
 
@@ -409,11 +422,14 @@ local function addStandIn(p)
 	end
 end
 local function removeStandIn(p)
-	local list = standIns[p:GetAttribute("StandIn")]
+	local id = p:GetAttribute("StandIn")
+	local list = standIns[id]
+	if hidden[id] then unhide(p) end
 	if list then
 		local k = table.find(list, p)
 		if k then
 			table.remove(list, k)
+			if #list == 0 then standIns[id] = nil end
 		end
 	end
 end
@@ -428,6 +444,7 @@ function Looks.start()
 		place(m)
 	end
 	CollectionService:GetInstanceAddedSignal("WMLook"):Connect(place)
+	CollectionService:GetInstanceRemovedSignal("WMLook"):Connect(removeLook)
 	-- things that move (monsters, people, the windmill's sails) are followed every frame
 	RunService.RenderStepped:Connect(function()
 		for marker, d in pairs(dynamic) do

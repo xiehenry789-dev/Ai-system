@@ -19,8 +19,9 @@ for i, note in ipairs(Content.Lore) do
 	PAGES[#PAGES + 1] = { kind = "note", note = note, n = i }
 end
 local ACH_PAGE = #PAGES + 1
-PAGES[#PAGES + 1] = { kind = "achievements", from = 1 }
-PAGES[#PAGES + 1] = { kind = "achievements", from = 12 }
+for first = 1, #Content.Achievements, 11 do
+	PAGES[#PAGES + 1] = { kind = "achievements", from = first }
+end
 
 local G = { open = false, state = nil, at = 1 }
 local player = Players.LocalPlayer
@@ -124,8 +125,9 @@ local function pageFrame(parent)
 end
 
 local function body(f, center)
-	local b = new("Frame", { Position = UDim2.fromScale(0.09, 0.06), Size = UDim2.fromScale(0.82, 0.86), BackgroundTransparency = 1 }, f)
-	new("UIListLayout", { Padding = UDim.new(0, fs * 0.5), SortOrder = Enum.SortOrder.LayoutOrder, HorizontalAlignment = center and Enum.HorizontalAlignment.Center or Enum.HorizontalAlignment.Left }, b)
+	local b = new("ScrollingFrame", { Position = UDim2.fromScale(0.08, 0.05), Size = UDim2.fromScale(0.84, 0.875), BackgroundTransparency = 1, BorderSizePixel = 0,
+		CanvasSize = UDim2.fromOffset(0, 0), AutomaticCanvasSize = Enum.AutomaticSize.Y, ScrollBarThickness = 4, ScrollBarImageColor3 = FADED, ScrollingDirection = Enum.ScrollingDirection.Y }, f)
+	new("UIListLayout", { Padding = UDim.new(0, fs * 0.31), SortOrder = Enum.SortOrder.LayoutOrder, HorizontalAlignment = center and Enum.HorizontalAlignment.Center or Enum.HorizontalAlignment.Left }, b)
 	return b
 end
 
@@ -196,7 +198,7 @@ function render.guide(f, n)
 		"<b>Find runes.</b> Every monster camp you clear leaves a rune behind. Great spells need a rune of their school.",
 		"<b>Arcane dust</b> falls from monsters and turns up in drawers.",
 		"<b>Study.</b> Once you hold everything a page asks for, press Study. Learning takes a little while as you play.",
-		"<b>Rank up.</b> Every level gives a skill point. A point and a few reagents raise a spell one rank, up to five.",
+		"<b>Rank up.</b> Every level gives a skill point. A point and a few reagents raise a spell one rank, up to ten.",
 		"<b>Equip</b> up to five spells. K opens this book; 1 to 5, Q and the wheel switch spells.",
 	}
 	for k, s in ipairs(steps) do
@@ -250,7 +252,7 @@ function render.spell(f, n, p)
 	txt(b, s.name, fs * 1.9, { Font = TITLE, Align = Enum.TextXAlignment.Center, Color = r > 0 and INK or FADED, Order = 3 })
 	local Levels = require(game:GetService("ReplicatedStorage").Shared:WaitForChild("Levels"))
 	local myLevel = game:GetService("Players").LocalPlayer:GetAttribute("Level") or 1
-	local needLevel = Levels.spellLevel(i) + r * 10
+	local needLevel = Levels.rankLevel(i, r)
 	txt(b, string.rep("●", r) .. string.rep("○", Levels.MAX_RANK - r) .. "    " .. (r > 0 and ("Rank " .. r .. " of " .. Levels.MAX_RANK) or "Not yet learned"), fs * 0.9, { Align = Enum.TextXAlignment.Center, Color = r > 0 and RED or FADED, Order = 4 })
 	if r < Levels.MAX_RANK then
 		txt(b, (r == 0 and "Learned at level " or "Next rank at level ") .. needLevel .. (myLevel < needLevel and ("  (you are " .. myLevel .. ")") or ""), fs * 0.85,
@@ -435,6 +437,7 @@ function G.turn(to)
 		return
 	end
 	turning = true
+	local activeRoot = root
 	local forward = to > G.at
 	local side = forward and pages.right or (single and pages.right or pages.left)
 	local leaf = side:Clone()
@@ -457,6 +460,7 @@ function G.turn(to)
 	local tw = TweenService:Create(leaf, TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Size = UDim2.new(0, 0, side.Size.Y.Scale, side.Size.Y.Offset) })
 	tw:Play()
 	tw.Completed:Wait()
+	if root ~= activeRoot then return end
 	leaf:Destroy()
 	if other == side then
 		other.Size = UDim2.new(0, 0, size.Y.Scale, size.Y.Offset)
@@ -464,6 +468,7 @@ function G.turn(to)
 	local tw2 = TweenService:Create(other, TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Size = size })
 	tw2:Play()
 	tw2.Completed:Wait()
+	if root ~= activeRoot then return end
 	other.AnchorPoint = Vector2.new(0, 0)
 	other.Position = other == pages.left and UDim2.fromOffset(20, 20) or UDim2.fromOffset(single and 20 or 20 + pw, 20)
 	turning = false
@@ -476,7 +481,8 @@ end
 local function build()
 	local vs = workspace.CurrentCamera.ViewportSize
 	single = vs.X < 760 or vs.X < vs.Y * 0.95
-	ph = math.floor(math.min(vs.Y - 130, 760))
+	G.at = math.clamp(G.at, 1, maxAt())
+	ph = math.max(242, math.floor(math.min(vs.Y - 112, 760)))
 	pw = math.floor(ph * 0.7)
 	if single then
 		pw = math.min(pw, vs.X - 50)
@@ -485,7 +491,7 @@ local function build()
 		pw = math.floor((vs.X - 80) / 2)
 		ph = math.floor(pw / 0.7)
 	end
-	fs = math.max(9, math.floor(pw / 26))
+	fs = math.max(12, math.floor(pw / 26))
 	root = new("Frame", { Name = "Grimoire", Size = UDim2.fromScale(1, 1), BackgroundColor3 = C(0, 0, 0), BackgroundTransparency = 0.45, BorderSizePixel = 0, ZIndex = 40 }, HUD.gui)
 	local w = (single and pw or pw * 2) + 40
 	local cover = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, -20), Size = UDim2.fromOffset(w, ph + 40), BackgroundColor3 = LEATHER, BorderSizePixel = 0 }, root)
@@ -521,6 +527,7 @@ local function build()
 		b.Activated:Connect(fn)
 		return b
 	end
+	new("UIScale", { Scale = math.min(1, (vs.X - 24) / (single and 444 or 754)) }, nav)
 	prevB = navButton("‹", 1, function()
 		G.turn(G.at - 1)
 	end)
@@ -531,7 +538,7 @@ local function build()
 	navButton("Contents", 4, function()
 		G.goTo(3)
 	end)
-	for k, school in ipairs(Book.SchoolOrder) do
+	for k, school in ipairs(single and {} or Book.SchoolOrder) do
 		local S = Book.Schools[school]
 		local d = new("TextButton", { Size = UDim2.fromOffset(22, 22), BackgroundColor3 = S.color, Text = "", LayoutOrder = 4 + k, AutoButtonColor = true }, nav)
 		new("UICorner", { CornerRadius = UDim.new(1, 0) }, d)
@@ -565,6 +572,7 @@ function G.close()
 		return
 	end
 	G.open = false
+	turning = false
 	if root then
 		root:Destroy()
 		root = nil

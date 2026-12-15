@@ -19,18 +19,28 @@ local function isNight()
 	return Lighting.ClockTime < 6.2 or Lighting.ClockTime > 19.2
 end
 
--- a person built from a HumanoidDescription, so they move and animate like a player
+-- Every villager uses the same skeleton. Fetch it once and dress the clones locally.
+local template
+local Land = require(script.Parent.Land)
 function NPC.make(pos, name, look)
-	local d = Instance.new("HumanoidDescription")
+	if not Land.done then
+		Land.buildNear(pos, 12)
+	end
+	if not template then
+		local d = Instance.new("HumanoidDescription")
+		template = Players:CreateHumanoidModelFromDescriptionAsync(d, Enum.HumanoidRigType.R15)
+		d:Destroy()
+	end
+	local model = template:Clone()
 	local skin, cloth, pants = Util.pick(SKIN), Util.pick(CLOTH), Util.pick(PANTS)
-	d.HeadColor = skin
-	d.LeftArmColor = skin
-	d.RightArmColor = skin
-	d.TorsoColor = cloth
-	d.LeftLegColor = pants
-	d.RightLegColor = pants
-	d.HeightScale = 0.92 + math.random() * 0.14
-	local model = Players:CreateHumanoidModelFromDescription(d, Enum.HumanoidRigType.R15)
+	local colors = model:FindFirstChildOfClass("BodyColors") or Instance.new("BodyColors", model)
+	colors.HeadColor3 = skin
+	colors.LeftArmColor3 = skin
+	colors.RightArmColor3 = skin
+	colors.TorsoColor3 = cloth
+	colors.LeftLegColor3 = pants
+	colors.RightLegColor3 = pants
+	model.PrimaryPart = model:FindFirstChild("HumanoidRootPart")
 	model.ModelStreamingMode = Enum.ModelStreamingMode.Atomic
 	model.Name = name
 	local hum = model:FindFirstChildOfClass("Humanoid")
@@ -44,7 +54,6 @@ function NPC.make(pos, name, look)
 		local feet = hrp.Position.Y - hrp.Size.Y / 2 - hum.HipHeight
 		Util.mark("Characters", look or ("Villager" .. math.random(1, 4)), CFrame.new(hrp.Position.X, feet, hrp.Position.Z) * CFrame.Angles(0, math.pi, 0), model, { weldTo = hrp, standIns = { model } })
 	end
-	model.PrimaryPart = model.PrimaryPart or model:FindFirstChild("HumanoidRootPart")
 	model.PrimaryPart:SetNetworkOwner(nil)
 	local animator = hum:FindFirstChildOfClass("Animator") or Instance.new("Animator", hum)
 	local tracks = {}

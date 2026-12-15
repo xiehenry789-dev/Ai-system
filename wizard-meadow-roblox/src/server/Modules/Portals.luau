@@ -163,7 +163,7 @@ function Portals.start()
 	local told = {}
 	local start = W.places.start.pos
 	-- when you die in a realm you come back at its portal home, not all the way back in the meadow
-	Players.PlayerAdded:Connect(function(player)
+	local function watch(player)
 		player.CharacterAdded:Connect(function(char)
 			if player:GetAttribute("RestAt") then
 				return -- Rest brings you back where you last rested
@@ -180,7 +180,11 @@ function Portals.start()
 				end
 			end
 		end)
-	end)
+	end
+	Players.PlayerAdded:Connect(watch)
+	for _, p in ipairs(Players:GetPlayers()) do
+		watch(p)
+	end
 	task.spawn(function()
 		while true do
 			task.wait(0.25)

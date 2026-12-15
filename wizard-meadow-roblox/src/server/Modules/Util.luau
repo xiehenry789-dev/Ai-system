@@ -87,6 +87,9 @@ end
 
 -- The player's character root and humanoid, if alive.
 function Util.alive(player)
+	if not player or not player.Parent or not player:GetAttribute("Playing") or player:GetAttribute("InScene") then
+		return nil
+	end
 	local c = player.Character
 	local h = c and c:FindFirstChildOfClass("Humanoid")
 	local r = c and c:FindFirstChild("HumanoidRootPart")

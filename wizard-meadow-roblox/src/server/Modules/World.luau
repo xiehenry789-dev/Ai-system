@@ -33,21 +33,58 @@ local M = Enum.Material
 local function tower()
 	local f = Util.folder("OldTower", workspace)
 	local base = World.TOWER
-	Util.cylinder(base - Vector3.new(0, 1, 0), 3, 17, { Material = M.Cobblestone, Color = C(120, 116, 110), Parent = f })
-	Util.cylinder(base, 64, 13, { Material = M.Cobblestone, Color = C(150, 146, 138), Parent = f })
-	-- the roof: stacked rings that narrow to a point
-	for i = 0, 15 do
-		Util.cylinder(base + Vector3.new(0, 64 + i * 1.6, 0), 1.7, 15.5 - i * 0.95, { Material = M.Slate, Color = C(52, 62, 96), Parent = f })
-	end
-	Util.ball(base + Vector3.new(0, 91, 0), 0.9, { Material = M.Metal, Color = C(217, 164, 65), Parent = f })
-	Util.cylinder(base + Vector3.new(0, 63, 0), 1.2, 14.2, { Material = M.Cobblestone, Color = C(110, 106, 100), Parent = f })
-	Util.part({ Size = Vector3.new(5, 9, 1), Position = base + Vector3.new(0, 4.5, 13), Color = C(80, 52, 30), Material = M.WoodPlanks, Parent = f })
-	for i = 1, 4 do
-		local a = i / 4 * math.pi * 2 + 0.4
-		Util.part({ Size = Vector3.new(2, 4, 0.5), CFrame = CFrame.new(base + Vector3.new(math.cos(a) * 13.1, 22 + i * 9, math.sin(a) * 13.1)) * CFrame.Angles(0, -a + math.pi / 2, 0),
-			Color = C(25, 22, 30), Parent = f })
+	-- Match collision and the inexpensive silhouette to the dimensions of the packed tower.
+	local V = Vector3.new
+	local brass, slate, pine = C(216, 161, 67), C(47, 52, 82), C(16, 91, 101)
+	local amber, stone = C(255, 198, 102), C(150, 146, 138)
+	Util.cylinder(base - V(0, 1, 0), 2.3, 11.6, { Material = M.Cobblestone, Color = stone, Parent = f })
+	Util.cylinder(base, 44, 10.3, { Material = M.Cobblestone, Color = stone, Parent = f })
+	for i = 0, 13 do
+		Util.cylinder(base + V(0, 43.5 + i * 1.15, 0), 1.18, 12.45 - i * 0.86,
+			{ Material = M.Slate, Color = slate, Parent = f })
 	end
 	Util.mark("World", "OldTower", CFrame.new(base), f, { standIns = { f } })
+
+	-- The star above the tower, windows and banners also appear on low-memory clients.
+	local function trim(y, height, radius, color)
+		Util.cylinder(base + V(0, y, 0), height, radius, { Material = M.Metal, Color = color,
+			Parent = f, CanCollide = false, CanQuery = false, CanTouch = false })
+	end
+	local function detail(cframe, w, h, d, color, material)
+		return Util.part({ CFrame = cframe, Size = V(w, h, d), Material = material or M.Metal, Color = color,
+			Parent = f, CanCollide = false, CanQuery = false, CanTouch = false })
+	end
+	trim(1, 0.6, 11.3, slate)
+	trim(24.4, 1.3, 11.23, slate)
+	trim(25.6, 0.26, 11.3, brass)
+	trim(42.3, 1.1, 11.72, slate)
+	trim(43.4, 0.4, 12.6, brass)
+	trim(58, 4, 0.46, brass)
+	local crown = CFrame.new(base + V(0, 63.2, 0))
+	local gem = detail(crown * CFrame.Angles(0, 0, math.pi / 4) * CFrame.Angles(0, math.pi / 4, 0), 2.2, 2.2, 2.2, amber, M.Neon)
+	local light = Instance.new("PointLight")
+	light.Color, light.Brightness, light.Range, light.Parent = amber, 2.7, 25, gem
+	for i = 0, 7 do
+		local side = CFrame.new(base) * CFrame.Angles(0, math.pi / 4 * i, 0)
+		local window = side * CFrame.new(0, 35, 10.76)
+		detail(window, 2.8, 6.6, 0.55, slate, M.Slate)
+		detail(window * CFrame.new(0, 0, 0.3), 1.7, 5.4, 0.2, amber, M.Neon)
+		detail(window * CFrame.new(0, 0.65, 0.5), 2.1, 0.23, 0.18, slate)
+		detail(window * CFrame.new(0, -3.3, 0.2), 3.7, 0.5, 1.3, brass)
+		if i % 2 == 1 then
+			local flag = side * CFrame.new(0, 18.3, 11.1)
+			detail(flag, 4.3, 11.6, 0.24, pine, M.Fabric)
+			detail(flag * CFrame.new(0, 5.7, 0), 5.6, 0.38, 0.52, brass)
+			detail(flag * CFrame.new(0, -5.8, 0) * CFrame.Angles(0, 0, math.pi / 4), 3.04, 3.04, 0.21, pine, M.Fabric)
+			detail(flag * CFrame.new(0, 0, 0.19) * CFrame.Angles(0, 0, math.pi / 4), 2.4, 2.4, 0.15, brass)
+			detail(flag * CFrame.new(0, 0, 0.29) * CFrame.Angles(0, 0, math.pi / 4), 1.6, 1.6, 0.12, pine)
+		end
+	end
+	local gate = CFrame.new(base + V(0, 4, 10.9))
+	detail(gate, 6.6, 9.2, 0.65, slate, M.Slate)
+	detail(gate * CFrame.new(0, -0.2, 0.36), 5.25, 8.3, 0.5, C(96, 58, 33), M.WoodPlanks)
+	detail(gate * CFrame.new(0, -0.2, 0.64), 0.16, 8.3, 0.2, brass)
+	detail(gate * CFrame.new(0, 5, 0.46) * CFrame.Angles(0, 0, math.pi / 4), 1.4, 1.4, 0.28, amber, M.Neon)
 	local spawn = Instance.new("SpawnLocation")
 	spawn.Anchored = true
 	spawn.Size = Vector3.new(8, 1, 8)
@@ -257,7 +294,7 @@ function World.build()
 			m.hub.CFrame = m.hubCF * CFrame.Angles(0, 0, -m.angle)
 			local hubCF = m.hub.CFrame
 			for _, s in ipairs(m.sails) do
-				s.part.CFrame = hubCF * CFrame.Angles(0, 0, m.angle + s.a) * CFrame.new(0, 11.5, -0.5)
+				s.part.CFrame = hubCF * CFrame.Angles(0, 0, s.a) * CFrame.new(0, 11.5, -0.5)
 			end
 		end
 	end)

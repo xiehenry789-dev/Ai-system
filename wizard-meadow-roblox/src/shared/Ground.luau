@@ -17,9 +17,22 @@ end
 
 local VOLC = { x = W.places.volc.pos.X / 3, z = W.places.volc.pos.Z / 3, r = W.places.volc.r / 3 }
 local LAKE = { x = W.places.lake.pos.X / 3, z = W.places.lake.pos.Z / 3, r = W.places.lake.r / 3 }
-local PADS = {}
-for i, p in ipairs(W.pads) do
-	PADS[i] = { p[1] / 3, p[2] / 3, p[3] / 3, p[4] / 3 }
+-- A height query only needs the flattened sites that overlap its cell.
+-- Keep the original order where pads overlap.
+local PADS, NONE = {}, {}
+local function cell(x, z)
+	return floor(x / 64) * 4096 + floor(z / 64)
+end
+for _, v in ipairs(W.pads) do
+	local p = { v[1] / 3, v[2] / 3, v[3] / 3, v[4] / 3 }
+	local r = p[3] * 1.7
+	for i = floor((p[1] - r) / 64), floor((p[1] + r) / 64) do
+		for j = floor((p[2] - r) / 64), floor((p[2] + r) / 64) do
+			local id = i * 4096 + j
+			PADS[id] = PADS[id] or {}
+			table.insert(PADS[id], p)
+		end
+	end
 end
 local A = {}
 for i, b in ipairs(W.biomes) do
@@ -116,7 +129,7 @@ end
 
 local function groundH(x, z)
 	local h = rawH(x, z)
-	for _, p in ipairs(PADS) do
+	for _, p in ipairs(PADS[cell(x, z)] or NONE) do
 		local dx, dz = x - p[1], z - p[2]
 		if abs(dx) < p[3] * 1.7 and abs(dz) < p[3] * 1.7 then
 			local d = sqrt(dx * dx + dz * dz)

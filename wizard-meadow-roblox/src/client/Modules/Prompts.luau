@@ -33,7 +33,7 @@ local function adopt(p)
 	end
 end
 
-function Prompts.start(HUD)
+function Prompts.start(HUD, canAct)
 	local shown = {}
 	local current, holding, holdStart = nil, false, nil
 	local button = HUD.prompt
@@ -75,7 +75,7 @@ function Prompts.start(HUD)
 		HUD.promptFill.Size = UDim2.fromScale(0, 1)
 	end
 	local function press()
-		if current and not holding then
+		if canAct() and current and not holding then
 			holding, holdStart = true, os.clock()
 			current:InputHoldBegin()
 			if current.HoldDuration <= 0 then
@@ -110,6 +110,7 @@ function Prompts.start(HUD)
 				shown[p] = nil
 			end
 		end
+		if not canAct() then best = nil end
 		if best ~= current then
 			release()
 			current = best
@@ -118,7 +119,8 @@ function Prompts.start(HUD)
 			local t = label(current)
 			if button.Text ~= t then
 				button.Text = t
-				button.Size = UDim2.fromOffset(math.max(200, #t * 10 + 40), 36)
+				button.TextWrapped = true
+				button.Size = UDim2.fromOffset(math.clamp(#t * 9 + 44, 195, camera.ViewportSize.X * 0.88), 42)
 			end
 			button.Visible = true
 			-- outline what you are about to use (not whole houses)

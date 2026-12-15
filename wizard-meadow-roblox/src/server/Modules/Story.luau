@@ -15,12 +15,24 @@ local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Co
 local Story = {}
 local C = Color3.fromRGB
 
+local function showScene(player, chapter, event)
+	local serial = (player:GetAttribute("SceneNumber") or 0) + 1
+	player:SetAttribute("SceneNumber", serial)
+	player:SetAttribute("InScene", serial)
+	Net.get("Story"):FireClient(player, chapter, event)
+	task.delay(event == "waking" and 36 or 20, function()
+		if player.Parent and player:GetAttribute("InScene") == serial then
+			player:SetAttribute("InScene", nil)
+		end
+	end)
+end
+
 local function setChapter(player, n, event)
 	if (player:GetAttribute("Chapter") or 1) >= n then
 		return
 	end
 	player:SetAttribute("Chapter", n)
-	Net.get("Story"):FireClient(player, n, event)
+	showScene(player, n, event)
 end
 
 local function bit(mask, i)
@@ -40,14 +52,32 @@ end
 function Story.start()
 	-- leaving the title screen: a fresh start wipes progress; the opening plays the first time
 	Net.get("Begin").OnServerEvent:Connect(function(player, fresh)
-		if fresh then
+		if type(fresh) ~= "boolean" or player:GetAttribute("Playing") or not Magic.state[player] then
+			return
+		end
+		if fresh and player:GetAttribute("HasSave") then
 			Progress.reset(player)
+		end
+		player:SetAttribute("Playing", true)
+		local char = player.Character
+		local root = char and char:FindFirstChild("HumanoidRootPart")
+		if root then
+			root.Anchored = false
+		end
+		if not fresh then
+			task.spawn(require(script.Parent.Rest).arrive, player, char)
 		end
 		if not player:GetAttribute("SeenIntro") then
 			player:SetAttribute("SeenIntro", true)
-			Net.get("Story"):FireClient(player, 1, "waking")
+			showScene(player, 1, "waking")
 		end
 		Magic.push(player)
+		Ach.check(player)
+	end)
+	Net.get("Act").OnServerEvent:Connect(function(player, what)
+		if what == "sceneDone" then
+			player:SetAttribute("InScene", nil)
+		end
 	end)
 	-- chapter 1 ends at level 3; every level may unlock something
 	Progress.onLevel = function(player, level)

@@ -25,7 +25,7 @@ Content.Achievements = {
 	{ id = "slay", name = "Slayer", desc = "Defeat 500 monsters", stat = "kills", n = 500 },
 	{ id = "legend", name = "Living Legend", desc = "Defeat 2,000 monsters", stat = "kills", n = 2000 },
 	{ id = "lv10", name = "Apprentice No More", desc = "Reach level 10", stat = "level", n = 10 },
-	{ id = "lv25", name = "Archmage", desc = "Reach level 20", stat = "level", n = 20 },
+	{ id = "lv25", name = "Journeyman", desc = "Reach level 20", stat = "level", n = 20 },
 	{ id = "sp25", name = "Well Read", desc = "Learn 25 spells", stat = "spells", n = 25 },
 	{ id = "sp100", name = "The Whole Library", desc = "Learn all 100 spells", stat = "spells", n = 100 },
 	{ id = "chests", name = "Treasure Hunter", desc = "Open 10 camp chests", stat = "chests", n = 10 },
@@ -41,7 +41,7 @@ Content.Achievements = {
 	{ id = "guard3", name = "Warden of the Lands", desc = "Free all three Wardens", stat = "warden", n = 3 },
 	{ id = "loreall", name = "Archivist", desc = "Find every piece of the hidden story", stat = "lore", n = 16 },
 	{ id = "quests5", name = "Good Neighbour", desc = "Finish 5 quests for the villages", stat = "quests", n = 5 },
-	{ id = "lv10", name = "Apprentice", desc = "Reach level 10", stat = "level", n = 10 },
+
 	{ id = "lv50", name = "Adept", desc = "Reach level 50", stat = "level", n = 50 },
 	{ id = "lv100", name = "Magus", desc = "Reach level 100", stat = "level", n = 100 },
 	{ id = "lv250", name = "Archmage", desc = "Reach level 250", stat = "level", n = 250 },

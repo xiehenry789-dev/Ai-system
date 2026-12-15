@@ -44,6 +44,7 @@ function HUD.build()
 	HUD.gui = gui
 	local play = new("Frame", { Name = "Play", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1 }, gui)
 	HUD.play = play
+	play.Visible = false
 
 	-- bottom left: health, a big clear bar; gold and potions under it
 	local stats = new("Frame", { Position = UDim2.new(0, 18, 1, -96), Size = UDim2.fromOffset(320, 80), BackgroundTransparency = 1 }, play)
@@ -62,6 +63,7 @@ function HUD.build()
 
 	-- bottom centre: experience, a long bar with your level in a badge, and what you need for the next
 	local xpRow = new("Frame", { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -14), Size = UDim2.fromOffset(560, 40), BackgroundTransparency = 1 }, play)
+	HUD.xpRow, HUD.stats = xpRow, stats
 	local xpBg = new("Frame", { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 34, 0.5, 0), Size = UDim2.new(1, -40, 0, 16), BackgroundColor3 = C(26, 18, 12), BorderSizePixel = 0 }, xpRow)
 	new("UICorner", { CornerRadius = UDim.new(1, 0) }, xpBg)
 	new("UIStroke", { Color = C(14, 8, 4), Thickness = 2 }, xpBg)
@@ -80,14 +82,13 @@ function HUD.build()
 	local menu = new("Frame", { AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -18, 1, -16), Size = UDim2.fromOffset(3 * 70, 78), BackgroundTransparency = 1 }, play)
 	new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 8), HorizontalAlignment = Enum.HorizontalAlignment.Right }, menu)
 	HUD.menu = {}
-	for _, m in ipairs({ { "book", "📖", "Book", "K" }, { "bag", "🎒", "Bag", "B" }, { "map", "🗺", "Map", "M" } }) do
-		local b = new("TextButton", { Size = UDim2.fromOffset(62, 62), BackgroundColor3 = C(58, 38, 24), AutoButtonColor = true, Text = "", LayoutOrder = #HUD.menu + 1 }, menu)
+	HUD.tools = menu
+	for _, m in ipairs({ { "book", "K", "Book", "K" }, { "bag", "B", "Bag", "B" }, { "map", "M", "Map", "M" } }) do
+		local b = new("TextButton", { Size = UDim2.fromOffset(62, 62), BackgroundColor3 = C(16, 37, 47), BackgroundTransparency = 0.09, AutoButtonColor = true, Text = "", LayoutOrder = #HUD.menu + 1 }, menu)
 		new("UICorner", { CornerRadius = UDim.new(0, 10) }, b)
-		new("UIStroke", { Color = C(176, 132, 70), Thickness = 2 }, b)
-		new("TextLabel", { Size = UDim2.new(1, 0, 0, 40), Position = UDim2.fromOffset(0, 4), BackgroundTransparency = 1, Font = Enum.Font.GothamBold, TextSize = 30, Text = m[2] }, b)
+		new("UIStroke", { Color = GOLD, Transparency = 0.3, ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Thickness = 1.4 }, b)
+		new("TextLabel", { Size = UDim2.new(1, 0, 0, 40), Position = UDim2.fromOffset(0, 4), BackgroundTransparency = 1, Font = TITLE, TextColor3 = GOLD, TextSize = 28, Text = m[2] }, b)
 		shadowText({ Position = UDim2.new(0, 0, 1, -20), Size = UDim2.new(1, 0, 0, 16), Font = BODY, TextSize = 12, TextColor3 = PARCH, Text = m[3] }, b)
-		local key = new("TextLabel", { Position = UDim2.fromOffset(-6, -6), Size = UDim2.fromOffset(20, 20), BackgroundColor3 = C(20, 14, 10), Font = Enum.Font.GothamBold, TextSize = 12, TextColor3 = GOLD, Text = m[4] }, b)
-		new("UICorner", { CornerRadius = UDim.new(1, 0) }, key)
 		HUD.menu[m[1]] = b
 		HUD.menu[#HUD.menu + 1] = b
 	end
@@ -97,8 +98,9 @@ function HUD.build()
 	local row = new("Frame", { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 12), Size = UDim2.fromOffset(5 * 64, 70), BackgroundTransparency = 1 }, play)
 	new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 6), HorizontalAlignment = Enum.HorizontalAlignment.Center, VerticalAlignment = Enum.VerticalAlignment.Top }, row)
 	HUD.slots = {}
+	HUD.spellRow = row
 	for i = 1, 5 do
-		local slot = new("TextButton", { Size = UDim2.fromOffset(52, 52), Text = "", AutoButtonColor = false, BackgroundColor3 = C(52, 34, 22), BorderSizePixel = 0 }, row)
+		local slot = new("TextButton", { Size = UDim2.fromOffset(52, 52), Text = "", AutoButtonColor = false, BackgroundColor3 = C(16, 37, 47), BorderSizePixel = 0 }, row)
 		new("UICorner", { CornerRadius = UDim.new(0, 5) }, slot)
 		local stroke = new("UIStroke", { Color = C(150, 110, 60), Thickness = 2, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, slot)
 		local gem = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.45), Size = UDim2.fromOffset(22, 22), BackgroundColor3 = C(80, 60, 40), BorderSizePixel = 0, Rotation = 45 }, slot)
@@ -108,28 +110,32 @@ function HUD.build()
 		shadowText({ Position = UDim2.fromOffset(4, 1), Size = UDim2.fromOffset(12, 14), Font = BODY, TextSize = 11, TextColor3 = PARCH, Text = tostring(i) }, slot)
 		local short = shadowText({ AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -1), Size = UDim2.new(1, -2, 0, 11), Font = BODY, TextSize = 9, TextColor3 = PARCH, Text = "", TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 3 }, slot)
 		local cd = new("Frame", { Size = UDim2.fromScale(1, 0), Position = UDim2.fromScale(0, 1), AnchorPoint = Vector2.new(0, 1), BackgroundColor3 = C(10, 6, 4), BackgroundTransparency = 0.35, BorderSizePixel = 0, ZIndex = 4 }, slot)
-		local lock = shadowText({ Size = UDim2.fromScale(1, 1), Font = BODY, TextSize = 10, TextColor3 = C(200, 190, 170), Text = "empty", ZIndex = 5, TextWrapped = true }, slot)
+		local lock = shadowText({ Size = UDim2.fromScale(1, 1), Font = BODY, TextSize = 20, TextColor3 = C(200, 190, 170), Text = "+", ZIndex = 5, TextWrapped = true }, slot)
 		lock.BackgroundTransparency = 0.35
 		lock.BackgroundColor3 = C(20, 14, 10)
 		new("UICorner", { CornerRadius = UDim.new(0, 5) }, lock)
-		HUD.slots[i] = { button = slot, cd = cd, lock = lock, stroke = stroke, gem = gem, grad = grad, letter = letter, short = short }
+		local seconds = shadowText({ Size = UDim2.fromScale(1, 1), Font = Enum.Font.GothamBold, TextSize = 16, TextColor3 = PARCH, Text = "", ZIndex = 6 }, slot)
+		HUD.slots[i] = { seconds = seconds, button = slot, cd = cd, lock = lock, stroke = stroke, gem = gem, grad = grad, letter = letter, short = short }
 	end
 	HUD.studying = shadowText({ AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 92), Size = UDim2.fromOffset(360, 18), Font = BODY, TextSize = 13, TextColor3 = C(235, 196, 110), Text = "" }, play)
 	HUD.spellName = shadowText({ AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 70), Size = UDim2.fromOffset(300, 20), Font = TITLE, TextSize = 18, TextColor3 = PARCH, Text = "" }, play)
 
 	-- top right: the quest tracker sits under the minimap
-	local tracker = new("Frame", { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -18, 0, 196), Size = UDim2.fromOffset(300, 60), BackgroundTransparency = 1 }, play)
-	new("UIGradient", { Transparency = NumberSequence.new(1, 0.45) }, new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = C(10, 8, 6), BorderSizePixel = 0 }, tracker))
+	local tracker = new("Frame", { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -18, 0, 196), Size = UDim2.fromOffset(305, 94), BackgroundColor3 = C(11, 28, 40), BackgroundTransparency = 0.18, BorderSizePixel = 0 }, play)
+	HUD.tracker = tracker
+	new("UICorner", { CornerRadius = UDim.new(0, 9) }, tracker)
+	new("UIStroke", { Color = GOLD, Thickness = 1, Transparency = 0.44 }, tracker)
 	HUD.chapter = shadowText({ Position = UDim2.fromOffset(0, 4), Size = UDim2.new(1, -10, 0, 22), Font = TITLE, TextSize = 20, TextColor3 = GOLD, TextXAlignment = Enum.TextXAlignment.Right }, tracker)
-	HUD.objective = shadowText({ Position = UDim2.fromOffset(0, 28), Size = UDim2.new(1, -10, 0, 26), Font = BODY, TextSize = 14, TextColor3 = PARCH, TextXAlignment = Enum.TextXAlignment.Right, TextWrapped = true }, tracker)
+	HUD.objective = shadowText({ Position = UDim2.fromOffset(10, 29), Size = UDim2.new(1, -20, 0, 36), Font = BODY, TextSize = 14, TextColor3 = PARCH, TextXAlignment = Enum.TextXAlignment.Right, TextWrapped = true }, tracker)
 	-- the elders' jobs you are on
-	HUD.jobs = shadowText({ Position = UDim2.fromOffset(0, 62), Size = UDim2.new(1, -10, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, Font = BODY, TextSize = 13, TextColor3 = C(235, 220, 180), TextXAlignment = Enum.TextXAlignment.Right, TextYAlignment = Enum.TextYAlignment.Top, TextWrapped = true, Text = "" }, tracker)
+	HUD.jobs = shadowText({ Position = UDim2.fromOffset(0, 100), Size = UDim2.new(1, -10, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, Font = BODY, TextSize = 13, TextColor3 = C(235, 220, 180), TextXAlignment = Enum.TextXAlignment.Right, TextYAlignment = Enum.TextYAlignment.Top, TextWrapped = true, Text = "" }, tracker)
 	HUD.rift = shadowText({ AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 112), Size = UDim2.fromOffset(300, 22), Font = TITLE, TextSize = 20, TextColor3 = C(200, 150, 255), Text = "" }, play)
 
 	-- the crosshair, and the prompt under it
 	local cross = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(8, 8), BackgroundTransparency = 1 }, play)
 	new("UICorner", { CornerRadius = UDim.new(1, 0) }, cross)
 	new("UIStroke", { Color = C(255, 250, 240), Thickness = 1.5, Transparency = 0.15 }, cross)
+	HUD.cross = cross
 	HUD.prompt = new("TextButton", { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0.5, 40), Size = UDim2.fromOffset(240, 36), AutoButtonColor = false, BackgroundColor3 = C(150, 40, 28), Font = TITLE, TextSize = 18, TextColor3 = PARCH, Text = "", Visible = false }, play)
 	new("UICorner", { CornerRadius = UDim.new(0, 4) }, HUD.prompt)
 	new("UIStroke", { Color = C(70, 16, 10), Thickness = 2, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, HUD.prompt)
@@ -142,20 +148,20 @@ function HUD.build()
 	new("UIListLayout", { VerticalAlignment = Enum.VerticalAlignment.Bottom, Padding = UDim.new(0, 2) }, HUD.feed)
 
 	-- fades and cutscenes
-	HUD.black = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = C(4, 5, 8), BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 20 }, gui)
+	HUD.black = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = C(4, 5, 8), BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 60 }, gui)
 	HUD.barTop = new("Frame", { Size = UDim2.new(1, 0, 0.11, 0), Position = UDim2.fromScale(0, -0.11), BackgroundColor3 = C(0, 0, 0), BorderSizePixel = 0, ZIndex = 18 }, gui)
 	HUD.barBottom = new("Frame", { Size = UDim2.new(1, 0, 0.11, 0), Position = UDim2.fromScale(0, 1), BackgroundColor3 = C(0, 0, 0), BorderSizePixel = 0, ZIndex = 18 }, gui)
 	HUD.title = shadowText({ AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(700, 60), Font = TITLE, TextSize = 52, TextColor3 = GOLD, TextTransparency = 1, TextStrokeTransparency = 1, ZIndex = 22 }, gui)
-	HUD.subtitle = shadowText({ AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.945), Size = UDim2.new(0.8, 0, 0, 40), Font = Enum.Font.Merriweather, TextSize = 22, TextColor3 = PARCH, TextTransparency = 1, TextWrapped = true, ZIndex = 21 }, gui)
+	HUD.subtitle = shadowText({ Text = "", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.945), Size = UDim2.new(0.8, 0, 0, 40), Font = Enum.Font.Merriweather, TextSize = 22, TextColor3 = PARCH, TextTransparency = 1, TextWrapped = true, ZIndex = 21 }, gui)
 	HUD.skip = shadowText({ AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -20, 0, 18), Size = UDim2.fromOffset(240, 20), Font = BODY, TextSize = 13, TextColor3 = C(200, 190, 170), Text = "Click or press Space to skip", Visible = false, ZIndex = 21 }, gui)
 
 	-- Pip's tips, top left
-	local pip = parchment(new("Frame", { Position = UDim2.fromOffset(18, 18), Size = UDim2.fromOffset(330, 118), Visible = false }, play))
+	local pip = parchment(new("Frame", { Position = UDim2.fromOffset(18, 72), Size = UDim2.fromOffset(330, 132), Visible = false }, play))
 	new("Frame", { Position = UDim2.fromOffset(12, 13), Size = UDim2.fromOffset(9, 9), BackgroundColor3 = C(255, 220, 150), BorderSizePixel = 0 }, pip):SetAttribute("dot", true)
 	new("UICorner", { CornerRadius = UDim.new(1, 0) }, pip:FindFirstChildOfClass("Frame"))
 	new("TextLabel", { Position = UDim2.fromOffset(26, 6), Size = UDim2.fromOffset(100, 22), BackgroundTransparency = 1, Font = TITLE, TextSize = 18, TextColor3 = RED, Text = "Pip", TextXAlignment = Enum.TextXAlignment.Left }, pip)
 	HUD.pipCount = new("TextLabel", { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -10, 0, 8), Size = UDim2.fromOffset(60, 18), BackgroundTransparency = 1, Font = BODY, TextSize = 12, TextColor3 = EDGE, TextXAlignment = Enum.TextXAlignment.Right }, pip)
-	HUD.pipText = new("TextLabel", { Position = UDim2.fromOffset(12, 30), Size = UDim2.new(1, -24, 0, 46), BackgroundTransparency = 1, Font = BODY, TextSize = 15, TextColor3 = INK, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top }, pip)
+	HUD.pipText = new("TextLabel", { Position = UDim2.fromOffset(12, 30), Size = UDim2.new(1, -24, 0, 61), BackgroundTransparency = 1, Font = BODY, TextSize = 15, TextColor3 = INK, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top }, pip)
 	local function btn(text, x)
 		local b = new("TextButton", { AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, x, 1, -10), Size = UDim2.fromOffset(text == "Next" and 64 or 90, 26), BackgroundColor3 = C(52, 34, 22), Font = TITLE, TextSize = 15, TextColor3 = PARCH, Text = text, Modal = false }, pip)
 		new("UICorner", { CornerRadius = UDim.new(0, 4) }, b)
@@ -164,6 +170,9 @@ function HUD.build()
 	HUD.pipSkip = btn("Skip tips", -10)
 	HUD.pipNext = btn("Next", -108)
 	HUD.pip = pip
+	HUD.banner.TextWrapped, HUD.banner2.TextWrapped = true, true
+	HUD.banner.TextStrokeTransparency, HUD.banner2.TextStrokeTransparency = 1, 1
+	HUD.banner2.Size = UDim2.fromOffset(630, 54)
 	return gui
 end
 
@@ -187,6 +196,9 @@ function HUD.setEquip(equip)
 		local idx = equip[k] or 0
 		local s = idx > 0 and Book.Spells[idx]
 		slot.lock.Visible = not s
+		slot.button.BackgroundTransparency = s and 0.08 or 0.52
+		slot.gem.Visible = not not s
+		slot.short.Visible, slot.letter.Visible = not not s, not not s
 		if s then
 			local S = Book.Schools[s.school]
 			slot.gem.BackgroundColor3 = S.color
@@ -197,11 +209,24 @@ function HUD.setEquip(equip)
 	end
 end
 
+local recent = {}
 function HUD.message(text, color)
+	if #recent >= 4 then
+		local old = table.remove(recent, 1)
+		old:Destroy()
+	end
 	local l = shadowText({ Size = UDim2.new(1, 0, 0, 20), Font = BODY, TextSize = 15, TextColor3 = color or PARCH, TextXAlignment = Enum.TextXAlignment.Left, Text = text }, HUD.feed)
+	l.TextWrapped, l.TextSize = true, 14
+	l.AutomaticSize = Enum.AutomaticSize.Y
+	table.insert(recent, l)
 	task.delay(4.5, function()
+		if not l.Parent then return end
 		TweenService:Create(l, TweenInfo.new(1), { TextTransparency = 1, TextStrokeTransparency = 1 }):Play()
 		task.wait(1)
+		local index = table.find(recent, l)
+		if index then
+			table.remove(recent, index)
+		end
 		l:Destroy()
 	end)
 end

@@ -53,7 +53,7 @@ function Waystones.build()
 end
 
 function Waystones.start()
-	local cooldown = {}
+	local cooldown = setmetatable({}, { __mode = "k" })
 	Net.get("Travel").OnServerEvent:Connect(function(player, i)
 		if type(i) ~= "number" or not W.ways[i] then
 			return

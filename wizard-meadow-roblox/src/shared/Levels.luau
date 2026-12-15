@@ -49,9 +49,17 @@ function Levels.spellLevel(i)
 				spellLevel[idx] = math.floor(r[1] + (r[2] - r[1]) * ((n - 1) / math.max(1, #list - 1)))
 			end
 		end
+		spellLevel[8] = 2 -- Ice Shards, also earned through the lantern trial
 		spellLevel[1] = 1 -- Fireball, which everyone starts with
 	end
 	return spellLevel[i] or 1
+end
+
+-- The last few spells have fewer than 90 levels left before the cap.
+function Levels.rankLevel(i, currentRank)
+	local first = Levels.spellLevel(i)
+	local interval = math.min(10, (Levels.MAX - first) / (Levels.MAX_RANK - 1))
+	return math.min(Levels.MAX, first + math.floor(interval * currentRank + 0.5))
 end
 
 -- each realm's creatures, from weakest to strongest (realm 1 is the meadow)

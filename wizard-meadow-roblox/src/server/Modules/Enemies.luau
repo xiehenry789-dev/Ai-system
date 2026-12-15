@@ -228,6 +228,9 @@ function Enemies.die(e)
 	e.hum.WalkSpeed = 0
 	e.root.AssemblyLinearVelocity = Vector3.new(0, 4, 0)
 	Debris:AddItem(e.model, 3)
+	if e.camp and e.lastHit then
+		e.camp.finisher = e.lastHit
+	end
 	if Enemies.onKilled then
 		Enemies.onKilled(e, e.lastHit)
 	end
@@ -439,7 +442,7 @@ Enemies.SPECIALS = SPECIALS
 
 -- the thinking: find the nearest player in reach, chase, attack in its own way; go home when there is nobody
 -- tell every player's game a monster is attacking, so it can swing, slam or spit (see client MonsterRig)
-function act(e, name)
+act = function(e, name)
 	e.model:SetAttribute("Act", name)
 	e.model:SetAttribute("ActN", (e.model:GetAttribute("ActN") or 0) + 1)
 end
@@ -448,16 +451,17 @@ local function think(e, dt)
 	if e.dots then
 		for k = #e.dots, 1, -1 do
 			local d = e.dots[k]
+			local tickTime = math.min(dt, d.left)
 			d.left = d.left - dt
-			if not e.dead then
+			if not e.dead and e.hum.Health > 0 then
 				e.lastHit = d.player
-				e.hum:TakeDamage(d.dps * dt)
+				e.hum:TakeDamage(d.dps * tickTime)
 			end
 			if d.left <= 0 then
 				table.remove(e.dots, k)
 			end
 		end
-		if e.dead then
+		if e.dead or e.hum.Health <= 0 then
 			return
 		end
 	end
@@ -623,7 +627,7 @@ function Enemies.camp(kind, center, count, radius, opts)
 			crew[i] = kind
 		end
 	end
-	local camp = { alive = {}, kind = kind, center = center, name = opts.name, crew = crew, awake = false }
+	local camp = { level = opts.level or 1, practice = opts.practice, alive = {}, kind = kind, center = center, name = opts.name, crew = crew, awake = false }
 	local function fill()
 		if Enemies.ensureGround then
 			Enemies.ensureGround(center)
@@ -633,7 +637,8 @@ function Enemies.camp(kind, center, count, radius, opts)
 				local a = i / #crew * math.pi * 2
 				local p = center + Vector3.new(math.cos(a) * radius, 0, math.sin(a) * radius)
 				p = Vector3.new(p.X, Ground.h(p.X, p.Z), p.Z)
-				local m = Enemies.spawn(k, p, center, nil, (opts.level or nil) and (opts.level + (i == 1 and 2 or 0)))
+				local leader = i == 1 and not opts.solo and not opts.practice
+				local m = Enemies.spawn(k, p, center, nil, opts.level and (opts.level + (leader and Config.LeaderBonus or 0)))
 				m.camp = camp
 				camp.alive[#camp.alive + 1] = m
 			end
@@ -657,6 +662,7 @@ function Enemies.camp(kind, center, count, radius, opts)
 				if playerNear(center, WAKE) then
 					camp.awake = true
 					camp.cleared = false
+					camp.finisher = nil
 					fill()
 				end
 			else
@@ -668,11 +674,10 @@ function Enemies.camp(kind, center, count, radius, opts)
 				end
 				if n == 0 then
 					camp.cleared = true
-					local last = camp.alive[#camp.alive]
-					if Enemies.onCampCleared and last and last.lastHit then
-						Enemies.onCampCleared(camp, last.lastHit)
+					if Enemies.onCampCleared and camp.finisher then
+						Enemies.onCampCleared(camp, camp.finisher)
 					end
-					task.wait(kind == "king" and 240 or 75)
+					task.wait(opts.respawn or (kind == "king" and 240 or 75))
 					camp.alive = {}
 					camp.awake = false
 				elseif not playerNear(center, SLEEP) then

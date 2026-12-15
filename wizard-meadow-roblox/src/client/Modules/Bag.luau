@@ -150,8 +150,10 @@ function Bag.start(HUD, getBook, remotes)
 		shade.Visible = Bag.open
 		if Bag.open then
 			refresh()
-			scale.Scale = 0.85
-			TweenService:Create(scale, TweenInfo.new(0.18, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+			local vs = workspace.CurrentCamera.ViewportSize
+			local target = math.min(1.15, (vs.X - 30) / 620, (vs.Y - 35) / 470)
+			scale.Scale = 0.85 * target
+			TweenService:Create(scale, TweenInfo.new(0.18, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = target }):Play()
 		end
 	end
 	function Bag.close()
@@ -169,7 +171,7 @@ function Bag.start(HUD, getBook, remotes)
 		-- a click outside the bag closes it
 		local m = game:GetService("UserInputService"):GetMouseLocation()
 		local p, s = win.AbsolutePosition, win.AbsoluteSize
-		if m.X < p.X or m.X > p.X + s.X or m.Y < p.Y + 36 or m.Y > p.Y + s.Y + 36 then
+		if m.X < p.X or m.X > p.X + s.X or m.Y < p.Y or m.Y > p.Y + s.Y then
 			Bag.close()
 		end
 	end)

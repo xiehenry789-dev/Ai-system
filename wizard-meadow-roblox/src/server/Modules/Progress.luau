@@ -9,16 +9,24 @@ local Levels = require(game:GetService("ReplicatedStorage").Shared:WaitForChild(
 local Progress = { onLevel = nil }
 local C = Color3.fromRGB
 local store
-pcall(function()
-	store = DataStoreService:GetDataStore("WizardMeadow_v1")
-end)
+if game.GameId ~= 0 then
+	pcall(function()
+		store = DataStoreService:GetDataStore("WizardMeadow_v1")
+	end)
+end
 
 local function stat(player, name)
 	return player:FindFirstChild("leaderstats") and player.leaderstats:FindFirstChild(name)
 end
 
 -- players whose save could not be read: never written over, so a DataStore outage cannot wipe them
-local loadFailed, saving = {}, {}
+local loadFailed, saving, pending, revisions = {}, {}, {}, {}
+local function whole(v, default, limit)
+	if type(v) ~= "number" or v ~= v or v < 0 or v == math.huge then
+		return default
+	end
+	return math.min(math.floor(v), limit or 1000000000)
+end
 function Progress.load(player)
 	local data
 	if store then
@@ -30,9 +38,11 @@ function Progress.load(player)
 			if ok then
 				break
 			end
-			task.wait(attempt * 1.5)
+			if attempt < 4 then
+				task.wait(attempt)
+			end
 		end
-		if ok then
+		if ok and (res == nil or type(res) == "table") then
 			data = res
 		else
 			loadFailed[player] = true
@@ -41,9 +51,23 @@ function Progress.load(player)
 		end
 	end
 	if player.Parent == nil then
+		loadFailed[player] = nil
 		return
 	end
+	player:SetAttribute("HasSave", data ~= nil)
+	player:SetAttribute("SaveStatus", loadFailed[player] and "Offline" or (store and "Ready" or "Session"))
 	data = data or {}
+	revisions[player] = whole(data.revision, 0)
+	data.level = math.max(1, whole(data.level, 1, Levels.MAX))
+	data.xp = whole(data.xp, 0, Levels.xpToNext(data.level) - 1)
+	data.gold = whole(data.gold, 0, 9007199254740991)
+	data.chapter = math.max(1, whole(data.chapter, 1, #Config.Story))
+	data.wards = whole(data.wards, 0, 7)
+	data.wardens = whole(data.wardens, 0, 7)
+	data.guardians = whole(data.guardians, 0, 4095)
+	data.foes = whole(data.foes, 0, 127)
+	data.ways = whole(data.ways, 1, 127)
+	player:SetAttribute("Beacons", whole(data.beacons, data.chapter > 1 and 7 or 0, 7))
 	-- attributes first, so the title screen can trust them as soon as leaderstats appears
 	player:SetAttribute("Level", data.level or 1)
 	player:SetAttribute("XP", data.xp or 0)
@@ -90,11 +114,14 @@ function Progress.reset(player)
 	player:SetAttribute("Ways", 1)
 	player:SetAttribute("Guardians", 0)
 	player:SetAttribute("SeenIntro", false)
+	player:SetAttribute("Beacons", 0)
 	player:SetAttribute("Foes", 0)
 	player:SetAttribute("Quests2", "")
 	player:SetAttribute("RestAt", nil)
 	player:SetAttribute("RestName", nil)
-	require(script.Parent.Rest).clearStain(player)
+	local Rest = require(script.Parent.Rest)
+	Rest.clearStain(player)
+	Rest.refill(player)
 	Magic.reset(player)
 	local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
 	if hum then
@@ -103,8 +130,19 @@ function Progress.reset(player)
 	end
 end
 
+local function copy(value)
+	if type(value) ~= "table" then
+		return value
+	end
+	local out = {}
+	for k, v in pairs(value) do
+		out[k] = copy(v)
+	end
+	return out
+end
+
 function Progress.save(player)
-	if not store or not stat(player, "Level") or loadFailed[player] or saving[player] then
+	if not store or not stat(player, "Level") or loadFailed[player] or not player:GetAttribute("Playing") or not Magic.state[player] then
 		return
 	end
 	local data = {
@@ -121,23 +159,56 @@ function Progress.save(player)
 		quests2 = player:GetAttribute("Quests2"),
 		restAt = player:GetAttribute("RestAt"),
 		restName = player:GetAttribute("RestName"),
-		magic = Magic.save(player),
+		magic = copy(Magic.save(player)),
+		beacons = player:GetAttribute("Beacons"),
 	}
-	data.version = 2
-	saving[player] = true
-	for attempt = 1, 3 do
-		local ok, err = pcall(function()
-			store:UpdateAsync("p" .. player.UserId, function()
-				return data
-			end)
-		end)
-		if ok then
-			break
-		end
-		warn("[Wizard Meadow] save failed for " .. player.Name .. " (try " .. attempt .. "): " .. tostring(err))
-		task.wait(attempt)
+	data.version = 3
+	-- A leave during an autosave queues a complete, immutable final snapshot.
+	pending[player] = data
+	if saving[player] then
+		return
 	end
-	saving[player] = nil
+	saving[player] = true
+	while pending[player] and not loadFailed[player] do
+		local snapshot = pending[player]
+		pending[player] = nil
+		local expected = revisions[player] or 0
+		snapshot.revision = expected + 1
+		for attempt = 1, 3 do
+			local ok, result = pcall(function()
+				return store:UpdateAsync("p" .. player.UserId, function(prior)
+					-- Refuse to replace progress written by a newer server.
+					if prior ~= nil and (type(prior) ~= "table" or (prior.revision or 0) ~= expected) then
+						return nil
+					end
+					return snapshot
+				end)
+			end)
+			if ok then
+				if result then
+					revisions[player] = snapshot.revision
+					player:SetAttribute("SaveStatus", "Saved")
+				else
+					loadFailed[player] = true
+					player:SetAttribute("SaveStatus", "Offline")
+					if player.Parent then
+						Net.notify(player, "Another session saved this wizard. Rejoin to load that save.", C(255, 160, 130), "banner2")
+					end
+				end
+				break
+			end
+			warn("[Wizard Meadow] Save failed for " .. player.Name .. " (try " .. attempt .. ") " .. tostring(result))
+			if attempt < 3 then
+				task.wait(attempt)
+			else
+				player:SetAttribute("SaveStatus", "Retrying")
+				if player.Parent then
+					Net.notify(player, "Save delayed. We'll try again automatically.", C(255, 190, 120), "banner2")
+				end
+			end
+		end
+	end
+	saving[player], pending[player] = nil, nil
 end
 
 function Progress.addGold(player, n)
@@ -172,12 +243,16 @@ function Progress.addXP(player, n)
 			Progress.onLevel(player, lv.Value)
 		end
 	end
-	player:SetAttribute("XP", xp)
+	player:SetAttribute("XP", lv.Value == Levels.MAX and 0 or xp)
 end
 
 function Progress.start()
 	local function joined(player)
 		Progress.load(player)
+		if not player.Parent then
+			return
+		end
+		require(script.Parent.Rest).refill(player)
 		local function spawned(char)
 			local hum = char:WaitForChild("Humanoid")
 			hum.MaxHealth = Levels.health(player:GetAttribute("Level") or 1)
@@ -190,7 +265,7 @@ function Progress.start()
 	end
 	Players.PlayerAdded:Connect(joined)
 	for _, p in ipairs(Players:GetPlayers()) do
-		joined(p)
+		task.spawn(joined, p)
 	end
 	local savedOnLeave = {}
 	Players.PlayerRemoving:Connect(function(p)
@@ -198,7 +273,10 @@ function Progress.start()
 			savedOnLeave[p] = true
 			Progress.save(p)
 		end
-		loadFailed[p] = nil
+		while saving[p] do
+			task.wait(0.1)
+		end
+		loadFailed[p], revisions[p], Magic.state[p] = nil, nil, nil
 		task.delay(30, function()
 			savedOnLeave[p] = nil
 		end)
@@ -217,7 +295,7 @@ function Progress.start()
 			end
 		end
 		local t0 = os.clock()
-		while left > 0 and os.clock() - t0 < 25 do
+		while (left > 0 or next(saving)) and os.clock() - t0 < 25 do
 			task.wait(0.2)
 		end
 	end)
@@ -226,7 +304,9 @@ function Progress.start()
 		while true do
 			task.wait(180)
 			for _, p in ipairs(Players:GetPlayers()) do
-				Progress.save(p)
+				if not savedOnLeave[p] then
+					task.spawn(Progress.save, p)
+				end
 			end
 		end
 	end)

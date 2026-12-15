@@ -466,6 +466,12 @@ function SpellFX.start()
 	remote.OnClientEvent:Connect(function(kind, ...)
 		local h = HANDLERS[kind]
 		if h then
+			-- The server can have several distant realms active at once.
+			local a, b = ...
+			local pos = typeof(a) == "Vector3" and a or b
+			if kind ~= "projEnd" and typeof(pos) == "Vector3" and (workspace.CurrentCamera.CFrame.Position - pos).Magnitude > 600 then
+				return
+			end
 			local ok, err = pcall(h, ...)
 			if not ok then
 				warn("[Wizard Meadow] effect " .. tostring(kind) .. ": " .. tostring(err))
