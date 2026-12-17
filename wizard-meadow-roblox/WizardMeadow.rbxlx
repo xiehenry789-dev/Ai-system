@@ -5815,6 +5815,12 @@ function Biomes.start(HUD)
 					Biomes.region=region
 					if ri==1 then
 						HUD.showBanner(HUD.banner,zone and zone[1] or "Meadowvale", C(255,224,168))
+						-- how dangerous it is out here, and a warning when it is well beyond you
+						local lv = zone and Atlas.levelAt(zone.center.X, zone.center.Z)
+						if lv then
+							local mine = player:GetAttribute("Level") or 1
+							HUD.showBanner(HUD.banner2, "Creatures around level " .. lv .. (lv > mine + 8 and "  ·  dangerous for you" or ""), lv > mine + 8 and C(255, 150, 130) or C(242, 230, 202))
+						end
 						local white=C(255,255,255)
 						TweenService:Create(cc,TweenInfo.new(2),{TintColor=zone and white:Lerp(zone[4],0.16) or white}):Play()
 					end
