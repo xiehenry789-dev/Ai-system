@@ -51,6 +51,20 @@ function Bag.start(HUD, getBook, remotes)
 	local close = new("TextButton", { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -18, 0, 18), Size = UDim2.fromOffset(38, 38), BackgroundColor3 = C(150, 44, 30), Font = Enum.Font.GothamBold,
 		TextSize = 18, TextColor3 = PARCH, Text = "X", ZIndex = 43 }, win)
 	new("UICorner", { CornerRadius = UDim.new(1, 0) }, close)
+	local starRules = require(ReplicatedStorage.Shared.StarRules)
+	local wings = new("TextButton", { Name = "Starfall", Position = UDim2.fromOffset(170, 19), Size = UDim2.fromOffset(195, 36),
+		BackgroundColor3 = C(19, 46, 62), BorderSizePixel = 0, Font = Enum.Font.GothamBold, TextSize = 13, TextColor3 = PARCH, Text = "", ZIndex = 44 }, win)
+	new("UICorner", { CornerRadius = UDim.new(0, 8) }, wings)
+	local function status()
+		local wins = player:GetAttribute("StarWins") or 0
+		local _, title, tint = starRules.style(player)
+		wings.TextColor3 = tint
+		wings.Text = wins < 1 and "✦  Wings   ·   Starfall" or ("✦  " .. title .. (player:GetAttribute("HideStars") and "   /   Off" or "   /   On"))
+	end
+	status()
+	player:GetAttributeChangedSignal("StarWins"):Connect(status)
+	player:GetAttributeChangedSignal("HideStars"):Connect(status)
+	player:GetAttributeChangedSignal("StarStyle"):Connect(status)
 	-- the tabs
 	local tabRow = new("Frame", { Position = UDim2.fromOffset(24, 64), Size = UDim2.new(1, -48, 0, 32), BackgroundTransparency = 1, ZIndex = 42 }, win)
 	new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 6) }, tabRow)
@@ -67,8 +81,61 @@ function Bag.start(HUD, getBook, remotes)
 	new("UICorner", { CornerRadius = UDim.new(0, 6) }, info)
 	new("UIPadding", { PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10) }, info)
 
+	local gallery = new("Frame", { Name = "WingGallery", Position = grid.Position, Size = grid.Size, Visible = false,
+		BackgroundTransparency = 1, ZIndex = 45 }, win)
+	local cards = {}
+	local function viewStatus()
+		if not gallery.Visible then return end
+		local wins = player:GetAttribute("StarWins") or 0
+		local worn = player:GetAttribute("HideStars") and 0 or starRules.style(player)
+		info.Text = wins == 0 and "Find the star south of Lantern Glade at level 3. Defeat Aster inside the ring to earn wings." or
+			("Wins  " .. wins .. "     /     Best  " .. starRules.bestText(player:GetAttribute("StarBest")) .. "     /     Select a pair to wear or hide.")
+		for index, card in ipairs(cards) do
+			local need = starRules.Milestones[index]
+			local ready = wins >= need
+			card.Text = ready and (worn == index and "Wearing  ·  Hide" or "Wear") or (need == 1 and "Win once" or need .. " wins")
+			card.TextColor3 = ready and INK or PARCH
+			card.BackgroundColor3 = ready and GOLD or C(55, 69, 86)
+		end
+	end
+	local function showGallery(visible)
+		grid.Visible, gallery.Visible = not visible, visible
+		if not visible then
+			info.Text = "Select an item to inspect it or a potion to drink it."
+			return
+		end
+		if #cards == 0 then
+			local Star = require(script.Parent.Starlight)
+			for i, need in ipairs(starRules.Milestones) do
+				local tier, title, tint = starRules.tier(need)
+				local card = new("Frame", { Position = UDim2.fromOffset((i-1)*194,0), Size = UDim2.fromOffset(184,286), BackgroundColor3 = C(12,30,49), BorderSizePixel = 0 }, gallery)
+				new("UICorner", { CornerRadius = UDim.new(0,11) }, card)
+				new("UIStroke", { Color = tint, Thickness = 1.5 }, card)
+				new("TextLabel", { Position = UDim2.fromOffset(0,17), Size = UDim2.fromOffset(184,32), Text = title, TextColor3 = tint, Font = TITLE, TextSize = 24, BackgroundTransparency = 1 }, card)
+				local viewport = new("ViewportFrame", { Position = UDim2.fromOffset(4,48), Size = UDim2.fromOffset(176,166), BackgroundTransparency = 1, Ambient = C(215,228,245) }, card)
+				Star.preview(viewport, tier, tint)
+				local wear = new("TextButton", { Name = title, Position = UDim2.fromOffset(14,222), Size = UDim2.fromOffset(156,43), Font = Enum.Font.GothamBold, TextSize = 15, BorderSizePixel = 0 }, card)
+				new("UICorner", { CornerRadius = UDim.new(0,8) }, wear)
+				cards[i] = wear
+				wear.Activated:Connect(function()
+					if (player:GetAttribute("StarWins") or 0) < need then return end
+					if starRules.style(player) == i and not player:GetAttribute("HideStars") then
+						ReplicatedStorage.Remotes.Act:FireServer("stars")
+					else
+						ReplicatedStorage.Remotes.Act:FireServer("stars", i)
+					end
+				end)
+			end
+		end
+		viewStatus()
+	end
+	for _, attribute in ipairs({"HideStars","StarStyle","StarWins","StarBest"}) do
+		player:GetAttributeChangedSignal(attribute):Connect(viewStatus)
+	end
+	wings.Activated:Connect(function() showGallery(not gallery.Visible) end)
 	local function describe(id, it, n)
 		local kind = kindOf(id)
+		if it and it.vault then return it.name.."  ×"..n.."  ·  Rare relic from "..it.vault..". First find grants a skill point." end
 		local what = kind == "potion" and "Click to drink it." or kind == "reagent" and "A reagent. Spells need these to study and to rank up." or kind == "rune" and "A rune. The strongest spells of its school need one." or "Used for studying and ranking up spells."
 		return (it and it.name or id) .. "  ×" .. n .. "   ·   " .. what
 	end
@@ -120,7 +187,7 @@ function Bag.start(HUD, getBook, remotes)
 				end)
 				tile.Activated:Connect(function()
 					if e.kind == "potion" then
-						remotes.UsePotion:FireServer()
+						remotes.UsePotion:FireServer(e.id)
 						task.delay(0.3, refresh)
 					else
 						info.Text = describe(e.id, e.it, e.n)
@@ -141,19 +208,34 @@ function Bag.start(HUD, getBook, remotes)
 		tabButtons[k] = b
 		b.Activated:Connect(function()
 			current = t[2]
+			showGallery(false)
 			refresh()
 		end)
 	end
 
+	local zoom
+	local function fit(animate)
+		local vs = workspace.CurrentCamera.ViewportSize
+		local target = math.clamp(math.min((vs.X - 30) / 620, (vs.Y - 35) / 470), 0.34, 1.15)
+		if zoom then zoom:Cancel() end
+		if animate then
+			scale.Scale = 0.85 * target
+			zoom = TweenService:Create(scale, TweenInfo.new(0.18, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = target })
+			zoom:Play()
+		else
+			scale.Scale = target
+		end
+	end
+	workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(function()
+		if Bag.open then fit(false) end
+	end)
 	function Bag.toggle()
 		Bag.open = not Bag.open
 		shade.Visible = Bag.open
 		if Bag.open then
+			showGallery(false)
 			refresh()
-			local vs = workspace.CurrentCamera.ViewportSize
-			local target = math.min(1.15, (vs.X - 30) / 620, (vs.Y - 35) / 470)
-			scale.Scale = 0.85 * target
-			TweenService:Create(scale, TweenInfo.new(0.18, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = target }):Play()
+			fit(true)
 		end
 	end
 	function Bag.close()

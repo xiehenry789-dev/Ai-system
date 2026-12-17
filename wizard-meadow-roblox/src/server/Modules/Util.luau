@@ -87,7 +87,7 @@ end
 
 -- The player's character root and humanoid, if alive.
 function Util.alive(player)
-	if not player or not player.Parent or not player:GetAttribute("Playing") or player:GetAttribute("InScene") then
+	if not player or not player.Parent or not player:GetAttribute("Playing") or player:GetAttribute("InScene") or player:GetAttribute("Travelling") then
 		return nil
 	end
 	local c = player.Character
@@ -99,11 +99,41 @@ function Util.alive(player)
 	return nil
 end
 
+-- A single pending trip per wizard. All callers check the original character after streaming.
+local trips = setmetatable({}, { __mode = "k" })
+function Util.travel(player, root, to, facing, radius)
+	if not root or not root.Parent or player.Character ~= root.Parent or not player.Parent then return false end
+	if trips[player] == root then return false end
+	trips[player] = root
+	player:SetAttribute("Travelling", true)
+	local anchored = root.Anchored
+	root.Anchored = true
+	local ok, landed = pcall(function()
+		local Land = require(script.Parent.Land)
+		if not Land.buildNear(to, radius or 240) then return false end
+		Util.streamTo(player, to)
+		if not player.Parent or not root.Parent or root.Parent ~= player.Character or trips[player] ~= root then return false end
+		local hum = root.Parent:FindFirstChildOfClass("Humanoid")
+		if not hum or hum.Health <= 0 then return false end
+		root.CFrame = facing and CFrame.lookAt(to, to + facing) or CFrame.new(to)
+		root.AssemblyLinearVelocity, root.AssemblyAngularVelocity = Vector3.zero, Vector3.zero
+		return true
+	end)
+	if root.Parent then root.Anchored = anchored end
+	if trips[player] == root then
+		trips[player] = nil
+		player:SetAttribute("Travelling", nil)
+	end
+	if not ok then warn("[Wizard Meadow] Travel failed " .. tostring(landed)) end
+	return ok and landed
+end
+
 -- A blow landing on a player. Mid-roll (see Rest: the dodge gives a moment of safety) it passes
 -- through. Returns whether it landed.
 Util.safeUntil = setmetatable({}, { __mode = "k" })
 function Util.hurt(hum, dmg)
 	local player = hum.Parent and game:GetService("Players"):GetPlayerFromCharacter(hum.Parent)
+	if player and (player:GetAttribute("InScene") or player:GetAttribute("Travelling") or not player:GetAttribute("Playing")) then return false end
 	if player and (Util.safeUntil[player] or 0) > os.clock() then
 		player:SetAttribute("Dodged", (player:GetAttribute("Dodged") or 0) + 1)
 		return false

@@ -76,6 +76,39 @@ local function rewardText(def)
 	return table.concat(parts, ", ")
 end
 
+local Ground = require(ReplicatedStorage.Shared:WaitForChild("Ground"))
+local W = require(ReplicatedStorage.Shared:WaitForChild("WorldData"))
+local sites = {}
+local function destination(def)
+	local g = def.goal
+	if g.pos then return g.pos, def.where end
+	if g.what == "king" then return Config.Places.hollow + Vector3.new(0,0,-20), "Crown Hollow" end
+	local foe = tonumber(string.match(g.what or "", "^foe(%d+)$"))
+	if foe then
+		for _, site in ipairs(sites) do
+			if site.kind == "arena" and site.realm == foe then return site.pos, site.name end
+		end
+	end
+	local best, score
+	for _, camp in ipairs(W.camps) do
+		local realm = Ground.realmAt(camp.pos.X, camp.pos.Z)
+		if not g.realmKind or realm == g.realmKind then
+			local matches = 0
+			for i, creature in ipairs(camp.crew) do
+				local kind = Config.kindOf(creature)
+				if (g.type == "item" and Book.Drops[kind] and Book.Drops[kind][g.what])
+					or (kind == g.what and (g.type == "kill" or (g.type == "camp" and i == 1))) then
+					matches = matches + 1
+				end
+			end
+			local weight = matches * 10 - (camp.level or 0) * 0.1
+			if matches > 0 and (not best or weight > score) then best, score = camp, weight end
+		end
+	end
+	if best then return best.pos, best.name end
+	return nil, nil
+end
+
 -- everything the dialog window needs to draw
 local function dialogFor(player, village)
 	local elder = Config.Elders[village]
@@ -87,6 +120,12 @@ local function dialogFor(player, village)
 		return d
 	end
 	local def = Config.Quests[id]
+	local root = Util.alive(player)
+	if def.stand and root and (def.stand - root.Position).Magnitude > 30 then
+		d.text = "Meet me at " .. def.atName .. " for the next job."
+		d.pin, d.location = def.stand, elder.name
+		return d
+	end
 	d.quest = { id = id, name = def.name, desc = def.desc, reward = rewardText(def), progress = progressText(player, id) }
 	if not q then
 		local offers = voice.offer or { "There's work, if you want it." }
@@ -105,6 +144,7 @@ local function dialogFor(player, village)
 	else
 		d.text = voice.wait or "Still at it?"
 		d.action = "wait"
+		d.pin, d.location = destination(def)
 	end
 	return d
 end
@@ -171,7 +211,7 @@ function Quests.onKill(player, kind)
 	end
 	for id, q in pairs(st.quests) do
 		local def = Config.Quests[id]
-		if q.state == "active" and def.goal.type == "kill" and def.goal.what == kind then
+		if def and q.state == "active" and def.goal.type == "kill" and def.goal.what == kind and (q.n or 0) < def.goal.n then
 			q.n = math.min(def.goal.n, (q.n or 0) + 1)
 			if q.n == def.goal.n then
 				Net.notify(player, def.name .. ": done. Go back to the elder.", C(235, 196, 110))
@@ -188,7 +228,7 @@ function Quests.onCamp(player, kind)
 	end
 	for id, q in pairs(st.quests) do
 		local def = Config.Quests[id]
-		if q.state == "active" and def.goal.type == "camp" and def.goal.what == kind then
+		if def and q.state == "active" and def.goal.type == "camp" and def.goal.what == kind and (q.n or 0) < 1 then
 			q.n = 1
 			Net.notify(player, def.name .. ": done. Go back to the elder.", C(235, 196, 110))
 			Magic.push(player)
@@ -197,8 +237,6 @@ function Quests.onCamp(player, kind)
 end
 
 -- ── the wanderers (Config.Wanderers): where they stand, and where their jobs send you ──
-local Ground = require(ReplicatedStorage.Shared:WaitForChild("Ground"))
-local W = require(ReplicatedStorage.Shared:WaitForChild("WorldData"))
 local spotsOf = {}
 
 local function realmName(ri)
@@ -232,6 +270,7 @@ local function fill(text, def)
 end
 
 function Quests.wanderers(Ruins, NPC)
+	sites = Ruins.sites
 	local Enemies = Config.Enemies
 	for key, w in pairs(Config.Wanderers) do
 		spotsOf[key] = {}
@@ -303,6 +342,7 @@ function Quests.wanderers(Ruins, NPC)
 					end
 				end)
 			end
+			def.stand = spotsOf[key][spotKey].pos
 		end
 	end
 end
@@ -330,22 +370,30 @@ local function visits()
 end
 
 function Quests.start()
-	task.spawn(function()
-		while true do
-			task.wait(1)
-			pcall(visits)
+	local elapsed = 0
+	game:GetService("RunService").Heartbeat:Connect(function(dt)
+		elapsed = elapsed + dt
+		if elapsed >= 1 then
+			elapsed = 0
+			visits()
 		end
 	end)
 	game:GetService("Players").PlayerRemoving:Connect(function(p)
 		talking[p] = nil
 	end)
-	Net.get("QuestAction").OnServerInvoke = function(player, action, village)
+	Net.get("QuestAction").OnServerInvoke = function(player, action, village, expected)
 		-- only with the elder you are standing by
 		local tk = talking[player]
 		local root = Util.alive(player)
 		if type(action) ~= "string" or not tk or tk.village ~= village or not root or not tk.at or (root.Position - tk.at).Magnitude > 30 or os.clock() - tk.t > 600 then
 			Net.notify(player, "Talk to the elder first.", C(240, 180, 150))
 			return nil
+		end
+		-- A second press on the last offer must never accept the next one.
+		local id = current(player, village)
+		local def = id and Config.Quests[id]
+		if not def or id ~= expected or (def.stand and (root.Position - def.stand).Magnitude > 30) then
+			return dialogFor(player, village)
 		end
 		return act(player, action, village)
 	end

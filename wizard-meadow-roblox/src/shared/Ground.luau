@@ -4,9 +4,10 @@
 -- Takes and returns studs (the browser game works in metres; 1 m = 3 studs).
 local W = require(script.Parent:WaitForChild("WorldData"))
 
+local Atlas = require(script.Parent:WaitForChild("Atlas"))
 local Ground = {}
 local K = W.consts
-local sin, cos, abs, sqrt, floor, max, pi = math.sin, math.cos, math.abs, math.sqrt, math.floor, math.max, math.pi
+local sin, cos, abs, sqrt, floor, max = math.sin, math.cos, math.abs, math.sqrt, math.floor, math.max
 local function smooth(a, b, x)
 	local t = math.clamp((x - a) / (b - a), 0, 1)
 	return t * t * (3 - 2 * t)
@@ -23,7 +24,11 @@ local PADS, NONE = {}, {}
 local function cell(x, z)
 	return floor(x / 64) * 4096 + floor(z / 64)
 end
-for _, v in ipairs(W.pads) do
+local rules = require(script.Parent:WaitForChild("StarRules"))
+local pads = {}
+for i, v in ipairs(W.pads) do pads[i] = v end
+pads[#pads + 1] = { rules.Center.X, rules.Center.Z, rules.Radius + 3, rules.Center.Y - 1.2 }
+for _, v in ipairs(pads) do
 	local p = { v[1] / 3, v[2] / 3, v[3] / 3, v[4] / 3 }
 	local r = p[3] * 1.7
 	for i = floor((p[1] - r) / 64), floor((p[1] + r) / 64) do
@@ -190,15 +195,70 @@ function Ground.assign(xm, zm)
 	return bi, best - second
 end
 
--- the height of the ground in the browser game's own world, in studs
-function Ground.hOriginal(x, z)
-	return groundH(x / 3, z / 3) * 3
+-- Outer land uses continuous relief across region boundaries. A separate height
+-- field leaves the old island coordinates available to all six dimensions.
+local function hinterland(x,z,r)
+	local broad=math.noise(x/665,z/665,2.75)
+	local detail=math.noise(x/165,z/165,7.1)
+	local relief, weight = 0, 0
+	for _,b in ipairs(Atlas.zones) do
+		local w=1/(0.2+((x-b.center.X)^2+(z-b.center.Z)^2)/1000000)
+		w=w*w*w
+		relief,weight=relief+w*b[7],weight+w
+	end
+	local strength=relief/weight
+	local h=11+strength*(0.36+broad+detail*0.22)+2.5*math.noise(x/64,z/64)
+	-- Low pools below the fen, mesas and wind-carved sand ridges.
+	local function influence(i)
+		local p=Atlas.zones[i].center
+		return 1-smooth(520,1550,sqrt((x-p.X)^2+(z-p.Z)^2))
+	end
+	h=h-influence(5)*18+influence(10)*sin(z/35+sin(x/88)*2)*5
+	local terrace=h/10
+	h=lerp(h,10*(floor(terrace)+smooth(0.25,0.85,terrace-floor(terrace))),influence(9)*0.75)
+	local river=abs(r-3080-165*sin(x/460)-125*cos(z/370))
+	h=lerp(h,-6+detail*3,1-smooth(13,165,river))
+	if h<4 then h=lerp(4,h,smooth(10,44,Atlas.roadDistance(x,z))) end
+	return lerp(h,-12,smooth(5530,Atlas.edge(x,z),r))
 end
 
--- the height of the ground at (x, z) of the Roblox world, in studs
-function Ground.h(x, z)
-	local ox, oz, _, off = Ground.toOriginal(x, z)
-	return groundH(ox / 3, oz / 3) * 3 + off.Y
+local function rawSurface(x,z,ri)
+	if ri==1 then
+		local r2=x*x+z*z
+		if r2>820^2 then
+			local r=sqrt(r2)
+			local h=hinterland(x,z,r)
+			if r>=1110 then return h end
+			return lerp(groundH(x/3,z/3)*3,h,smooth(820,1110,r))
+		end
+	end
+	return groundH(x/3,z/3)*3
+end
+for _,s in ipairs(Atlas.sites) do
+	local o=REALMS[s.realm].offset
+	s.height=max(4,rawSurface(s.pos.X-o.X,s.pos.Z-o.Z,s.realm))
+end
+function Ground.hOriginal(x,z,ri)
+	local h=rawSurface(x,z,ri)
+	if ri then
+		local o=REALMS[ri].offset
+		local s,d=Atlas.near(x+o.X,z+o.Z,52)
+		if s then return lerp(s.height,h,smooth(s.radius,s.radius+52,d)) end
+	end
+	return h
+end
+
+function Ground.h(x,z)
+	local ox,oz,i,off=Ground.toOriginal(x,z)
+	return Ground.hOriginal(ox,oz,i)+off.Y
+end
+function Ground.inside(ri,x,z)
+	if ri==1 then
+		local margin=(Atlas.edge(x,z)-sqrt(x*x+z*z))/160
+		return margin>0, math.clamp(margin+0.06,0,1)
+	end
+	local owner,margin=Ground.assign(x/3,z/3)
+	return owner==ri and margin>=0.06 and x*x+z*z<(K.PLAY_R*3)^2,margin
 end
 
 -- the same point on the ground

@@ -21,6 +21,7 @@ end
 
 -- players whose save could not be read: never written over, so a DataStore outage cannot wipe them
 local loadFailed, saving, pending, revisions = {}, {}, {}, {}
+local session = game:GetService("HttpService"):GenerateGUID(false)
 local function whole(v, default, limit)
 	if type(v) ~= "number" or v ~= v or v < 0 or v == math.huge then
 		return default
@@ -42,7 +43,7 @@ function Progress.load(player)
 				task.wait(attempt)
 			end
 		end
-		if ok and (res == nil or type(res) == "table") then
+		if ok and (res == nil or (type(res) == "table" and (tonumber(res.version) or 0) <= 5)) then
 			data = res
 		else
 			loadFailed[player] = true
@@ -66,9 +67,20 @@ function Progress.load(player)
 	data.wardens = whole(data.wardens, 0, 7)
 	data.guardians = whole(data.guardians, 0, 4095)
 	data.foes = whole(data.foes, 0, 127)
-	data.ways = whole(data.ways, 1, 127)
+	local legacy = (tonumber(data.version) or 0) < 5
+	data.ways = whole(data.ways, 1, legacy and 127 or 2 ^ #Config.World.ways - 1)
+	local gates = whole(data.gates, 0, 63)
+	if legacy then
+		-- Keep access to islands whose waystones this wizard had already reached.
+		gates = math.floor(data.ways / 2)
+	end
+	player:SetAttribute("Gates",gates)
 	player:SetAttribute("Beacons", whole(data.beacons, data.chapter > 1 and 7 or 0, 7))
 	-- attributes first, so the title screen can trust them as soon as leaderstats appears
+	player:SetAttribute("StarWins", whole(data.starWins, 0))
+	player:SetAttribute("StarBest", whole(data.starBest, 0, 75000))
+	player:SetAttribute("HideStars", data.hideStars == true)
+	player:SetAttribute("StarStyle", whole(data.starStyle, 0, 3))
 	player:SetAttribute("Level", data.level or 1)
 	player:SetAttribute("XP", data.xp or 0)
 	player:SetAttribute("Chapter", data.chapter or 1)
@@ -76,16 +88,16 @@ function Progress.load(player)
 	player:SetAttribute("Wardens", data.wardens or 0)
 	player:SetAttribute("Ways", math.max(1, data.ways or 1))
 	player:SetAttribute("Guardians", data.guardians or 0)
-	player:SetAttribute("SeenIntro", data.seenIntro or false)
+	player:SetAttribute("SeenIntro", data.seenIntro == true or data.chapter > 1)
 	player:SetAttribute("Foes", data.foes or 0)
-	player:SetAttribute("Quests2", data.quests2 or "")
-	if type(data.restAt) == "number" then
-		player:SetAttribute("RestAt", data.restAt)
-	end
-	if type(data.restName) == "string" then
-		player:SetAttribute("RestName", data.restName)
-	end
+	player:SetAttribute("Quests2", type(data.quests2) == "string" and data.quests2 or "")
+	local rest = whole(data.restAt, 0, 10000)
+	player:SetAttribute("RestAt", rest > 0 and rest or nil)
+	player:SetAttribute("RestName", type(data.restName) == "string" and data.restName or nil)
 	Magic.load(player, data.magic)
+	player:SetAttribute("JobsDone", Magic.state[player].stats.quests)
+	player:SetAttribute("CampsDone", Magic.state[player].stats.camps)
+	player:SetAttribute("RiftBest", Magic.state[player].stats.rift)
 	local ls = Instance.new("Folder")
 	ls.Name = "leaderstats"
 	local lv = Instance.new("IntValue")
@@ -112,9 +124,17 @@ function Progress.reset(player)
 	player:SetAttribute("Wards", 0)
 	player:SetAttribute("Wardens", 0)
 	player:SetAttribute("Ways", 1)
+	player:SetAttribute("Gates", 0)
+	player:SetAttribute("JobsDone", 0)
+	player:SetAttribute("CampsDone", 0)
 	player:SetAttribute("Guardians", 0)
 	player:SetAttribute("SeenIntro", false)
 	player:SetAttribute("Beacons", 0)
+	player:SetAttribute("StarWins", 0)
+	player:SetAttribute("StarBest", 0)
+	player:SetAttribute("HideStars", false)
+	player:SetAttribute("StarStyle", 0)
+	player:SetAttribute("RiftBest", 0)
 	player:SetAttribute("Foes", 0)
 	player:SetAttribute("Quests2", "")
 	player:SetAttribute("RestAt", nil)
@@ -153,6 +173,7 @@ function Progress.save(player)
 		wards = player:GetAttribute("Wards"),
 		wardens = player:GetAttribute("Wardens"),
 		ways = player:GetAttribute("Ways"),
+		gates = player:GetAttribute("Gates"),
 		guardians = player:GetAttribute("Guardians"),
 		seenIntro = player:GetAttribute("SeenIntro"),
 		foes = player:GetAttribute("Foes"),
@@ -161,8 +182,12 @@ function Progress.save(player)
 		restName = player:GetAttribute("RestName"),
 		magic = copy(Magic.save(player)),
 		beacons = player:GetAttribute("Beacons"),
+		starWins = player:GetAttribute("StarWins"),
+		starBest = player:GetAttribute("StarBest"),
+		hideStars = player:GetAttribute("HideStars"),
+		starStyle = player:GetAttribute("StarStyle"),
 	}
-	data.version = 3
+	data.version = 5
 	-- A leave during an autosave queues a complete, immutable final snapshot.
 	pending[player] = data
 	if saving[player] then
@@ -174,12 +199,18 @@ function Progress.save(player)
 		pending[player] = nil
 		local expected = revisions[player] or 0
 		snapshot.revision = expected + 1
+		snapshot.writer = session
 		for attempt = 1, 3 do
 			local ok, result = pcall(function()
 				return store:UpdateAsync("p" .. player.UserId, function(prior)
 					-- Refuse to replace progress written by a newer server.
-					if prior ~= nil and (type(prior) ~= "table" or (prior.revision or 0) ~= expected) then
-						return nil
+					if prior ~= nil then
+						if type(prior) ~= "table" then return nil end
+						local rev = prior.revision or 0
+						-- A prior attempt may have committed even if its response timed out.
+						if rev ~= expected and not (rev == expected + 1 and prior.writer == session) then
+							return nil
+						end
 					end
 					return snapshot
 				end)
@@ -302,7 +333,7 @@ function Progress.start()
 	-- a save every few minutes, in case
 	task.spawn(function()
 		while true do
-			task.wait(180)
+			task.wait(90)
 			for _, p in ipairs(Players:GetPlayers()) do
 				if not savedOnLeave[p] then
 					task.spawn(Progress.save, p)

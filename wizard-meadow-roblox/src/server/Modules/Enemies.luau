@@ -18,6 +18,10 @@ local C = Color3.fromRGB
 local M = Enum.Material
 local folder = Util.folder("Enemies", workspace)
 
+local function direction(v)
+	return v.Magnitude > 0.001 and v.Unit or Vector3.zAxis
+end
+
 local function meshSize(mesh)
 	local s = Models.Sizes.Monsters and Models.Sizes.Monsters[mesh]
 	return s or Vector3.new(4, 4, 4)
@@ -71,8 +75,26 @@ end
 
 -- spawn one monster; cfg can be a kind name or a guardian definition. level: 1-1000 (its health,
 -- damage and what it is worth all follow it); if not given, the level of the realm it stands in
-function Enemies.spawn(kind, pos, home, guardian, level)
-	local cfg = guardian or Config.Enemies[kind]
+local function identify(e)
+	local seed=e.cfg.signature
+	if not seed then
+		seed=73
+		for j=1,#e.cfg.name do seed=73+(seed*31+string.byte(e.cfg.name,j))%1000003 end
+	end
+	e.pattern=seed
+	local tint=Color3.fromRGB(70+seed*67%185,80+seed*43%175,88+seed*97%167)
+	e.tint=tint
+	e.model:SetAttribute("Signature",seed)
+	e.model:SetAttribute("BodySize",e.size)
+	e.model:SetAttribute("Species",e.kind)
+	e.model:SetAttribute("Elite",not not (e.cfg.boss or e.guardian))
+	e.model:SetAttribute("Flying",e.hover>0)
+	e.model:SetAttribute("Aura",tint)
+	e.model:SetAttribute("HideColor",e.cfg.color or tint)
+end
+
+function Enemies.spawn(kind, pos, home, guardian, level, variant)
+	local cfg = variant or guardian or Config.Enemies[kind]
 	if not level then
 		local ri = Ground.realmAt(pos.X, pos.Z) or 1
 		level = Levels.inBand(ri, 0.3)
@@ -116,6 +138,7 @@ function Enemies.spawn(kind, pos, home, guardian, level)
 			standIns[#standIns + 1] = p
 		end
 	end
+	identify(e)
 	Util.mark("Monsters", cfg.mesh, root.CFrame * CFrame.new(0, -size.Y / 2, 0) * CFrame.Angles(0, math.pi, 0), model, { weldTo = root, scale = scale, standIns = standIns })
 	healthBar(e, size.Y / 2 + 1.5)
 	hum.HealthChanged:Connect(function(h)
@@ -136,17 +159,26 @@ function Enemies.provoke(e, player)
 	end
 	local fresh = e.aggroOn == nil
 	e.aggroOn = player
+	if e.guardian or e.cfg.boss then e.model:SetAttribute("Engaged",true) end
 	if fresh then
 		Net.get("FX"):FireAllClients("alert", e.model, e.root.Position + Vector3.new(0, e.size.Y / 2 + 3, 0))
 	end
 end
 
 function Enemies.damage(e, amount, player, color)
-	if e.dead then
-		return
+	if e.dead or e.hum.Health <= 0 then return false end
+	if e.filterDamage then
+		amount = e.filterDamage(player, amount)
+		if not amount or amount <= 0 then return false end
 	end
 	e.lastHit = player
 	if player then
+		e.helpers = e.helpers or {}
+		e.helpers[player] = os.clock()
+		if e.camp then
+			e.camp.helpers = e.camp.helpers or {}
+			e.camp.helpers[player] = os.clock()
+		end
 		-- hit one and it comes for you, and so does the rest of its camp
 		Enemies.provoke(e, player)
 		if e.camp then
@@ -163,6 +195,7 @@ function Enemies.damage(e, amount, player, color)
 	e.hum:TakeDamage(amount)
 	-- every player's game flashes the monster, knocks it about a little and shows the number
 	Net.get("FX"):FireAllClients("hit", e.model, e.root.Position + Vector3.new(0, e.size.Y / 2, 0), amount, color, e.hum.Health <= 0)
+	return true
 end
 
 function Enemies.freeze(e, seconds)
@@ -219,6 +252,7 @@ function Enemies.die(e)
 		Enemies.removeAdds(e)
 	end)
 	e.dead = true
+	Net.get("FX"):FireAllClients("cue",e.root.Position,"fall",e.pattern,e.model:GetAttribute("Elite"))
 	Enemies.all[e.model] = nil
 	if e.gui then
 		e.gui:Destroy()
@@ -228,23 +262,43 @@ function Enemies.die(e)
 	e.hum.WalkSpeed = 0
 	e.root.AssemblyLinearVelocity = Vector3.new(0, 4, 0)
 	Debris:AddItem(e.model, 3)
+	if e.onDefeat then
+		e.onDefeat(e)
+		return
+	end
 	if e.camp and e.lastHit then
 		e.camp.finisher = e.lastHit
 	end
 	if Enemies.onKilled then
 		Enemies.onKilled(e, e.lastHit)
 	end
-	if e.guardian and Enemies.onGuardianDefeated then
+	if e.guardian and Enemies.onGuardianDefeated and e.lastHit then
 		Enemies.onGuardianDefeated(e.guardian, e.root.Position)
 	end
 end
 
+-- Event creatures only target and hit players currently in that event.
+local function targetOf(e, player)
+	if e.eligible and not e.eligible(player) then return nil end
+	return Util.alive(player)
+end
+
 -- ── attacks ──
-local function hurtPlayersNear(pos, r, dmg)
+local function strike(e,hum,amount)
+	if not Util.hurt(hum,amount) then return false end
+	local player=hum.Parent and Players:GetPlayerFromCharacter(hum.Parent)
+	local root=hum.Parent and hum.Parent:FindFirstChild("HumanoidRootPart")
+	if player and root then
+		Net.get("FX"):FireClient(player,"cue",root.Position,"strike",e.pattern,e.model:GetAttribute("Elite"))
+	end
+	return true
+end
+Enemies.strike=strike
+local function hurtPlayersNear(e, pos, r, dmg)
 	for _, player in ipairs(Players:GetPlayers()) do
-		local root, hum = Util.alive(player)
+		local root, hum = targetOf(e, player)
 		if root and (root.Position - pos).Magnitude < r then
-			Util.hurt(hum, dmg)
+			strike(e, hum, dmg)
 		end
 	end
 end
@@ -257,20 +311,42 @@ local function shoot(e, target, speed, dmg, color, size)
 	light.Color = color
 	light.Range = 10
 	light.Parent = ball
-	local dir = (target - from).Unit
+	local dir = direction(target - from)
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.RespectCanCollide = true
+	local skip = { folder }
+	for _, pl in ipairs(Players:GetPlayers()) do
+		if pl.Character then skip[#skip + 1] = pl.Character end
+	end
+	params.FilterDescendantsInstances = skip
 	local t = 0
 	local conn
 	conn = RunService.Heartbeat:Connect(function(dt)
+		if e.dead then
+			conn:Disconnect()
+			ball:Destroy()
+			return
+		end
 		t = t + dt
-		local p = ball.Position + dir * speed * dt
-		ball.Position = p
+		local origin = ball.Position
+		local step = dir * speed * dt
+		local obstacle = workspace:Raycast(origin, step, params)
+		if obstacle then step = obstacle.Position - origin end
+		ball.Position = origin + step
+		local length2, nearest, targetHumanoid = step:Dot(step), math.huge, nil
 		for _, player in ipairs(Players:GetPlayers()) do
-			local root, hum = Util.alive(player)
-			if root and (root.Position - p).Magnitude < 3.5 then
-				Util.hurt(hum, dmg)
-				t = 99
+			local root, hum = targetOf(e, player)
+			if root then
+				local delta = root.Position - origin
+				local u = math.clamp(delta:Dot(step) / math.max(length2, 0.00001), 0, 1)
+				if (delta - step * u).Magnitude < 3.5 and u < nearest then
+					nearest, targetHumanoid = u, hum
+				end
 			end
 		end
+		if targetHumanoid then strike(e, targetHumanoid, dmg) end
+		if targetHumanoid or obstacle then t = 99 end
 		if t > 3 then
 			conn:Disconnect()
 			ball:Destroy()
@@ -284,11 +360,11 @@ local function slam(e, radius, dmg, color)
 	TweenService:Create(ring, TweenInfo.new(0.5), { Size = Vector3.new(0.6, radius * 2, radius * 2), Transparency = 1 }):Play()
 	Debris:AddItem(ring, 0.6)
 	for _, player in ipairs(Players:GetPlayers()) do
-		local root, hum = Util.alive(player)
+		local root, hum = targetOf(e, player)
 		if root and (root.Position - e.root.Position).Magnitude < radius then
-			if Util.hurt(hum, dmg) then
+			if strike(e, hum, dmg) then
 				-- the player's own game moves their character, so the knock goes through it
-				Net.get("Move"):FireClient(player, "knock", (root.Position - e.root.Position).Unit * 50 + Vector3.new(0, 35, 0))
+				Net.get("Move"):FireClient(player, "knock", direction(root.Position - e.root.Position) * 50 + Vector3.new(0, 35, 0))
 			end
 		end
 	end
@@ -307,6 +383,53 @@ end
 -- a Warden's (or the King's) special moves
 local SPECIALS = {}
 local act -- (below)
+-- Telegraph a distinct footprint before resolving a single dodgeable hit.
+local function patternAttack(e,target)
+	local seed=e.pattern
+	local shape=seed%6
+	local reach=5+math.floor(seed/6)%4
+	local count=3+math.floor(seed/24)%3
+	local yaw=seed*0.79
+	local origin=target.Position
+	local radius=shape==0 and 3.8 or 2.8
+	local points={}
+	local delayTime=0.95+seed%4*0.12
+	for j=1,count do
+		local a=yaw+j*2*math.pi/count
+		local x,z=math.sin(a)*reach,math.cos(a)*reach
+		local f=j-(count+1)/2
+		if shape==0 then x,z=f*4,0
+		elseif shape==1 then x,z=0,f*4
+		elseif shape==2 then x,z=f*4,f*3
+		elseif shape==3 then x,z=f*4,-f*3
+		elseif shape==4 then x,z=f*4,math.abs(f)*4 end
+		local q=origin+Vector3.new(x*math.cos(yaw)-z*math.sin(yaw),0,x*math.sin(yaw)+z*math.cos(yaw))
+		local pos=Vector3.new(q.X,Ground.h(q.X,q.Z)+0.4,q.Z)
+		table.insert(points,pos)
+		local ring=Util.cylinder(pos,0.35,radius,{Name="Warning",Color=e.tint,Material=Enum.Material.Neon,Transparency=0.35,CanCollide=false,CanTouch=false,CanQuery=false})
+		Debris:AddItem(ring,delayTime+0.15)
+		TweenService:Create(ring,TweenInfo.new(delayTime),{Color=Color3.fromRGB(255,63,35),Transparency=0.05}):Play()
+	end
+	task.delay(delayTime,function()
+		if e.dead or not e.root.Parent then return end
+		for _,q in ipairs(points) do
+			Net.get("FX"):FireAllClients("burst",q,4,e.tint,"arcane")
+		end
+		for _,p in ipairs(Players:GetPlayers()) do
+			local root,hum=targetOf(e,p)
+			if root then
+				for _,q in ipairs(points) do
+					local d=root.Position-q
+					if math.abs(d.Y)<6 and d.X*d.X+d.Z*d.Z<radius*radius then
+						strike(e, hum,e.damage*0.65)
+						break
+					end
+				end
+			end
+		end
+	end)
+end
+
 function SPECIALS.charge(e, target)
 	local dir = (target.Position - e.root.Position) * Vector3.new(1, 0, 1)
 	if dir.Magnitude > 1 then
@@ -324,13 +447,14 @@ end
 function SPECIALS.rain(e, target)
 	for k = 1, 8 do
 		task.delay(k * 0.2, function()
+			if e.dead or not target.Parent then return end
 			local p = target.Position + Vector3.new(math.random(-14, 14), 0, math.random(-14, 14))
 			local rock = Util.ball(p + Vector3.new(0, 60, 0), 1, { Material = M.SmoothPlastic, Color = e.cfg.color, CanCollide = false, CanQuery = false })
 			local tw = TweenService:Create(rock, TweenInfo.new(0.5, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Position = p })
 			tw:Play()
 			tw.Completed:Connect(function()
 				rock:Destroy()
-				hurtPlayersNear(p, 6, e.damage * 0.6)
+				if not e.dead then hurtPlayersNear(e, p, 6, e.damage * 0.6) end
 			end)
 		end)
 	end
@@ -340,7 +464,7 @@ function SPECIALS.pools(e, target)
 	local pool = Util.cylinder(p, 0.3, 9, { Material = M.Neon, Color = C(120, 220, 60), Transparency = 0.5, CanCollide = false, CanQuery = false })
 	for k = 1, 10 do
 		task.delay(k * 0.5, function()
-			hurtPlayersNear(p, 9, e.damage * 0.25)
+			if not e.dead then hurtPlayersNear(e, p, 9, e.damage * 0.25) end
 		end)
 	end
 	TweenService:Create(pool, TweenInfo.new(5.5), { Transparency = 1 }):Play()
@@ -389,7 +513,7 @@ function SPECIALS.marks(e, target)
 		local p = floorAt(target.Position + off)
 		task.delay((k - 1) * 0.12, function()
 			telegraph(p, 9, 1.15, e.cfg.color, function()
-				hurtPlayersNear(p, 9, e.damage * 0.85)
+				if not e.dead then hurtPlayersNear(e, p, 9, e.damage * 0.85) end
 			end)
 		end)
 	end
@@ -428,11 +552,11 @@ function SPECIALS.line(e, target)
 		TweenService:Create(beam, TweenInfo.new(0.4), { Transparency = 1, Size = Vector3.new(wide * 1.1, 10, len) }):Play()
 		Debris:AddItem(beam, 0.45)
 		for _, player in ipairs(Players:GetPlayers()) do
-			local root, hum = Util.alive(player)
+			local root, hum = targetOf(e, player)
 			if root then
 				local rel = cf:PointToObjectSpace(root.Position)
 				if math.abs(rel.X) < wide / 2 + 1.5 and math.abs(rel.Z) < len / 2 and rel.Y < 14 then
-					Util.hurt(hum, e.damage * 1.2)
+					strike(e, hum, e.damage * 1.2)
 				end
 			end
 		end
@@ -454,8 +578,12 @@ local function think(e, dt)
 			local tickTime = math.min(dt, d.left)
 			d.left = d.left - dt
 			if not e.dead and e.hum.Health > 0 then
-				e.lastHit = d.player
-				e.hum:TakeDamage(d.dps * tickTime)
+				local damage = d.dps * tickTime
+				if e.filterDamage then damage = e.filterDamage(d.player, damage, true) end
+				if damage and damage > 0 then
+					e.lastHit = d.player
+					e.hum:TakeDamage(damage)
+				end
 			end
 			if d.left <= 0 then
 				table.remove(e.dots, k)
@@ -465,6 +593,7 @@ local function think(e, dt)
 			return
 		end
 	end
+	if e.scripted then return end
 	if e.frozenUntil then
 		if os.clock() < e.frozenUntil then
 			return
@@ -481,14 +610,15 @@ local function think(e, dt)
 	local notice = math.max(22, (e.size.X + e.size.Z) / 2 + 16) + ((cfg.boss or e.guardian) and 20 or 0)
 	local chase = math.max(cfg.aggro * 1.4, 90)
 	if e.aggroOn then
-		local root = Util.alive(e.aggroOn)
+		local root = targetOf(e, e.aggroOn)
 		if not root or (root.Position - e.root.Position).Magnitude > chase then
 			e.aggroOn = nil
+			if e.guardian or cfg.boss then e.model:SetAttribute("Engaged",nil) end
 		end
 	end
 	if not e.aggroOn then
 		for _, player in ipairs(Players:GetPlayers()) do
-			local root = Util.alive(player)
+			local root = targetOf(e, player)
 			if root and (root.Position - e.root.Position).Magnitude < notice then
 				Enemies.provoke(e, player)
 				break
@@ -497,14 +627,16 @@ local function think(e, dt)
 	end
 	local best, bd, bhum
 	if e.aggroOn then
-		best, bhum = Util.alive(e.aggroOn)
+		best, bhum = targetOf(e, e.aggroOn)
 		bd = best and (best.Position - e.root.Position).Magnitude
 	end
 	local fromHome = (e.root.Position - e.home).Magnitude
 	if not best or fromHome > 220 then
-		e.aggroOn = nil
+		e.winding, e.aggroOn = nil, nil
+		if fromHome>220 then e.model:SetAttribute("Engaged",nil) end
 		if fromHome > 220 then
 			e.hum.Health = e.hum.MaxHealth
+			e.helpers, e.dots, e.lastHit = nil, nil, nil
 		end
 		if fromHome > 14 then
 			e.hum:MoveTo(e.home)
@@ -520,7 +652,13 @@ local function think(e, dt)
 	end
 	e.hum.WalkSpeed = cfg.speed
 	-- bosses and Wardens: a special move every few seconds
-	if (cfg.boss or e.guardian) and e.special <= 0 then
+	if e.special<=0 and (cfg.signature or (not e.onDefeat and not e.eligible)) and not e.useOriginal then
+		e.special=5+e.pattern%5
+		e.useOriginal=cfg.boss or e.guardian
+		act(e,"special")
+		patternAttack(e,best)
+	elseif (cfg.boss or e.guardian) and e.special <= 0 then
+		e.useOriginal=false
 		e.special = 4 + math.random() * 2
 		local list = e.guardian and e.guardian.abilities or { "nova", "summon", "rain" }
 		local move = list[math.random(1, #list)]
@@ -541,6 +679,9 @@ local function think(e, dt)
 	-- raises its arms, then strikes
 	local now = os.clock()
 	local w = e.winding
+	if w and w.target ~= best then
+		e.winding, w = nil, nil
+	end
 	if w then
 		if now < w.at then
 			if w.kind ~= "shoot" then
@@ -555,21 +696,21 @@ local function think(e, dt)
 		elseif w.kind == "slam" then
 			slam(e, reach + 6, e.damage, cfg.color)
 		elseif w.kind == "lunge" then
-			e.root.AssemblyLinearVelocity = (best.Position - e.root.Position).Unit * 55 + Vector3.new(0, 25, 0)
-			local target, h = best, bhum
+			e.root.AssemblyLinearVelocity = direction(best.Position - e.root.Position) * 55 + Vector3.new(0, 25, 0)
+			local target, h, victim = best, bhum, e.aggroOn
 			task.delay(0.35, function()
-				if not e.dead and target.Parent and h.Health > 0 and (target.Position - e.root.Position).Magnitude < reach + 6 then
-					Util.hurt(h, e.damage)
+				if not e.dead and not e.frozenUntil and target.Parent and targetOf(e, victim) == target and h.Health > 0 and (target.Position - e.root.Position).Magnitude < reach + 6 then
+					strike(e, h, e.damage)
 				end
 			end)
 		elseif bd <= reach + 4 then
-			Util.hurt(bhum, e.damage)
+			strike(e, bhum, e.damage)
 		end
 		return
 	end
 	local function windUp(kind, t, cooldown)
 		e.cd = cooldown
-		e.winding = { kind = kind, at = now + t }
+		e.winding = { kind = kind, at = now + t, target = best }
 		e.model:SetAttribute("WindT", t)
 		e.model:SetAttribute("WindKind", kind)
 		act(e, "wind")
@@ -580,7 +721,7 @@ local function think(e, dt)
 		if bd > cfg.range then
 			e.hum:MoveTo(best.Position)
 		elseif bd < 10 then
-			e.hum:MoveTo(e.root.Position + (e.root.Position - best.Position).Unit * 12)
+			e.hum:MoveTo(e.root.Position + direction(e.root.Position - best.Position) * 12)
 		else
 			e.hum:MoveTo(e.root.Position)
 		end
@@ -662,7 +803,7 @@ function Enemies.camp(kind, center, count, radius, opts)
 				if playerNear(center, WAKE) then
 					camp.awake = true
 					camp.cleared = false
-					camp.finisher = nil
+					camp.finisher, camp.helpers = nil, {}
 					fill()
 				end
 			else

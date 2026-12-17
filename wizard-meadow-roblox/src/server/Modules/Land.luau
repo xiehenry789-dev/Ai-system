@@ -1,6 +1,6 @@
 -- The land itself, from the browser game's own height formula (Shared/Ground), torn into realms:
 -- the meadow is a floating island in the middle of everything, and pairs of neighbouring biomes
--- make six realms far away, reached through the portals round the meadow's rim. Most float in
+-- make six realms far away, reached through scattered mainland portals. Most float in
 -- their own sky with ragged rock beneath them; Skyreach drifts high above the clouds; the Mire
 -- Below (the swamp and the Gloamwood) lies in a great cavern under a ceiling of stone.
 -- Each realm keeps its own ground, its water, its lava and its worn paths.
@@ -10,6 +10,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Ground = require(Shared:WaitForChild("Ground"))
 local W = require(Shared:WaitForChild("WorldData"))
 
+local Atlas = require(Shared:WaitForChild("Atlas"))
 local Land = { done = false, chunksDone = 0, chunks = 0 }
 local M = Enum.Material
 local C = Color3.fromRGB
@@ -96,7 +97,7 @@ local function buildChunk(T, cx, cz, ri)
 	for i = -1, n + 1 do
 		hs[i] = {}
 		for k = -1, n + 1 do
-			hs[i][k] = Ground.hOriginal(ox0 + i * STEP, oz0 + k * STEP)
+			hs[i][k] = Ground.hOriginal(ox0 + i * STEP, oz0 + k * STEP,ri)
 		end
 	end
 	local function hAt(x, z)
@@ -112,31 +113,35 @@ local function buildChunk(T, cx, cz, ri)
 	local hmin, hmax = math.huge, -math.huge
 	local col = {}
 	local any = false
-	local maxR = W.consts.PLAY_R * 3
 	for i = 1, cols do
 		col[i] = {}
 		for k = 1, cols do
 			local x, z = ox0 + (i - 0.5) * RES, oz0 + (k - 0.5) * RES
-			local who, margin = Ground.assign(x / 3, z / 3)
-			local inside = who == ri and margin >= 0.06 and x * x + z * z < maxR * maxR
+			local inside,margin = Ground.inside(ri,x,z)
 			local c = nil
 			if inside then
 				local h = hAt(x, z)
 				local slope = math.max(math.abs(hAt(x + RES, z) - hAt(x - RES, z)), math.abs(hAt(x, z + RES) - hAt(x, z - RES))) / (2 * RES)
-				local bi, bw = Ground.biomeOriginal(x, z)
+				local region = ri == 1 and Atlas.zone(x,z) or 0
+				local bi,bw=0,0
+				if ri~=1 then bi,bw=Ground.biomeOriginal(x,z) end
 				local mat = (bi > 0 and bw > 0.5) and BIOME_MAT[bi] or M.Grass
 				if bi > 0 and bw <= 0.5 and bw > 0.2 then
 					mat = (math.noise(x / 40, z / 40) + bw - 0.35 > 0) and BIOME_MAT[bi] or M.Grass
 				end
+				if region>0 then mat=Atlas.zones[region][3] end
 				if slope > 0.9 then
 					mat = (bi == 1) and M.Glacier or M.Rock
-				elseif nearPath(x, z) then
+				elseif region>0 and Atlas.roadDistance(x,z)<6 then
+					mat=mat==M.Ground and M.Sandstone or M.Ground
+				elseif region==0 and nearPath(x, z) then
 					mat = (bi == 1 and bw > 0.5) and M.Snow or (bi == 3 and bw > 0.5) and M.Sandstone or M.Ground
 				end
-				if lavaAt(x, z) then
+				if ri~=1 and lavaAt(x, z) then
 					mat = M.CrackedLava
 				end
 				local water = waterAt(x, z, h, bi, bw)
+				if region>0 and h<0 then water=0 end
 				if water and (mat == M.Grass or mat == M.LeafyGrass) then
 					mat = M.Mud
 				end
@@ -151,7 +156,7 @@ local function buildChunk(T, cx, cz, ri)
 					c.ceil = ceil + off.Y
 					c.ceilTop = ceil + 26 + off.Y
 				end
-			elseif under and ((who == ri and margin > -0.02) or (who ~= ri and margin < 0.08)) and x * x + z * z < (maxR + 90) ^ 2 then
+			elseif under and margin < 0.08 and x * x + z * z < (W.consts.PLAY_R * 3 + 90) ^ 2 then
 				-- just outside a cavern: solid rock from below the floor to above the roof
 				local h = hAt(x, z)
 				c = { wall = true, lo = h - 30 + off.Y, h = h + 140 + off.Y }
@@ -246,6 +251,7 @@ local function chunksOf(ri)
 	local r = Ground.realms[ri]
 	local b, o = r.bbox, r.offset
 	local list = {}
+	if ri==1 then b={-1024,1024,-1024,1024} end
 	for i = math.floor((b[1] + o.X) / CHUNK), math.floor((b[2] + o.X) / CHUNK) do
 		for k = math.floor((b[3] + o.Z) / CHUNK), math.floor((b[4] + o.Z) / CHUNK) do
 			table.insert(list, { i * CHUNK, k * CHUNK, ri })
@@ -268,7 +274,7 @@ function Land.build(onProgress)
 	local list = {}
 	for _, ri in ipairs(order) do
 		for _, c in ipairs(chunksOf(ri)) do
-			table.insert(list, c)
+			table.insert(list,c)
 		end
 	end
 	Land.chunks = #list

@@ -77,7 +77,8 @@ function Movement.start()
 		end
 		local st = Movement.state
 		local fast = os.clock() < hasteUntil and 1.6 or 1
-		hum.WalkSpeed = (Movement.blocked and 0 or ((running or Movement.sprint) and hum.MoveDirection.Magnitude > 0.1) and RUN or WALK) * fast
+		local frontier = math.abs(root.Position.X)<6250 and math.abs(root.Position.Z)<6250 and root.Position.X^2+root.Position.Z^2>840^2
+		hum.WalkSpeed = (Movement.blocked and 0 or ((running or Movement.sprint) and hum.MoveDirection.Magnitude > 0.1) and (frontier and 42 or RUN) or WALK) * fast
 		hum.JumpHeight = Movement.blocked and 0 or 1.3 * S * (fast > 1 and 1.8 or 1)
 		local vel = root.AssemblyLinearVelocity
 		local v = Vector3.new(vel.X, 0, vel.Z).Magnitude / S

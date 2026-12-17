@@ -43,7 +43,7 @@ function Title.show(HUD, onStart)
 	local dial = diamond(panel, 17, 22, 16, night)
 	new("UIStroke", { Color = mint, Thickness = 1 }, dial)
 	diamond(panel, 17, 22, 7, warm)
-	label(panel, "T H E   W A R D S   O F   M E A D O W V A L E", 48, 6, 350, 32, 12, Enum.Font.GothamBold, mint)
+	label(panel, "S T A R F A L L    /    M E A D O W V A L E", 48, 6, 350, 32, 12, Enum.Font.GothamBold, mint)
 	local first = label(panel, "Wizard", 0, 42, 398, 90, 85, display, cream)
 	local second = label(panel, "Meadow", 0, 115, 398, 94, 85, display, warm)
 	for _, title in ipairs({ first, second }) do
@@ -88,7 +88,11 @@ function Title.show(HUD, onStart)
 	end
 	local statusLabel = label(panel, "", 0, hasSave and 449 or 392, 390, 32, 13, sans, C(202, 220, 211))
 	statusLabel.Text = status == "Offline" and "Save unavailable. Progress is temporary." or status == "Session" and "Local play  /  Progress lasts for this session" or "Progress saves automatically"
-	local modal = new("Frame", { BackgroundColor3 = night, BackgroundTransparency = 0.04, Size = UDim2.fromOffset(384, 400),
+	if not hasSave then
+		label(panel, "At level 3, call the comet griffin", 0, 417, 388, 28, 15, sans, warm)
+		label(panel, "Play solo or earn your wings together.", 0, 442, 388, 26, 13, sans, mint)
+	end
+	local modal = new("Frame", { BackgroundColor3 = night, BackgroundTransparency = 0, Size = UDim2.fromOffset(384, 430),
 		Position = UDim2.fromOffset(-12, 43), ZIndex = 12, Visible = false }, panel)
 	new("UICorner", { CornerRadius = UDim.new(0, 12) }, modal)
 	new("UIStroke", { Color = gold, Thickness = 1.5 }, modal)

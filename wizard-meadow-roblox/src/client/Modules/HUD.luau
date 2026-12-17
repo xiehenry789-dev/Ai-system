@@ -83,14 +83,14 @@ function HUD.build()
 	new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 8), HorizontalAlignment = Enum.HorizontalAlignment.Right }, menu)
 	HUD.menu = {}
 	HUD.tools = menu
-	for _, m in ipairs({ { "book", "K", "Book", "K" }, { "bag", "B", "Bag", "B" }, { "map", "M", "Map", "M" } }) do
-		local b = new("TextButton", { Size = UDim2.fromOffset(62, 62), BackgroundColor3 = C(16, 37, 47), BackgroundTransparency = 0.09, AutoButtonColor = true, Text = "", LayoutOrder = #HUD.menu + 1 }, menu)
+	for index, m in ipairs({ { "book", "K", "Book", "K" }, { "bag", "B", "Bag", "B" }, { "map", "M", "Map", "M" } }) do
+		local b = new("TextButton", { Size = UDim2.fromOffset(62, 62), BackgroundColor3 = C(16, 37, 47), BackgroundTransparency = 0.09, AutoButtonColor = true, Text = "", LayoutOrder = index }, menu)
 		new("UICorner", { CornerRadius = UDim.new(0, 10) }, b)
 		new("UIStroke", { Color = GOLD, Transparency = 0.3, ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Thickness = 1.4 }, b)
 		new("TextLabel", { Size = UDim2.new(1, 0, 0, 40), Position = UDim2.fromOffset(0, 4), BackgroundTransparency = 1, Font = TITLE, TextColor3 = GOLD, TextSize = 28, Text = m[2] }, b)
 		shadowText({ Position = UDim2.new(0, 0, 1, -20), Size = UDim2.new(1, 0, 0, 16), Font = BODY, TextSize = 12, TextColor3 = PARCH, Text = m[3] }, b)
 		HUD.menu[m[1]] = b
-		HUD.menu[#HUD.menu + 1] = b
+		HUD.menu[index] = b
 	end
 	HUD.cursorHint = shadowText({ AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -18, 1, -96), Size = UDim2.fromOffset(240, 16), Font = BODY, TextSize = 12, TextColor3 = C(220, 210, 190), TextXAlignment = Enum.TextXAlignment.Right, Text = "Hold Left Alt to click" }, play)
 
@@ -129,7 +129,6 @@ function HUD.build()
 	HUD.objective = shadowText({ Position = UDim2.fromOffset(10, 29), Size = UDim2.new(1, -20, 0, 36), Font = BODY, TextSize = 14, TextColor3 = PARCH, TextXAlignment = Enum.TextXAlignment.Right, TextWrapped = true }, tracker)
 	-- the elders' jobs you are on
 	HUD.jobs = shadowText({ Position = UDim2.fromOffset(0, 100), Size = UDim2.new(1, -10, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, Font = BODY, TextSize = 13, TextColor3 = C(235, 220, 180), TextXAlignment = Enum.TextXAlignment.Right, TextYAlignment = Enum.TextYAlignment.Top, TextWrapped = true, Text = "" }, tracker)
-	HUD.rift = shadowText({ AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 112), Size = UDim2.fromOffset(300, 22), Font = TITLE, TextSize = 20, TextColor3 = C(200, 150, 255), Text = "" }, play)
 
 	-- the crosshair, and the prompt under it
 	local cross = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(8, 8), BackgroundTransparency = 1 }, play)
@@ -153,7 +152,7 @@ function HUD.build()
 	HUD.barBottom = new("Frame", { Size = UDim2.new(1, 0, 0.11, 0), Position = UDim2.fromScale(0, 1), BackgroundColor3 = C(0, 0, 0), BorderSizePixel = 0, ZIndex = 18 }, gui)
 	HUD.title = shadowText({ AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(700, 60), Font = TITLE, TextSize = 52, TextColor3 = GOLD, TextTransparency = 1, TextStrokeTransparency = 1, ZIndex = 22 }, gui)
 	HUD.subtitle = shadowText({ Text = "", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.945), Size = UDim2.new(0.8, 0, 0, 40), Font = Enum.Font.Merriweather, TextSize = 22, TextColor3 = PARCH, TextTransparency = 1, TextWrapped = true, ZIndex = 21 }, gui)
-	HUD.skip = shadowText({ AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -20, 0, 18), Size = UDim2.fromOffset(240, 20), Font = BODY, TextSize = 13, TextColor3 = C(200, 190, 170), Text = "Click or press Space to skip", Visible = false, ZIndex = 21 }, gui)
+	HUD.skip = shadowText({ AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -20, 0, 18), Size = UDim2.fromOffset(240, 20), Font = BODY, TextSize = 13, TextColor3 = C(200, 190, 170), Text = game:GetService("UserInputService").TouchEnabled and "Tap to skip" or "Click or press Space to skip", Visible = false, ZIndex = 21 }, gui)
 
 	-- Pip's tips, top left
 	local pip = parchment(new("Frame", { Position = UDim2.fromOffset(18, 72), Size = UDim2.fromOffset(330, 132), Visible = false }, play))

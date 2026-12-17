@@ -9,6 +9,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Looks = { failed = false }
 local Models = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Models"))
+local Bestiary=require(script.Parent:WaitForChild("Bestiary"))
 local MonsterRig = require(script.Parent:WaitForChild("MonsterRig"))
 local Shapes = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Shapes"))
 local Mat = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Mat"))
@@ -69,7 +70,7 @@ local function build(group, name)
 			-- Devices have different mesh budgets. Leave the built-in scenery visible at the limit.
 			if not em then return nil end
 			local buf = decode(e.data)
-			local mn, sz = e.min, e.size
+			local sz = e.size
 			local half = sz / 2
 			local ids, pos = table.create(e.verts), table.create(e.verts)
 			for i = 0, e.verts - 1 do
@@ -372,6 +373,13 @@ local function place(marker)
 	local group, name = string.match(spec, "^(%w+)/(.+)$")
 	local token = {}
 	live[marker] = token
+	if group=="Monsters" and marker.Parent and marker.Parent:GetAttribute("Signature") then
+		local def,built=Bestiary.make(marker.Parent,folder)
+		MonsterRig.add(marker,def,built,1)
+		live[marker]=true
+		hideFor(marker)
+		return
+	end
 	if Models.Rigs and Models.Rigs[name] and (Models.Rigs[name].group or "Monsters") == group then
 		task.spawn(function()
 			if live[marker] == token then placeRig(marker, name, group) end

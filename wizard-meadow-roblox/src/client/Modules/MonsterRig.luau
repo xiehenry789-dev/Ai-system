@@ -13,6 +13,8 @@
 local RunService = game:GetService("RunService")
 local Perf = require(script.Parent:WaitForChild("Perf"))
 
+local Bestiary=require(script.Parent:WaitForChild("Bestiary"))
+local Audio=require(script.Parent:WaitForChild("CombatAudio"))
 local MonsterRig = {}
 local rigs = {}
 local byModel = {}
@@ -55,6 +57,10 @@ function MonsterRig.add(marker, def, built, scale)
 		model:GetAttributeChangedSignal("ActN"):Connect(function()
 			r.act = model:GetAttribute("Act")
 			r.actT = os.clock()
+			if def.signature and r.act~="wind" and r.root and (camera.CFrame.Position-r.root.Position).Magnitude<175 then
+				Audio.play(r.act=="special" and "special" or "attack",def.signature,r.root.Position,model:GetAttribute("Elite"))
+				Bestiary.flash(r,Perf.low)
+			end
 			r.windT = model:GetAttribute("WindT") or 0.5
 		end)
 	end
@@ -247,6 +253,7 @@ function MonsterRig.step(r, marker, now, dt, camPos, ease)
 		r.bank = r.bank + (math.clamp(-turn * 0.12, -0.5, 0.5) - r.bank) * math.min(1, dt * 5)
 		r.phase = r.phase + dt * ((speed / 3) * (r.heavy and 2.2 or (r.person and 2.8 or 3.4)) + 0.4)
 		local ph, t = r.phase, now + r.seed
+		if r.def.signature then ph=ph*r.def.stride end
 		-- the state: winding up, attacking, hit, dying
 		local at = now - r.actT
 		local st = { act = nil, k = 0, wind = 0, windKind = nil, dying = 0 }
@@ -304,6 +311,9 @@ function MonsterRig.step(r, marker, now, dt, camPos, ease)
 		end
 		if r.diedAt and now - r.diedAt > 1.1 then
 			fade = math.clamp((now - r.diedAt - 1.1) / 0.9, 0, 1)
+		end
+		if near and r.def.signature then
+			rootCF=rootCF*Bestiary.motion(r.def,t,ph,mv,st)
 		end
 		local cfs = { root = rootCF }
 		for _, p in ipairs(r.def.parts) do

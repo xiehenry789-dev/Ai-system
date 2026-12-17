@@ -76,7 +76,10 @@ function Viewmodel.setColor(color)
 end
 
 -- the cast motion starts over
-function Viewmodel.cast()
+local Arts=require(script.Parent:WaitForChild("SpellArts"))
+local current=1
+function Viewmodel.cast(index)
+	current=index or 1
 	castT = 0
 end
 
@@ -112,7 +115,7 @@ function Viewmodel.start()
 		local rx, ry, rz = -0.32, 0, 0.16 + math.cos(b) * 0.02 * m - st.yawVel * 0.8
 		-- the cast: wind up, thrust, a little recoil
 		if castT < 1 then
-			castT = math.min(1, castT + dt * 2.1)
+			castT = math.min(1, castT + dt * Arts.rate(current))
 			local wind = math.sin(math.min(1, castT / 0.22) * math.pi * 0.5) * (1 - smooth(0.22, 0.4, castT))
 			local thr = smooth(0.2, 0.38, castT) * (1 - smooth(0.5, 1, castT))
 			rx = rx + wind * 0.2 - thr * 0.8
@@ -121,6 +124,9 @@ function Viewmodel.start()
 			rz = rz - thr * 0.12
 			px = px - thr * 0.05
 			local rc = castT > 0.4 and math.sin((castT - 0.4) * 16) * math.exp(-(castT - 0.4) * 7) or 0
+			local x,y,z,pitch,yaw,roll=Arts.pose(current,castT)
+			px,py,pz=px+x,py+y,pz+z
+			rx,ry,rz=rx+pitch,ry+yaw,rz+roll
 			rx = rx + rc * 0.09
 			pz = pz + rc * 0.015
 		end

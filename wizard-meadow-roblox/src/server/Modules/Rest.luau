@@ -140,21 +140,21 @@ function Rest.arrive(player, char)
 			player:SetAttribute("RestName", nil)
 		end
 	end
+	if site then
+		local ri=Ground.realmAt(site.pos.X,site.pos.Z)
+		if ri and not require(ReplicatedStorage.Shared.Atlas).open(player,ri) then
+			player:SetAttribute("RestAt",nil)
+			player:SetAttribute("RestName",nil)
+			site=nil
+		end
+	end
 	if not char or not site then
 		return
 	end
 	local root = char:WaitForChild("HumanoidRootPart", 10)
 	if root then
 		local to = Ground.at(site.pos + Vector3.new(5, 0, 5)) + Vector3.new(0, 5, 0)
-		local Land = require(script.Parent.Land)
-		if not Land.done and not Land.buildNear(to, 220) then
-			return
-		end
-		Util.streamTo(player, to)
-		if root.Parent and player.Character == char then
-			root.CFrame = CFrame.new(to)
-			root.AssemblyLinearVelocity = Vector3.zero
-		end
+		Util.travel(player, root, to, nil, 240)
 	end
 end
 
@@ -218,6 +218,7 @@ function Rest.start()
 		Rest.refill(player)
 		-- (rising again refills your flasks, as resting does: falling already costs you your gold)
 		local function spawned(char)
+			player:SetAttribute("Travelling", nil)
 			Rest.refill(player)
 			player:SetAttribute("Stamina", STAMINA)
 			local hum = char:WaitForChild("Humanoid", 10)

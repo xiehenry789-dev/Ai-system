@@ -56,6 +56,8 @@ function Ach.bump(player, stat, n, atLeast)
 	else
 		st.stats[stat] = (st.stats[stat] or 0) + (n or 1)
 	end
+	if stat=="quests" then player:SetAttribute("JobsDone", st.stats.quests) end
+	if stat=="camps" then player:SetAttribute("CampsDone", st.stats.camps) end
 	check(player)
 end
 

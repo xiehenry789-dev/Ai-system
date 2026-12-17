@@ -51,8 +51,8 @@ local function buildFromMesh(cf, folder, opts)
 	wall(Vector3.new(Tk, wallH, Dd), Vector3.new(Wd / 2 - Tk / 2, wallH / 2, 0))
 	wall(Vector3.new(Wd, 1, Dd), Vector3.new(0, wallH + 0.5, 0))
 	local rise = Dd * 0.38
-	local back = Util.part({ Class = "WedgePart", Size = Vector3.new(Wd + 1, rise, Dd / 2 + 0.6), CFrame = cf * CFrame.new(0, wallH + 1 + rise / 2, -Dd / 4 - 0.3), Material = M.Slate, Color = roofC, Parent = standIn })
-	local front = Util.part({ Class = "WedgePart", Size = Vector3.new(Wd + 1, rise, Dd / 2 + 0.6), CFrame = cf * CFrame.new(0, wallH + 1 + rise / 2, Dd / 4 + 0.3) * CFrame.Angles(0, math.pi, 0), Material = M.Slate, Color = roofC, Parent = standIn })
+	Util.part({ Class = "WedgePart", Size = Vector3.new(Wd + 1, rise, Dd / 2 + 0.6), CFrame = cf * CFrame.new(0, wallH + 1 + rise / 2, -Dd / 4 - 0.3), Material = M.Slate, Color = roofC, Parent = standIn })
+	Util.part({ Class = "WedgePart", Size = Vector3.new(Wd + 1, rise, Dd / 2 + 0.6), CFrame = cf * CFrame.new(0, wallH + 1 + rise / 2, Dd / 4 + 0.3) * CFrame.Angles(0, math.pi, 0), Material = M.Slate, Color = roofC, Parent = standIn })
 	-- the door, the same wood as the original's, hinged on its left and swinging inward
 	local hinge = cf * CFrame.new(-dw / 2, 0, Dd / 2 - Tk / 2)
 	local closed = hinge * CFrame.new(dw / 2, dh / 2, 0)

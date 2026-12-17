@@ -220,6 +220,8 @@ function NPC.standing(pos, faceTo, name, look, action, onTalk)
 	p.root.CFrame = CFrame.lookAt(p.root.Position, Vector3.new(faceTo.X, p.root.Position.Y, faceTo.Z))
 	local prompt = Util.prompt(p.root, action, name, 0, 10)
 	prompt.Triggered:Connect(function(player)
+		local root = Util.alive(player)
+		if not root or not p.root.Parent or (root.Position - p.root.Position).Magnitude > 13 then return end
 		face(p, player)
 		onTalk(player, p)
 	end)

@@ -12,7 +12,6 @@ local Book = require(ReplicatedStorage.Shared:WaitForChild("Spellbook"))
 
 local Village = {}
 local C = Color3.fromRGB
-local M = Enum.Material
 
 -- who each player is trading with, and where: Buy only works there, from that village's goods
 local trading = {}
@@ -28,6 +27,8 @@ local function openShop(player, village)
 	end
 	Net.get("Shop"):FireClient(player, { village = village, items = items })
 end
+
+Village.openShop = openShop
 
 -- the house model of the browser game's that is closest in size to one of its houses
 local function closestModel(Wd, Dd)
@@ -106,7 +107,7 @@ function Village.start()
 		return true, "Bought " .. ((Book.Items[id] and Book.Items[id].name) or id) .. "."
 	end
 	-- H drinks a potion: a big one if you are badly hurt and have one
-	Net.get("UsePotion").OnServerEvent:Connect(function(player)
+	Net.get("UsePotion").OnServerEvent:Connect(function(player, choice)
 		local st = Magic.state[player]
 		local _, hum = Util.alive(player)
 		if not st or not hum or hum.Health >= hum.MaxHealth then
@@ -114,6 +115,7 @@ function Village.start()
 		end
 		local hurt = 1 - hum.Health / hum.MaxHealth
 		local id = ((hurt > 0.6 and (st.inv.bigpotion or 0) > 0) or (st.inv.potion or 0) <= 0) and "bigpotion" or "potion"
+		if choice == "potion" or choice == "bigpotion" then id = choice end
 		if (st.inv[id] or 0) <= 0 then
 			Net.notify(player, "No potions left. Merchants sell them.", C(240, 160, 130))
 			return

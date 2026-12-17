@@ -40,6 +40,8 @@ function Minimap.build(parent, new)
 	mark(P.rift, C(150, 80, 255), 10, true)
 	mark(P.tower, C(70, 84, 130), 10, true)
 	mark(P.cottage, C(170, 70, 50), 7, false)
+	mark(require(game:GetService("ReplicatedStorage").Shared.StarRules).Altar, C(111, 255, 233), 9, false).Rotation = 45
+	mark(Config.Practice, C(146, 236, 110), 7, true)
 	local wardMarks = {}
 	for i, w in ipairs(P.wards) do
 		wardMarks[i] = mark(w, C(120, 120, 130), 8, true)
@@ -47,6 +49,12 @@ function Minimap.build(parent, new)
 	for _, c in ipairs(P.camps) do
 		mark(c, C(200, 60, 40), 6, true)
 	end
+	local atlas = require(game:GetService("ReplicatedStorage").Shared.Atlas)
+	for _, g in pairs(atlas.gates) do
+		mark(g.pos,C(193,117,255),11,true)
+		mark(g.seal.pos,C(255,218,126),9,false).Rotation=45
+	end
+	for _, s in ipairs(atlas.camps) do mark(s.pos,C(225,74,56),6,true) end
 	local north = new("TextLabel", { AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(18, 18), BackgroundTransparency = 1, Font = Enum.Font.Fantasy, TextSize = 16, TextColor3 = C(255, 246, 220), TextStrokeTransparency = 0.3, Text = "N" }, map)
 	local arrow = new("TextLabel", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(20, 20), BackgroundTransparency = 1, Font = Enum.Font.SourceSansBold, TextSize = 22, TextColor3 = C(255, 255, 255), TextStrokeTransparency = 0.2, Text = "▲" }, map)
 	arrow.ZIndex = 5

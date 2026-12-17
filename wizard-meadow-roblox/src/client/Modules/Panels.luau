@@ -1,7 +1,6 @@
 -- Windows that open over the game, in the parchment style of the original: an elder's dialog with
 -- the job on offer, a merchant's shop, and a note from the hidden story.
 local Players = game:GetService("Players")
-local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 
 local Panels = { open = nil }
@@ -9,7 +8,7 @@ local player = Players.LocalPlayer
 local C = Color3.fromRGB
 local PAPER, INK, FADED, RED, GOLD = C(246, 236, 210), C(44, 28, 14), C(120, 96, 70), C(150, 44, 30), C(196, 150, 70)
 local BODY, TITLE = Enum.Font.Merriweather, Enum.Font.Fantasy
-local HUD, remotes
+local HUD, remotes, resize
 
 local function new(class, props, parent)
 	local o = Instance.new(class)
@@ -21,6 +20,10 @@ local function new(class, props, parent)
 end
 
 local function close()
+	if resize then
+		resize:Disconnect()
+		resize = nil
+	end
 	if Panels.open then
 		Panels.open:Destroy()
 		Panels.open = nil
@@ -43,8 +46,13 @@ local function card(w, title, sub)
 		new("TextLabel", { Size = UDim2.new(1, 0, 0, 16), BackgroundTransparency = 1, Font = BODY, TextSize = 13, TextColor3 = FADED, Text = sub, TextXAlignment = Enum.TextXAlignment.Left, LayoutOrder = 2, ZIndex = 47 }, c)
 	end
 	new("Frame", { Size = UDim2.new(0.4, 0, 0, 2), BackgroundColor3 = GOLD, BorderSizePixel = 0, LayoutOrder = 3, ZIndex = 47 }, c)
-	local vs = workspace.CurrentCamera.ViewportSize
-	new("UIScale", { Scale = math.min(1, (vs.X - 36) / w, (vs.Y - 30) / 530) }, c)
+	local scale = new("UIScale", {}, c)
+	local function fit()
+		local vs = workspace.CurrentCamera.ViewportSize
+		scale.Scale = math.clamp(math.min((vs.X - 32) / w, (vs.Y - 30) / 530), 0.35, 1)
+	end
+	fit()
+	resize = workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(fit)
 	Panels.open = shade
 	return c
 end
@@ -82,9 +90,18 @@ function Panels.dialog(d)
 		end
 	end
 	local list = {}
+	local active, busy = Panels.open, false
 	local function act(a)
 		return function()
-			local res = remotes.QuestAction:InvokeServer(a, d.village)
+			if busy or Panels.open ~= active then return end
+			busy = true
+			local sent, res = pcall(function() return remotes.QuestAction:InvokeServer(a, d.village, d.quest.id) end)
+			busy = false
+			if Panels.open ~= active then return end
+			if not sent then
+				HUD.message("Could not reach the elder. Try again.", RED)
+				return
+			end
 			if res then
 				Panels.dialog(res)
 			else
@@ -97,6 +114,12 @@ function Panels.dialog(d)
 	elseif d.action == "turnin" then
 		list[#list + 1] = { text = "Hand in", primary = true, fn = act("turnin") }
 	end
+	if d.pin then
+		list[#list + 1] = { text = "Show route", primary = true, fn = function()
+			require(script.Parent.Weather).setWaypoint(d.pin, d.location or "Job")
+			close()
+		end }
+	end
 	list[#list + 1] = { text = "Goodbye", fn = close }
 	buttons(c, list, 9)
 end
@@ -105,6 +128,7 @@ end
 function Panels.shop(s)
 	local gold = player:FindFirstChild("leaderstats") and player.leaderstats:FindFirstChild("Gold")
 	local c = card(420, "Merchant", s.village .. " · you have " .. (gold and gold.Value or 0) .. " gold")
+	local active, busy = Panels.open, false
 	for k, it in ipairs(s.items) do
 		local row = new("TextButton", { Size = UDim2.new(1, 0, 0, 34), BackgroundColor3 = C(236, 222, 190), Text = "", AutoButtonColor = true, LayoutOrder = 3 + k, ZIndex = 47 }, c)
 		new("UICorner", { CornerRadius = UDim.new(0, 5) }, row)
@@ -113,7 +137,15 @@ function Panels.shop(s)
 		new("TextLabel", { Position = UDim2.fromOffset(34, 0), Size = UDim2.new(0.7, 0, 1, 0), BackgroundTransparency = 1, Font = BODY, TextSize = 15, TextColor3 = INK, Text = it.name, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 48 }, row)
 		new("TextLabel", { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -12, 0, 0), Size = UDim2.new(0.3, 0, 1, 0), BackgroundTransparency = 1, Font = TITLE, TextSize = 16, TextColor3 = C(150, 100, 20), Text = it.price .. " gold", TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 48 }, row)
 		row.Activated:Connect(function()
-			local ok, msg = remotes.Buy:InvokeServer(it.id)
+			if busy or active ~= Panels.open then return end
+			busy = true
+			local sent, ok, msg = pcall(function() return remotes.Buy:InvokeServer(it.id) end)
+			busy = false
+			if active ~= Panels.open then return end
+			if not sent then
+				HUD.message("The merchant is busy. Try again.", RED)
+				return
+			end
 			HUD.message(msg, ok and C(235, 220, 180) or C(240, 160, 130))
 			if ok then
 				Panels.shop(s)

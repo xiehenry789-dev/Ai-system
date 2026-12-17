@@ -6,7 +6,6 @@
 -- Sites are picked the same way every time (a fixed seed), on flat dry ground, clear of villages.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local TweenService = game:GetService("TweenService")
 local Util = require(script.Parent.Util)
 local Net = require(script.Parent.Net)
 local Enemies = require(script.Parent.Enemies)
@@ -429,7 +428,11 @@ local function flatAt(x, z, r)
 	return hi - lo, h0, lo
 end
 
+local trial = require(Shared.StarRules)
+local Atlas = require(game:GetService("ReplicatedStorage").Shared:WaitForChild("Atlas"))
 local function clear(p, r, ri)
+	if Atlas.near(p.X,p.Z,r+25) then return false end
+	if ri == 1 and (p - trial.Center).Magnitude < r + trial.Radius + 24 then return false end
 	local x, z = p.X, p.Z
 	local ox, oz, i = Ground.toOriginal(x, z)
 	if i ~= ri then
@@ -477,6 +480,7 @@ end
 local function find(rng, ri, r, maxSlope)
 	local rr = Ground.realms[ri]
 	local b, o = rr.bbox, rr.offset
+	if ri==1 then b={-960,960,-960,960} end
 	for _ = 1, 500 do
 		local x = rng:NextNumber(b[1], b[2]) + o.X
 		local z = rng:NextNumber(b[3], b[4]) + o.Z
@@ -699,6 +703,10 @@ function Ruins.start()
 							any = true
 						end
 					end
+				end
+				if foe.e and foe.e.dead and next(foe.fighters) ~= nil then
+					endFight(foe, false)
+					foe.e = nil
 				end
 				if foe.e and not foe.e.dead then
 					-- in a fight: anyone inside joins it; when nobody is left, it ends

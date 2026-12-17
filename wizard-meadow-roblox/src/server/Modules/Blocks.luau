@@ -9,6 +9,7 @@ local W = require(Shared:WaitForChild("WorldData"))
 local Pieces = require(Shared:WaitForChild("WorldPieces"))
 local Mat = require(Shared:WaitForChild("Mat"))
 
+local Atlas = require(Shared:WaitForChild("Atlas"))
 local Blocks = { trees = {} }
 local M = Enum.Material
 
@@ -101,6 +102,7 @@ end
 -- the trees, rocks, cacti, crystals, mushrooms, camps and stalls of the browser game, as parts
 function Blocks.buildShapes()
 	local Shapes = require(Shared:WaitForChild("WorldShapes"))
+	local trial = require(Shared:WaitForChild("StarRules"))
 	local folder = Instance.new("Folder")
 	folder.Name = "Nature"
 	folder.Parent = workspace
@@ -111,7 +113,9 @@ function Blocks.buildShapes()
 		local sx, sy, sz = buffer.readu16(buf, o + 12) / 256, buffer.readu16(buf, o + 14) / 256, buffer.readu16(buf, o + 16) / 256
 		local qx, qy, qz, qw = buffer.readi16(buf, o + 18) / 32767, buffer.readi16(buf, o + 20) / 32767, buffer.readi16(buf, o + 22) / 32767, buffer.readi16(buf, o + 24) / 32767
 		local r, g, b, glow, kind, up = buffer.readu8(buf, o + 26), buffer.readu8(buf, o + 27), buffer.readu8(buf, o + 28), buffer.readu8(buf, o + 29), buffer.readu8(buf, o + 30), buffer.readu8(buf, o + 31)
-		shape(folder, KIND[kind] or "ball", CFrame.new(x, y, z, qx, qy, qz, qw), Vector3.new(sx, sy, sz), Color3.fromRGB(r, g, b), glow == 1, up == 1)
+		if not Atlas.near(x,z,10) and (x - trial.Center.X) ^ 2 + (z - trial.Center.Z) ^ 2 > (trial.Radius + 12) ^ 2 then
+			shape(folder, KIND[kind] or "ball", CFrame.new(x, y, z, qx, qy, qz, qw), Vector3.new(sx, sy, sz), Color3.fromRGB(r, g, b), glow == 1, up == 1)
+		end
 		if i % 400 == 399 then
 			task.wait()
 		end
@@ -161,8 +165,8 @@ function Blocks.build()
 		p.CastShadow = false
 		p.Size = Vector3.new(height, rad * 2, rad * 2)
 		p.CFrame = CFrame.new(x, gy + height / 2 - 1, z) * CFrame.Angles(0, 0, math.rad(90))
-		p.Parent = solids
-		if h == 0 and rad < 6 then
+		if Atlas.near(x,z,10) then p:Destroy() else p.Parent = solids end
+		if p.Parent and h == 0 and rad < 6 then
 			table.insert(Blocks.trees, { trunk = p, pos = Vector3.new(x, gy, z), scale = math.clamp(rad / 2.6, 0.6, 2) })
 		end
 	end

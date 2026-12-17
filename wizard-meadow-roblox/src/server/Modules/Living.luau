@@ -159,8 +159,10 @@ function Living.addWorldChest(pos, yaw, element)
 	glint.SparkleColor = C(255, 220, 130)
 	glint.Parent = box
 	local prompt = Util.prompt(box, "Open", "Treasure chest", 0.4, 9)
-	local opened = {}
+	local opened = setmetatable({}, {__mode="k"})
 	prompt.Triggered:Connect(function(player)
+		local root=Util.alive(player)
+		if not root or (root.Position-box.Position).Magnitude>13 then return end
 		if opened[player] and os.clock() - opened[player] < 20 * 60 then
 			Net.notify(player, "Empty. Someone will have hidden something new in it by tomorrow.", C(232, 220, 192))
 			return

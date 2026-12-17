@@ -112,20 +112,12 @@ local function wards()
 		light.Range = 30
 		light.Brightness = 0
 		light.Parent = rune
+		-- Each client lights its own saved wards when these parts stream in.
+		Util.part({ Name = "Beacon", Size = Vector3.new(2, 220, 2), Position = stone.Position + Vector3.new(0, 110, 0),
+			Material = M.Neon, Color = C(255, 230, 170), Transparency = 1, CastShadow = false,
+			CanCollide = false, CanQuery = false, CanTouch = false, Parent = stone })
 		World.wardParts[i] = { stone = stone, rune = rune, light = light }
 	end
-end
-
-function World.lightWard(i)
-	local w = World.wardParts[i]
-	if not w or w.lit then
-		return
-	end
-	w.lit = true
-	w.rune.Transparency = 0
-	w.light.Brightness = 3
-	local beam = Util.part({ Size = Vector3.new(2, 220, 2), Position = w.stone.Position + Vector3.new(0, 110, 0), Material = M.Neon, Color = C(255, 230, 170), Transparency = 0.4, CanCollide = false, Parent = w.stone })
-	beam.CastShadow = false
 end
 
 local function well(pos, f)

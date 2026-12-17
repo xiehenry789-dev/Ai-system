@@ -230,7 +230,10 @@ end
 
 -- cooldown and power at a given rank, 1 to 10 (each rank: 5% faster, 20% stronger)
 function Book.cooldown(i, rank)
-	return Book.Spells[i].cooldown * (1 - 0.05 * (math.min(10, math.max(1, rank)) - 1))
+	for i,d in ipairs(require(script.Parent:WaitForChild("Vaults"))) do
+	Book.Items["relic"..i]={name=d[4],color=Color3.fromRGB(255,190,86),vault=d[1]}
+end
+return Book.Spells[i].cooldown * (1 - 0.05 * (math.min(10, math.max(1, rank)) - 1))
 end
 function Book.power(i, rank)
 	return Book.Spells[i].damage * (0.6 + 0.2 * (math.min(10, math.max(1, rank)) - 1)) * 1.4

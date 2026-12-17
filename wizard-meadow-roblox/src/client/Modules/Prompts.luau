@@ -120,7 +120,7 @@ function Prompts.start(HUD, canAct)
 			if button.Text ~= t then
 				button.Text = t
 				button.TextWrapped = true
-				button.Size = UDim2.fromOffset(math.clamp(#t * 9 + 44, 195, camera.ViewportSize.X * 0.88), 42)
+				button.Size = UDim2.fromOffset(math.clamp(#t * 9 + 44, 195, math.max(195, camera.ViewportSize.X * 0.88)), 42)
 			end
 			button.Visible = true
 			-- outline what you are about to use (not whole houses)

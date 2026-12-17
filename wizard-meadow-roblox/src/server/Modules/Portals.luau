@@ -1,6 +1,4 @@
--- The ways between the realms. Round the rim of the meadow stand twelve portal arches, each
--- facing out towards the land it opens onto, its name and the level it asks of you above it.
--- Walk into one and you are through; in every realm a portal home waits where you arrive.
+-- Main-world arches only open once a wizard has claimed the matching shrine.
 -- Fall off the edge of a floating realm and the void throws you back, a little bruised.
 -- The cavern realms get glowing crystals and mushrooms so they are never quite dark.
 local Players = game:GetService("Players")
@@ -11,7 +9,8 @@ local Net = require(script.Parent.Net)
 local Ground = require(Shared:WaitForChild("Ground"))
 local W = require(Shared:WaitForChild("WorldData"))
 
-local Portals = { list = {} }
+local Atlas = require(Shared:WaitForChild("Atlas"))
+local Portals = { list = {}, seals = {} }
 local lastRealm = {}
 local C = Color3.fromRGB
 local M = Enum.Material
@@ -78,6 +77,7 @@ local function arch(pos, out, color, title, sub, folder)
 	u.TextScaled = true
 	u.TextColor3 = color:Lerp(C(255, 255, 255), 0.4)
 	u.TextStrokeTransparency = 0.3
+	u.Name = "GateHint"
 	u.Text = sub
 	u.Parent = bb
 	return gate
@@ -90,17 +90,16 @@ local function landing(pos, toward)
 end
 
 local function travel(player, root, to, facing, realm)
-	local Land = require(script.Parent.Land)
-	if not Land.done then
-		Land.buildNear(to, 260)
-	end
-	Net.get("Fade"):FireClient(player, 0.9)
-	Util.streamTo(player, to)
-	if root.Parent then
-		root.CFrame = CFrame.lookAt(to, to + facing)
-		root.AssemblyLinearVelocity = Vector3.zero
+	-- A slow stream request should not block portal checks for the rest of the server.
+	task.spawn(function()
+		Net.get("Fade"):FireClient(player, 0.9)
+		if not Util.travel(player, root, to, facing, 260) then return end
+		lastRealm[player] = realm
 		Net.get("FX"):FireAllClients("burst", to, 6, realmColour(realm), "arcane")
-	end
+		local r = Ground.realms[realm]
+		Net.notify(player, r.name, realm == 1 and C(118,176,82) or realmColour(realm), "banner")
+		if realm ~= 1 then Net.notify(player, r.sub or "", C(242,230,202), "banner2") end
+	end)
 end
 
 -- glowing crystals and mushrooms on a cavern's floor
@@ -113,7 +112,7 @@ local function lightCavern(ri, folder)
 		tries = tries + 1
 		local ox, oz = b[1] + math.random() * (b[2] - b[1]), b[3] + math.random() * (b[4] - b[3])
 		local who, margin = Ground.assign(ox / 3, oz / 3)
-		if who == ri and margin > 0.15 then
+		if who == ri and margin > 0.15 and not Atlas.near(ox+o.X,oz+o.Z,12) then
 			placed = placed + 1
 			local x, z = ox + o.X, oz + o.Z
 			local base = Vector3.new(x, Ground.h(x, z), z)
@@ -141,11 +140,44 @@ function Portals.build()
 		local r = Ground.realms[ri]
 		local b = { sub = r.sub }
 		local color = realmColour(ri)
-		-- in the meadow, on the rim, facing out towards the realm
+		-- Each mainland gateway faces away from the starting valley.
 		local p = r.portal
 		local out = Vector3.new(p.X, 0, p.Z).Unit
 		local hubPos = Vector3.new(p.X, Ground.h(p.X, p.Z), p.Z)
-		arch(hubPos, out, color, r.name, r.kind == "sky" and ("Above the clouds · level " .. r.unlock) or r.kind == "under" and ("Beneath the world · level " .. r.unlock) or ("Level " .. r.unlock), folder)
+		local g=Atlas.gates[ri]
+		local door=arch(hubPos,out,color,r.name,g.seal.name.."   /   Lv "..r.unlock.." advised",folder)
+		door:SetAttribute("GateIndex",ri)
+		-- A compass rose under a floating fragment, visible above the local canopy.
+		local center=Ground.at(g.seal.pos)
+		local altar=Util.folder(g.seal.name,folder)
+		for k=1,3 do
+			Util.cylinder(center+Vector3.new(0,k-2,0),1,16-3*k,{Parent=altar,Material=M.Slate,Color=C(55,59,78)})
+		end
+		for k=1,8 do
+			local angle=k*math.pi/4
+			local axis=CFrame.new(center)*CFrame.Angles(0,angle,0)
+			local h=k%2==1 and 14 or 3
+			Util.part({Parent=altar,Size=Vector3.new(2,h,2),CFrame=axis*CFrame.new(0,h/2,11),Material=M.Slate,Color=C(54,62,75),CanCollide=k%2==1})
+			Util.part({Parent=altar,Size=Vector3.new(2.2,0.6,2.2),CFrame=axis*CFrame.new(0,h,11),Material=M.Neon,Color=color,CanCollide=false})
+		end
+		local shard=Util.part({Name="Sigil",Parent=altar,Size=Vector3.new(4,4,4),CFrame=CFrame.new(center+Vector3.new(0,7,0))*CFrame.Angles(0.78,0,0.78),Color=color,Material=M.Neon,CanCollide=false})
+		Util.cylinder(center+Vector3.new(0,9,0),95,0.55,{Parent=altar,Color=color,Material=M.Neon,Transparency=0.58,CanCollide=false,CanQuery=false})
+		local prompt=Util.prompt(shard,"Bind "..g.name.." seal",g.seal.name,0.7,14)
+		Portals.seals[ri]=shard
+		prompt.Triggered:Connect(function(player)
+			local root=Util.alive(player)
+			if not root or (root.Position-shard.Position).Magnitude>16 then return end
+			if not Atlas.open(player,ri) then
+				if not Atlas.ready(player,ri) then
+					Net.notify(player,Atlas.hint(player,ri),color,"banner2")
+					return
+				end
+				player:SetAttribute("Gates",(player:GetAttribute("Gates") or 0)+g.bit)
+				Net.get("FX"):FireAllClients("burst",shard.Position,12,color,"light")
+				Net.notify(player,r.name.." unlocked",color,"banner")
+			end
+			Net.get("Waypoint"):FireClient(player,hubPos,r.name,ri)
+		end)
 		-- in the realm, where you arrive, facing back the way you came
 		local a = r.arrive
 		local awayFromHub = Vector3.new(a.X - r.offset.X, 0, a.Z - r.offset.Z).Unit
@@ -170,13 +202,12 @@ function Portals.start()
 			end
 			local ri = lastRealm[player]
 			local p = ri and ri > 1 and Portals.list[ri]
-			if p then
+			if p and Atlas.open(player,ri) then
 				local root = char:WaitForChild("HumanoidRootPart", 10)
 				task.wait(0.1)
 				if root then
 					local to = landing(p.realm.arrive, p.awayFromHub)
-					Util.streamTo(player, to)
-					root.CFrame = CFrame.lookAt(to, to + p.awayFromHub)
+					Util.travel(player, root, to, p.awayFromHub, 260)
 				end
 			end
 		end)
@@ -185,58 +216,62 @@ function Portals.start()
 	for _, p in ipairs(Players:GetPlayers()) do
 		watch(p)
 	end
-	task.spawn(function()
-		while true do
-			task.wait(0.25)
-			for _, player in ipairs(Players:GetPlayers()) do
-				local root, hum = Util.alive(player)
-				if root then
-					local pos = root.Position
-					for ri, p in pairs(Portals.list) do
-						local dHub = Vector3.new(pos.X - p.hub.X, 0, pos.Z - p.hub.Z).Magnitude
-						local dBack = Vector3.new(pos.X - p.back.X, 0, pos.Z - p.back.Z).Magnitude
-						if dHub < 6 and math.abs(pos.Y - p.hub.Y - 4) < 9 then
-							local level = player:GetAttribute("Level") or 1
-							if level >= p.realm.unlock then
-								travel(player, root, landing(p.realm.arrive, p.awayFromHub), p.awayFromHub, ri)
-								Net.notify(player, p.realm.name, p.color, "banner")
-								Net.notify(player, p.biome and p.biome.sub or "", C(242, 230, 202), "banner2")
-							elseif not told[player] or os.clock() - told[player] > 3 then
-								told[player] = os.clock()
-								Net.notify(player, "The portal will not open for you yet. Reach level " .. p.realm.unlock .. " to enter " .. p.realm.name .. ".", C(240, 180, 150))
-								Net.get("Move"):FireClient(player, "knock", -p.out * 40 + Vector3.new(0, 20, 0))
-							end
-							break
-						elseif dBack < 6 and math.abs(pos.Y - p.back.Y - 4) < 9 then
-							travel(player, root, landing(p.hub, -p.out), -p.out, 1)
-							Net.notify(player, "Meadowvale", C(118, 176, 82), "banner")
-							break
+	local acc = 0
+	game:GetService("RunService").Heartbeat:Connect(function(dt)
+		acc = acc + dt
+		-- Haste can carry a sprinting wizard more than 12 studs in 0.2 seconds.
+		if acc < 0.09 then return end
+		acc = 0
+		for _, player in ipairs(Players:GetPlayers()) do
+			local root, hum = Util.alive(player)
+			if root and not player:GetAttribute("Travelling") then
+				local pos = root.Position
+				local departed = false
+				for ri, p in pairs(Portals.list) do
+					local dHub = Vector3.new(pos.X - p.hub.X, 0, pos.Z - p.hub.Z).Magnitude
+					local dBack = Vector3.new(pos.X - p.back.X, 0, pos.Z - p.back.Z).Magnitude
+					if dHub < 6 and math.abs(pos.Y - p.hub.Y - 4) < 9 then
+						if Atlas.open(player,ri) then
+							departed = true
+							travel(player, root, landing(p.realm.arrive, p.awayFromHub), p.awayFromHub, ri)
+						elseif not told[player] or os.clock() - told[player] > 3 then
+							told[player] = os.clock()
+							Net.notify(player, Atlas.hint(player,ri), C(240, 180, 150),"banner2")
+							Net.get("Waypoint"):FireClient(player,Ground.at(Atlas.gates[ri].seal.pos),Atlas.gates[ri].seal.name,ri)
+							Net.get("Move"):FireClient(player, "knock", -p.out * 40 + Vector3.new(0, 20, 0))
 						end
+						break
+					elseif dBack < 6 and math.abs(pos.Y - p.back.Y - 4) < 9 then
+						departed = true
+						travel(player, root, landing(p.hub, -p.out), -p.out, 1)
+						break
 					end
-					-- off the edge of the world: back onto the land, a little hurt
-					local ri, r = Ground.realmAt(pos.X, pos.Z)
-					if ri and pos.Y > (r.offset.Y - 120) then
-						lastRealm[player] = ri
-					elseif not ri and lastRealm[player] then
-						ri = lastRealm[player]
-						r = Ground.realms[ri]
+				end
+				-- off the edge of the world: back onto the land, a little hurt
+				local ri, r = Ground.realmAt(pos.X, pos.Z)
+				if not departed and ri and ri>1 and not Atlas.open(player,ri) then
+					local gate=Portals.list[ri]
+					travel(player,root,landing(gate.hub,-gate.out),-gate.out,1)
+					departed=true
+				elseif not departed and ri and pos.Y > (r.offset.Y - 120) then
+					lastRealm[player] = ri
+				elseif not ri and lastRealm[player] then
+					ri = lastRealm[player]
+					r = Ground.realms[ri]
+				end
+				local floor = (r and r.offset.Y or 0) - 260
+				if not departed and pos.Y < floor then
+					local to
+					if r and ri > 1 and Portals.list[ri] then
+						to = landing(r.arrive, Portals.list[ri].awayFromHub)
+					else
+						to = Vector3.new(start.X, Ground.h(start.X, start.Z) + 5, start.Z)
 					end
-					local floor = (r and r.offset.Y or 0) - 260
-					if pos.Y < floor then
-						local to
-						if r and ri > 1 and Portals.list[ri] then
-							to = landing(r.arrive, Portals.list[ri].awayFromHub)
-						else
-							to = Vector3.new(start.X, Ground.h(start.X, start.Z) + 5, start.Z)
-						end
-						task.spawn(Util.streamTo, player, to)
-						root.CFrame = CFrame.new(to)
-						root.AssemblyLinearVelocity = Vector3.zero
-						if hum then
-							hum.Health = math.max(1, hum.Health - hum.MaxHealth * 0.15)
-						end
-						Net.notify(player, "The void throws you back.", C(200, 180, 255))
+					task.spawn(Util.travel, player, root, to, nil, 240)
+					if hum then
+						hum.Health = math.max(1, hum.Health - hum.MaxHealth * 0.15)
 					end
+					Net.notify(player, "The void throws you back.", C(200, 180, 255))
 				end
 			end
 		end

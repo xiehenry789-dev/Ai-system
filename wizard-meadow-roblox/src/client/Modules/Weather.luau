@@ -32,10 +32,20 @@ local flash = Instance.new("ColorCorrectionEffect")
 flash.Parent = Lighting
 
 local beam
-function Weather.setWaypoint(pos, label)
-	if beam then
-		beam:Destroy()
+function Weather.clearWaypoint()
+	if beam then beam:Destroy() end
+	beam=nil
+	Weather.waypoint=nil
+end
+
+function Weather.setWaypoint(pos, label, viaRealm)
+	-- A route into a dimension already leads through its shrine and gate.
+	-- Keep the original destination so the guide resumes on the other side.
+	if viaRealm and Weather.waypoint then
+		local p=Weather.waypoint.pos
+		if require(ReplicatedStorage.Shared.Ground).realmAt(p.X,p.Z)==viaRealm then return end
 	end
+	Weather.clearWaypoint()
 	beam = Instance.new("Part")
 	beam.Anchored = true
 	beam.CanCollide = false
@@ -66,9 +76,7 @@ function Weather.start()
 			local char = player.Character
 			local root = char and char:FindFirstChild("HumanoidRootPart")
 			if root and (Vector3.new(root.Position.X, 0, root.Position.Z) - Vector3.new(Weather.waypoint.pos.X, 0, Weather.waypoint.pos.Z)).Magnitude < 25 then
-				beam:Destroy()
-				beam = nil
-				Weather.waypoint = nil
+				Weather.clearWaypoint()
 			end
 		end
 	end)

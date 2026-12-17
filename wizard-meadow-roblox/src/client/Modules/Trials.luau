@@ -117,11 +117,21 @@ function Trials.start(HUD, Movement, canAct)
 		local n = player:GetAttribute("Flasks") or 0
 		count.Text = tostring(n)
 		bottle.TextColor3 = n > 0 and C(255, 150, 90) or C(120, 110, 100)
-		local name = player:GetAttribute("FoeName")
+		local star = player:GetAttribute("InStarfall") and (ReplicatedStorage:GetAttribute("StarPhase") or 0) > 0
+		local name = star and ("Aster   /   " .. (ReplicatedStorage:GetAttribute("StarTime") or 0) .. "s") or player:GetAttribute("FoeName")
 		foe.Visible = name ~= nil
 		if name then
 			foeName.Text = name
-			local hp = math.clamp(player:GetAttribute("FoeHP") or 1, 0, 1)
+			if star then
+				local hint = ReplicatedStorage:GetAttribute("StarHint")
+				foeName.Text = name .. "     " .. (hint or "Frost + Fire")
+				foeName.TextColor3 = hint and (string.find(hint, "cyan") and C(112,255,244) or C(255,165,144)) or C(255,230,159)
+				foeName.TextXAlignment = Enum.TextXAlignment.Center
+			else
+				foeName.TextColor3 = C(242,232,210)
+				foeName.TextXAlignment = Enum.TextXAlignment.Left
+			end
+			local hp = star and (ReplicatedStorage:GetAttribute("StarHP") or 1000) / 1000 or math.clamp(player:GetAttribute("FoeHP") or 1, 0, 1)
 			foeHp.Size = UDim2.fromScale(hp, 1)
 			shownHp = shownHp + (hp - shownHp) * math.min(1, dt * 2.5)
 			if shownHp < hp then

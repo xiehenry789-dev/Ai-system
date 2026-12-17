@@ -30,7 +30,7 @@ local PAPER, PAPER2, INK, FADED, RED, GOLD, LEATHER = C(246, 236, 210), C(232, 2
 local BODY, TITLE = Enum.Font.Merriweather, Enum.Font.Fantasy
 
 local HUD, action
-local root, pages, leafHolder, navLabel, prevB, nextB
+local root, pages, navLabel, prevB, nextB
 local pw, ph, fs, single = 300, 430, 13, false
 
 local function new(class, props, parent)
@@ -225,6 +225,66 @@ function render.chapter(f, n, p)
 	pageNumber(f, n)
 end
 
+local picker, meter
+local function closePicker()
+	if picker then
+		picker:Destroy()
+		picker = nil
+	end
+end
+
+local function chooseSlot(i)
+	if not root or not G.state then return end
+	closePicker()
+	local st = G.state
+	local from = table.find(st.equip, i)
+	local screen = workspace.CurrentCamera.ViewportSize
+	picker = new("TextButton", { Name = "SlotPicker", Text = "", AutoButtonColor = false, Modal = true, ZIndex = 10,
+		BackgroundColor3 = C(8,18,30), BackgroundTransparency = 0.22, Size = UDim2.fromScale(1,1) }, root)
+	local panel = new("Frame", { Size = UDim2.fromOffset(360,344), Position = UDim2.fromScale(0.5,0.5),
+		AnchorPoint = Vector2.new(0.5,0.5), BackgroundColor3 = C(17,39,48), BorderSizePixel = 0, Active = true }, picker)
+	new("UIScale", { Scale = math.min(1.15, (screen.X - 24)/360, (screen.Y - 22)/344) }, panel)
+	new("UIStroke", { Color = GOLD, Thickness = 2 }, panel)
+	new("UICorner", { CornerRadius = UDim.new(0,14) }, panel)
+	new("TextLabel", { Position = UDim2.fromOffset(17,10), Size = UDim2.fromOffset(326,32), Text = Book.Spells[i].name,
+		TextColor3 = PAPER, Font = TITLE, TextSize = 23, BackgroundTransparency = 1 }, panel)
+	new("TextLabel", { Position = UDim2.fromOffset(10,41), Size = UDim2.fromOffset(340,18), TextSize = 13,
+		Text = from and "Choose a slot to move or swap this spell." or "Choose a slot. Replaced spells stay in your book.",
+		BackgroundTransparency = 1, Font = Enum.Font.Gotham, TextColor3 = C(184,220,223) }, panel)
+	for k = 1, 5 do
+		local other = Book.Spells[st.equip[k]]
+		local current = from == k
+		local verb = current and "Remove" or not other and "Equip" or from and "Swap" or "Replace"
+		local row = new("TextButton", { Name = "PickSlot" .. k, Text = "", Position = UDim2.fromOffset(14,67+(k-1)*45),
+			Size = UDim2.fromOffset(332,40), BorderSizePixel = 0, BackgroundColor3 = current and C(81,62,39) or C(30,60,72) }, panel)
+		new("UICorner", { CornerRadius = UDim.new(0,7) }, row)
+		new("TextLabel", { Position = UDim2.fromOffset(10,0), Size = UDim2.fromOffset(218,40), BackgroundTransparency = 1,
+			Font = Enum.Font.GothamBold, TextColor3 = other and PAPER or C(159,190,192), TextSize = 14,
+			TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd,
+			Text = k .. "     " .. (other and other.name or "Empty") }, row)
+		new("TextLabel", { Position = UDim2.fromOffset(230,0), Size = UDim2.fromOffset(90,40), Text = verb,
+			Font = Enum.Font.GothamBold, TextSize = 14, TextXAlignment = Enum.TextXAlignment.Right,
+			BackgroundTransparency = 1, TextColor3 = C(255,211,122) }, row)
+		row.Activated:Connect(function()
+			if not picker then return end
+			closePicker()
+			if current then action("equip",i) else action("equip",i,k) end
+		end)
+	end
+	local back = new("TextButton", { Name = "CancelSlots", Position = UDim2.fromOffset(14,294), Size = UDim2.fromOffset(332,40),
+		BackgroundTransparency = 1, Text = "Back to book", TextSize = 15, Font = Enum.Font.GothamBold, TextColor3 = PAPER }, panel)
+	back.Activated:Connect(closePicker)
+	picker.Activated:Connect(closePicker)
+end
+
+local function updateMeter()
+	local s = G.state and G.state.study
+	if not meter or not meter.bar.Parent or not s or s.i ~= meter.id then return end
+	local elapsed = math.clamp((s.t0 or s.t) + (s.at and os.clock() - s.at or 0), 0, s.dur)
+	meter.bar.Size = UDim2.fromScale(elapsed / s.dur,1)
+	meter.label.Text = "Studying  ·  " .. fmtT(s.dur - elapsed) .. " left"
+end
+
 function render.spell(f, n, p)
 	local i = p.spell
 	local s = Book.Spells[i]
@@ -251,7 +311,7 @@ function render.spell(f, n, p)
 	end
 	txt(b, s.name, fs * 1.9, { Font = TITLE, Align = Enum.TextXAlignment.Center, Color = r > 0 and INK or FADED, Order = 3 })
 	local Levels = require(game:GetService("ReplicatedStorage").Shared:WaitForChild("Levels"))
-	local myLevel = game:GetService("Players").LocalPlayer:GetAttribute("Level") or 1
+	local myLevel = player:GetAttribute("Level") or 1
 	local needLevel = Levels.rankLevel(i, r)
 	txt(b, string.rep("●", r) .. string.rep("○", Levels.MAX_RANK - r) .. "    " .. (r > 0 and ("Rank " .. r .. " of " .. Levels.MAX_RANK) or "Not yet learned"), fs * 0.9, { Align = Enum.TextXAlignment.Center, Color = r > 0 and RED or FADED, Order = 4 })
 	if r < Levels.MAX_RANK then
@@ -290,8 +350,10 @@ function render.spell(f, n, p)
 	new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, fs * 0.6) }, acts)
 	if studying then
 		local sbar = new("Frame", { Size = UDim2.new(1, 0, 0, fs * 2), BackgroundColor3 = C(210, 190, 150), BorderSizePixel = 0 }, acts)
-		new("Frame", { Size = UDim2.fromScale(st.study.t / st.study.dur, 1), BackgroundColor3 = GOLD, BorderSizePixel = 0 }, sbar)
-		new("TextLabel", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Font = BODY, TextSize = fs * 0.9, TextColor3 = INK, Text = "Studying · " .. fmtT(st.study.dur - st.study.t) .. " left" }, sbar)
+		meter = { id = i,
+			bar = new("Frame", { Size = UDim2.fromScale(0,1), BackgroundColor3 = GOLD, BorderSizePixel = 0 }, sbar),
+			label = new("TextLabel", { Name = "StudyTime", Size = UDim2.fromScale(1,1), BackgroundTransparency = 1, Font = BODY, TextSize = fs*0.9, TextColor3 = INK, Text = "" }, sbar) }
+		updateMeter()
 	elseif r >= Levels.MAX_RANK then
 		txt(acts, "Mastered", fs * 1.2, { Font = TITLE, Color = GOLD })
 	elseif myLevel < needLevel then
@@ -302,15 +364,12 @@ function render.spell(f, n, p)
 		end)
 	end
 	if r > 0 then
-		local eq = false
-		for k = 1, 5 do
-			if st.equip[k] == i then
-				eq = true
-			end
-		end
-		button(acts, eq and "Equipped" or "Equip", false, 2, function()
-			action("equip", i)
-		end)
+		local slot = table.find(st.equip, i)
+		local pick = new("TextButton", { Name = "AssignSpell" .. i, Size = UDim2.new(1,-5,0,math.max(38,fs*2.4)),
+			BackgroundColor3 = C(24,65,73), TextColor3 = PAPER, Font = Enum.Font.GothamBold, TextSize = math.min(16,fs),
+			Text = slot and ("Slot " .. slot .. "   /   Change") or "Choose slot", LayoutOrder = 41, BorderSizePixel = 0 }, b)
+		new("UICorner", { CornerRadius = UDim.new(0,6) }, pick)
+		pick.Activated:Connect(function() chooseSlot(i) end)
 	end
 	pageNumber(f, n)
 end
@@ -392,6 +451,9 @@ function render.achievements(f, n, p)
 end
 
 local function fill(frame, n)
+	local old = frame:FindFirstChildOfClass("ScrollingFrame")
+	local scroll = old and frame:GetAttribute("Page") == n and old.CanvasPosition
+	frame:SetAttribute("Page", n)
 	for _, c in ipairs(frame:GetChildren()) do
 		if not c:IsA("UIGradient") then
 			c:Destroy()
@@ -401,12 +463,15 @@ local function fill(frame, n)
 	local p = PAGES[n]
 	if p then
 		render[p.kind](frame, n, p)
+		local page = frame:FindFirstChildOfClass("ScrollingFrame")
+		if page and scroll then page.CanvasPosition = scroll end
 	end
 end
 
 -- ── the spread ──
 local function leftOf(at)
-	return single and nil or at * 2 - 1
+	if single then return nil end
+	return at * 2 - 1
 end
 local function rightOf(at)
 	return single and at or at * 2
@@ -433,7 +498,7 @@ end
 local turning = false
 function G.turn(to)
 	to = math.clamp(to, 1, maxAt())
-	if to == G.at or turning then
+	if to == G.at or turning or picker then
 		return
 	end
 	turning = true
@@ -572,6 +637,8 @@ function G.close()
 		return
 	end
 	G.open = false
+	closePicker()
+	meter = nil
 	turning = false
 	if root then
 		root:Destroy()
@@ -598,8 +665,23 @@ function G.start(hud, doAction)
 	HUD = hud
 	action = doAction
 	G.at = 2
+	local revision = 0
+	workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(function()
+		revision = revision + 1
+		local id = revision
+		task.delay(0.2, function()
+			if id ~= revision or not G.open then return end
+			local page = single and G.at or (G.at * 2 - 1)
+			G.close()
+			G.openBook(page)
+		end)
+	end)
 	UserInputService.InputBegan:Connect(function(input, processed)
 		if not G.open then
+			return
+		end
+		if picker then
+			if input.KeyCode == Enum.KeyCode.Backspace or input.KeyCode == Enum.KeyCode.ButtonB then closePicker() end
 			return
 		end
 		if input.KeyCode == Enum.KeyCode.Right or input.KeyCode == Enum.KeyCode.D then
@@ -610,13 +692,14 @@ function G.start(hud, doAction)
 			G.close()
 		end
 	end)
-	-- the study bar on an open page keeps counting down
-	task.spawn(function()
-		while true do
-			task.wait(1)
-			if G.open and G.state and G.state.study and not turning then
-				redraw()
-			end
+	-- Keep the scroll position and the button under the player's finger stable.
+	local dtTotal = 0
+	game:GetService("RunService").Heartbeat:Connect(function(dt)
+		if not G.open or not G.state or not G.state.study then return end
+		dtTotal = dtTotal + dt
+		if dtTotal >= 0.2 then
+			dtTotal = 0
+			updateMeter()
 		end
 	end)
 end

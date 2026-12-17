@@ -5,7 +5,6 @@
 -- damage popping out of them. Each school has its own look: fire embers, frost shards, storm
 -- sparks, falling leaves, poison bubbles, earth grit, wind wisps, arcane stars, shadow smoke,
 -- motes of light. The server decides what happens; this only shows it.
-local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local Debris = game:GetService("Debris")
@@ -13,7 +12,6 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local SoundService = game:GetService("SoundService")
 
 local SpellFX = {}
-local player = Players.LocalPlayer
 local camera = workspace.CurrentCamera
 local C = Color3.fromRGB
 local M = Enum.Material
@@ -63,25 +61,20 @@ local function part(props)
 	return p
 end
 
+local Bank=require(script.Parent:WaitForChild("OriginalAudio"))
 local function sound(id, pos, volume, speed)
 	local holder = pos and part({ Transparency = 1, Size = Vector3.one, Position = pos }) or nil
 	local s = Instance.new("Sound")
-	s.SoundId = id
+	
 	s.Volume = volume or 0.5
 	s.PlaybackSpeed = (speed or 1) * (0.92 + math.random() * 0.16)
 	s.RollOffMaxDistance = 400
 	s.RollOffMinDistance = 12
 	s.Parent = holder or SoundService
-	s:Play()
+	Bank.play(id,s)
 	Debris:AddItem(holder or s, 4)
 end
-local SFX = {
-	cast = "rbxasset://sounds/Rocket whoosh 01.wav",
-	boom = "rbxasset://sounds/collide.wav",
-	zap = "rbxasset://sounds/electronicpingshort.wav",
-	hit = "rbxasset://sounds/swordslash.wav",
-}
-
+local SFX={cast=34,boom=32,zap=33,hit=29}
 local function emitter(parent, color, st, props)
 	local pe = Instance.new("ParticleEmitter")
 	pe.Texture = st.tex
@@ -194,7 +187,7 @@ local function explode(pos, radius, color, school, big)
 	if big then
 		scorch(pos, radius, color)
 	end
-	sound(SFX.boom, pos, big and 1 or 0.6, big and 0.7 or 1.1)
+	sound(SFX.boom, pos, big and 0.32 or 0.16, big and 0.7 or 1.1)
 	shake(pos, big and 1 or 0.45)
 end
 
@@ -229,7 +222,7 @@ local function startShot(id, from, vel, size, color, school, target)
 	shots[id] = { core = core, halo = halo, pos = from, vel = vel, target = target, t = 0, color = color, school = school, size = size }
 	-- the sound of it leaving your staff, if it is yours
 	if (camera.CFrame.Position - from).Magnitude < 12 then
-		sound(SFX.cast, nil, 0.5, 1.4)
+		sound(SFX.cast, nil, 0.07, 1.4)
 	end
 end
 
@@ -262,7 +255,16 @@ RunService.RenderStepped:Connect(function(dt)
 end)
 
 -- ── the server's word on what happened ──
+local Arts=require(script.Parent:WaitForChild("SpellArts"))
+local Audio=require(script.Parent:WaitForChild("CombatAudio"))
 local HANDLERS = {}
+function HANDLERS.cue(pos,kind,id,elite)
+	Audio.play(kind,id,pos,elite)
+end
+function HANDLERS.inscription(pos,index)
+	Audio.play("impact",index,pos)
+	Arts.impact(pos,index,Perf.low,part)
+end
 function HANDLERS.proj(id, from, vel, size, color, school, target)
 	startShot(id, from, vel, size, color, school, target)
 end
@@ -323,7 +325,7 @@ function HANDLERS.zap(a, b, color, school)
 	end
 	flash(b, 4, color, style(school))
 	particles(b, color, style(school), 18, 24)
-	sound(SFX.zap, b, 0.8, 0.6)
+	sound(SFX.zap, b, 0.2, 0.6)
 	shake(b, 0.3)
 end
 function HANDLERS.beam(a, b, color, school)
@@ -408,7 +410,7 @@ function HANDLERS.alert(model, pos)
 		conn:Disconnect()
 		holder:Destroy()
 	end)
-	sound(SFX.zap, pos, 0.4, 1.6)
+	sound(SFX.zap, pos, 0.12, 1.6)
 end
 
 -- a monster takes a hit: it flashes, the number pops out of it
@@ -448,9 +450,8 @@ function HANDLERS.hit(model, pos, amount, color, killed)
 	Debris:AddItem(holder, 1)
 	if killed then
 		particles(pos, color or C(255, 255, 255), style("light"), 40, 30)
-		sound(SFX.boom, pos, 0.8, 0.8)
-	else
-		sound(SFX.hit, pos, 0.35, 1.3)
+		elseif model and model.Parent then
+		Audio.play("hurt",model:GetAttribute("Signature"),pos,model:GetAttribute("Elite"))
 	end
 end
 

@@ -35,10 +35,11 @@ function Magic.load(player, saved)
 			end
 		end
 		st.rank[1] = math.max(1, st.rank[1])
-		local equipped = false
+		local equipped, seen = false, {}
 		for k = 1, 5 do
-			local i = dict(saved.equip)[k]
-			st.equip[k] = (st.rank[i] or 0) > 0 and i or 0
+			local i = tonumber(dict(saved.equip)[k] or dict(saved.equip)[tostring(k)])
+			st.equip[k] = i and not seen[i] and (st.rank[i] or 0) > 0 and i or 0
+			if st.equip[k] > 0 then seen[i] = true end
 			equipped = equipped or st.equip[k] > 0
 		end
 		if not equipped then
@@ -47,19 +48,28 @@ function Magic.load(player, saved)
 		if type(saved.inv) == "table" then
 			st.inv = {}
 			for id, n in pairs(saved.inv) do
-				if type(id) == "string" and type(n) == "number" and n > 0 then
-					st.inv[id] = math.floor(n)
+				if type(id) == "string" and type(n) == "number" and n >= 1 and n < math.huge then
+					st.inv[id] = math.min(1000000000, math.floor(n))
 				end
 			end
 		end
-		st.points = math.max(0, tonumber(saved.points) or 0)
+		local points = tonumber(saved.points)
+		st.points = points and points == points and math.clamp(math.floor(points), 0, 1000) or 0
 		local study = saved.study
 		if type(study) == "table" and Book.Spells[study.i] and st.rank[study.i] < 10
-			and type(study.t) == "number" and type(study.dur) == "number" and study.dur > 0 then
-			st.study = { i = study.i, t = math.max(0, study.t), dur = study.dur }
+			and type(study.t) == "number" and study.t == study.t and type(study.dur) == "number" and study.dur > 0 and study.dur < math.huge then
+			st.study = { i = study.i, t = math.clamp(study.t, 0, study.dur), dur = study.dur }
 		end
-		st.quests = dict(saved.quests)
-		st.lore = dict(saved.lore)
+		for id, q in pairs(dict(saved.quests)) do
+			if type(id) == "string" and type(q) == "table" and (q.state == "done" or q.state == "active") then
+				local n = tonumber(q.n)
+				st.quests[id] = { state = q.state, n = n and n == n and math.clamp(math.floor(n), 0, 100000) or 0,
+					where = type(q.where) == "string" and q.where or nil }
+			end
+		end
+		for _, id in ipairs(dict(saved.lore)) do
+			if type(id) == "string" and not table.find(st.lore, id) then table.insert(st.lore, id) end
+		end
 		local awarded = {}
 		for _, id in ipairs(dict(saved.ach)) do
 			if type(id) == "string" and not awarded[id] then
@@ -68,8 +78,8 @@ function Magic.load(player, saved)
 			end
 		end
 		for key, v in pairs(dict(saved.stats)) do
-			if type(v) == "number" then
-				st.stats[key] = v
+			if type(key) == "string" and type(v) == "number" and v == v and v >= 0 and v < math.huge then
+				st.stats[key] = math.floor(v)
 			end
 		end
 	end
@@ -170,48 +180,26 @@ local function study(player, i)
 	return true, (r > 0 and "Studying rank " .. (r + 1) .. " of " or "Studying ") .. s.name .. "."
 end
 
-local function equip(player, i, slot)
-	if slot ~= nil and (type(slot) ~= "number" or slot ~= math.floor(slot) or slot < 1 or slot > 5) then
-		return false, "There are only five slots."
-	end
-	local st = Magic.state[player]
-	if not st or not Book.Spells[i] or st.rank[i] <= 0 then
-		return false, "Learn it first."
-	end
-	for k = 1, 5 do
-		if st.equip[k] == i then
-			if not slot then
-				local others = 0
-				for n = 1, 5 do
-					if n ~= k and st.equip[n] > 0 then
-						others = others + 1
-					end
-				end
-				if others == 0 then
-					return false, "Keep one spell on your bar."
+local function assignSlot(bar, i, slot)
+	local previous = table.find(bar, i)
+	if slot == nil then
+		if previous then
+			for k = 1, 5 do
+				if k ~= previous and bar[k] > 0 then
+					bar[previous] = 0
+					return true, "Unequipped."
 				end
 			end
-			st.equip[k] = 0
-			if not slot then
-				Magic.push(player)
-				return true, "Unequipped."
-			end
+			return false, "Keep one spell on your bar."
 		end
+		slot = table.find(bar, 0)
+		if not slot then return false, "Choose the slot to replace." end
 	end
-	if not slot then
-		for k = 1, 5 do
-			if st.equip[k] == 0 then
-				slot = k
-				break
-			end
-		end
-	end
-	slot = slot or 5
 	if type(slot) ~= "number" or slot ~= math.floor(slot) or slot < 1 or slot > 5 then
 		return false, "There are only five slots."
 	end
-	st.equip[slot] = i
-	Magic.push(player)
+	if previous then bar[previous] = bar[slot] end
+	bar[slot] = i
 	return true, Book.Spells[i].name .. " is in slot " .. slot .. "."
 end
 
@@ -385,20 +373,26 @@ function Magic.start()
 			return false, "One thing at a time."
 		end
 		lastAsk[player] = now
-		if action ~= "get" and not player:GetAttribute("Playing") then
+		if action == "get" then
+			return Magic.state[player]
+		end
+		if not player:GetAttribute("Playing") then
 			return false, "Start playing first."
 		end
-		if action ~= "get" and (type(i) ~= "number" or i ~= math.floor(i) or not Book.Spells[i]) then
-			return false, "?"
+		if type(i) ~= "number" or i ~= math.floor(i) or not Book.Spells[i] then
+			return false, "Choose a spell from the book."
+		end
+		if action == "equip" then
+			local st = Magic.state[player]
+			if not st or st.rank[i] <= 0 then return false, "Learn it first." end
+			local changed, message = assignSlot(st.equip, i, slot)
+			if changed then Magic.push(player) end
+			return changed, message
 		end
 		if action == "study" then
 			return study(player, i)
-		elseif action == "equip" then
-			return equip(player, i, slot)
-		elseif action == "get" then
-			return Magic.state[player]
 		end
-		return false, "?"
+		return false, "Unknown book action."
 	end
 	-- studying goes on while you play
 	RunService.Heartbeat:Connect(function(dt)

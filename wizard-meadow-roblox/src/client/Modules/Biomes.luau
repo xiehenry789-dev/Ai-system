@@ -11,6 +11,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Ground = require(Shared:WaitForChild("Ground"))
 local W = require(Shared:WaitForChild("WorldData"))
 
+local Atlas = require(Shared:WaitForChild("Atlas"))
 local Biomes = { current = 1 }
 local player = Players.LocalPlayer
 local camera = workspace.CurrentCamera
@@ -68,6 +69,7 @@ function Biomes.start(HUD)
 			end
 			TweenService:Create(cc, TweenInfo.new(3), { TintColor = C(255, 255, 255), Brightness = 0, Saturation = 0, Contrast = 0 }):Play()
 			pe.Rate = 0
+			Biomes.drift=nil
 			return
 		end
 		local b = W.biomes[realm.members[1]]
@@ -124,7 +126,17 @@ function Biomes.start(HUD)
 					enter(ri)
 				end
 				local bi = Biomes.current > 1 and Ground.biome(root.Position.X, root.Position.Z) or 0
-				local key = bi > 0 and W.biomes[bi].key or nil
+				local region = ri==1 and Atlas.zone(root.Position.X,root.Position.Z) or 0
+				local zone = Atlas.zones[region]
+				if region ~= (Biomes.region or 0) then
+					Biomes.region=region
+					if ri==1 then
+						HUD.showBanner(HUD.banner,zone and zone[1] or "Meadowvale", C(255,224,168))
+						local white=C(255,255,255)
+						TweenService:Create(cc,TweenInfo.new(2),{TintColor=zone and white:Lerp(zone[4],0.16) or white}):Play()
+					end
+				end
+				local key = zone and zone[8] or (bi > 0 and W.biomes[bi].key or nil)
 				if key ~= Biomes.drift then
 					Biomes.drift = key
 					setDrift(key)

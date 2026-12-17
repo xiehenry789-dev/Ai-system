@@ -19,8 +19,8 @@ local function showScene(player, chapter, event)
 	local serial = (player:GetAttribute("SceneNumber") or 0) + 1
 	player:SetAttribute("SceneNumber", serial)
 	player:SetAttribute("InScene", serial)
-	Net.get("Story"):FireClient(player, chapter, event)
-	task.delay(event == "waking" and 36 or 20, function()
+	Net.get("Story"):FireClient(player, chapter, event, serial)
+	task.delay(event == "kingDone" and 28 or event == "waking" and 26 or 20, function()
 		if player.Parent and player:GetAttribute("InScene") == serial then
 			player:SetAttribute("InScene", nil)
 		end
@@ -74,8 +74,8 @@ function Story.start()
 		Magic.push(player)
 		Ach.check(player)
 	end)
-	Net.get("Act").OnServerEvent:Connect(function(player, what)
-		if what == "sceneDone" then
+	Net.get("Act").OnServerEvent:Connect(function(player, what, serial)
+		if what == "sceneDone" and serial == player:GetAttribute("InScene") then
 			player:SetAttribute("InScene", nil)
 		end
 	end)
@@ -90,6 +90,8 @@ function Story.start()
 	for i, w in ipairs(World.wardParts) do
 		local prompt = Util.prompt(w.stone, "Relight the ward", "Ward stone", 2.5, 12)
 		prompt.Triggered:Connect(function(player)
+			local root = Util.alive(player)
+			if not root or (root.Position - w.stone.Position).Magnitude > 17 then return end
 			local guardian = Config.Guardians[i]
 			if (player:GetAttribute("Chapter") or 1) < 3 then
 				Net.notify(player, "The stone is cold. Something else has to fall first.", C(220, 210, 255))
@@ -106,7 +108,7 @@ function Story.start()
 			end
 			mask = mask + 2 ^ (i - 1)
 			player:SetAttribute("Wards", mask)
-			World.lightWard(i)
+			Net.get("FX"):FireClient(player, "burst", w.stone.Position, 12, C(255, 224, 140), "light")
 			local n = count(mask)
 			Net.notify(player, "Ward " .. n .. " of 3 relit.", C(255, 214, 140), "banner")
 			if n >= 3 then
@@ -149,6 +151,7 @@ function Story.wardenFreed(def, position)
 					player:SetAttribute("Wardens", mask + 2 ^ (def.ward - 1))
 					Net.notify(player, def.name .. " is free", def.color, "banner")
 					Net.notify(player, "The wildness goes out of them like a held breath. Their ward stone can be relit.", C(242, 230, 202), "banner2")
+					require(script.Parent.Rest).refill(player)
 					Ach.bump(player, "warden")
 					Ach.bump(player, "guard")
 				end
@@ -157,6 +160,7 @@ function Story.wardenFreed(def, position)
 				local mask = player:GetAttribute("Guardians") or 0
 				if not bit(mask, index) then
 					player:SetAttribute("Guardians", mask + 2 ^ (index - 1))
+					require(script.Parent.Rest).refill(player)
 					Ach.bump(player, "guard")
 				end
 				Net.notify(player, def.name .. " is defeated", def.color, "banner")

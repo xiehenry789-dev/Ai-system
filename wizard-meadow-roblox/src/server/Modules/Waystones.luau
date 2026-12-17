@@ -7,6 +7,10 @@ local Util = require(script.Parent.Util)
 local Net = require(script.Parent.Net)
 local W = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("WorldData"))
 
+local Atlas = require(ReplicatedStorage.Shared:WaitForChild("Atlas"))
+local function unlocked(player,i)
+	return Atlas.open(player,W.ways[i].realm or i)
+end
 local Waystones = { parts = {} }
 local C = Color3.fromRGB
 local M = Enum.Material
@@ -32,7 +36,7 @@ function Waystones.build()
 		w.pos = Ground.at(w.pos)
 	end
 	for i, w in ipairs(W.ways) do
-		local base = Util.part({ Name = "Waystone", Size = Vector3.new(6, 1.4, 6), CFrame = CFrame.new(w.pos + Vector3.new(0, 0.4, 0)), Material = M.Slate, Color = C(96, 96, 108), Parent = f })
+		Util.part({ Name = "Waystone", Size = Vector3.new(6, 1.4, 6), CFrame = CFrame.new(w.pos + Vector3.new(0, 0.4, 0)), Material = M.Slate, Color = C(96, 96, 108), Parent = f })
 		local stone = Util.part({ Size = Vector3.new(2.6, 9, 2.6), CFrame = CFrame.new(w.pos + Vector3.new(0, 5.2, 0)) * CFrame.Angles(0, math.rad(45), 0), Material = M.Slate, Color = C(120, 124, 140), Parent = f })
 		local rune = Util.part({ Size = Vector3.new(2.8, 2.8, 2.8), CFrame = CFrame.new(w.pos + Vector3.new(0, 10.8, 0)) * CFrame.Angles(math.rad(45), math.rad(45), 0), Material = M.Neon, Color = C(106, 180, 255),
 			Transparency = 0.25, CanCollide = false, Parent = f })
@@ -44,6 +48,9 @@ function Waystones.build()
 		Waystones.parts[i] = { stone = stone, rune = rune }
 		local prompt = Util.prompt(stone, "Rest", w.name ~= "" and w.name or "Waystone", 0.6, 12)
 		prompt.Triggered:Connect(function(player)
+			local root = Util.alive(player)
+			if not root or (root.Position - stone.Position).Magnitude > 16 then return end
+			if not unlocked(player,i) then return end
 			if attune(player, i) then
 				Net.notify(player, "Attuned to " .. w.name .. ". Open the map (M) to travel to any stone you have touched.", C(232, 240, 255))
 			end
@@ -55,14 +62,14 @@ end
 function Waystones.start()
 	local cooldown = setmetatable({}, { __mode = "k" })
 	Net.get("Travel").OnServerEvent:Connect(function(player, i)
-		if type(i) ~= "number" or not W.ways[i] then
+		if type(i) ~= "number" or i ~= math.floor(i) or i < 1 or i > #W.ways then
 			return
 		end
 		local root = Util.alive(player)
 		if not root then
 			return
 		end
-		if not has(player:GetAttribute("Ways"), i) then
+		if not unlocked(player,i) or not has(player:GetAttribute("Ways"), i) then
 			Net.notify(player, "You have not touched that waystone yet.", C(240, 160, 130))
 			return
 		end
@@ -72,17 +79,11 @@ function Waystones.start()
 		cooldown[player] = os.clock() + 4
 		Net.get("Fade"):FireClient(player, 1.2)
 		task.wait(0.6)
-		local Land = require(script.Parent.Land)
-		if not Land.done then
-			Land.buildNear(W.ways[i].pos, 200)
-		end
-		root = Util.alive(player)
-		if root then
-			local w = W.ways[i]
-			Util.streamTo(player, w.pos)
-			root.CFrame = CFrame.new(w.pos + Vector3.new(6, 4, 6))
-			root.AssemblyLinearVelocity = Vector3.zero
+		local w = W.ways[i]
+		if root == Util.alive(player) and Util.travel(player, root, w.pos + Vector3.new(6, 5, 6), nil, 230) then
 			Net.notify(player, w.name, C(106, 180, 255), "banner")
+		elseif player.Parent then
+			Net.notify(player, "Waystone travel interrupted. Try again in a moment.", C(255, 207, 157))
 		end
 	end)
 	game:GetService("Players").PlayerAdded:Connect(function(player)

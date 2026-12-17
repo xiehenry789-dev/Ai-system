@@ -7,7 +7,7 @@ local C = Color3.fromRGB
 
 -- the loading screen reads these to show what is being built
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local STEPS, done = 23, 0
+local STEPS, done = 25, 0
 ReplicatedStorage:SetAttribute("WorldReady", false)
 -- Keep early joiners above the unbuilt terrain. The title and intro release them via Story.
 local function prepare(player)
@@ -179,7 +179,7 @@ step("Monsters", function()
 	end
 	-- far camps can wake before the land under them is built: build it first
 	Enemies.ensureGround = function(pos)
-		if not Land.done then
+		if not Land.done or Ground.realmAt(pos.X,pos.Z)==1 then
 			Land.buildNear(pos, 160)
 		end
 	end
@@ -190,30 +190,37 @@ step("Monsters", function()
 		end
 		Story.wardenFreed(def, pos)
 	end
-	Enemies.onKilled = function(e, player)
-		if player and player.Parent then
-			-- what a kill is worth follows the monster's level (bosses many times over)
-			local L = require(ReplicatedStorage.Shared:WaitForChild("Levels"))
-			local boss = e.guardian and 15 or (e.cfg.boss and 10 or 1)
-			local g1, g2 = L.goldFor(e.level or 1)
-			local xp = L.xpFor(e.level or 1) * boss
-			if e.camp and e.camp.practice and (player:GetAttribute("Level") or 1) < 3 then
-				xp = xp + 16
+	-- One award per contributing wizard. Fresh hits count only in the encounter area.
+	local function eachHelper(helpers, finisher, at, seconds, fn)
+		local now = os.clock()
+		for player, when in pairs(helpers or {}) do
+			local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+			if player.Parent and Magic.state[player] and player:GetAttribute("Playing")
+				and root and (root.Position - at).Magnitude < 275 and now - when <= seconds then
+				fn(player, player ~= finisher)
 			end
+		end
+	end
+	Enemies.onKilled = function(e, finisher)
+		if e.kind == "king" and finisher then Story.kingFallen(e.root.Position) end
+		eachHelper(e.helpers, finisher, e.root.Position, 24, function(player, assisted)
+			local boss = e.guardian and 15 or (e.cfg.boss and 10 or 1)
+			local g1, g2 = Levels.goldFor(e.level)
+			local xp = Levels.xpFor(e.level) * boss
+			if e.camp and e.camp.practice and (player:GetAttribute("Level") or 1) < 3 then xp = xp + 16 end
 			Progress.addXP(player, xp)
 			Progress.addGold(player, math.random(g1, g2) * boss)
 			Magic.drop(player, e.kind, e.guardian ~= nil)
-		end
-		if e.kind == "king" then
-			Story.kingFallen(e.root.Position)
-		end
-		Story.onKill(player, e.kind)
+			Story.onKill(player, e.kind)
+			if assisted then Net.notify(player, "Assist  ·  " .. e.cfg.name, C(151, 227, 221)) end
+		end)
 	end
-	Enemies.onCampCleared = function(camp, player)
-		if player and player.Parent and camp.kind ~= "king" and not camp.practice then
+	Enemies.onCampCleared = function(camp, finisher)
+		if camp.kind == "king" or camp.practice then return end
+		eachHelper(camp.helpers, finisher, camp.center, 70, function(player)
 			Magic.campCleared(player, camp)
 			Story.onCamp(player, camp.kind)
-		end
+		end)
 	end
 	Enemies.start()
 end)
@@ -297,6 +304,12 @@ step("Ruins and great foes", function()
 	-- the wanderers stand by the ruins their stories pass through
 	Quests.wanderers(Ruins, NPC)
 end)
+step("Frontier settlements", function()
+	require(Modules.Frontier).build(camp)
+end)
+step("Starfall shrine", function()
+	require(Modules.Starfall).start()
+end)
 step("Story", function()
 	Story.start()
 end)
@@ -312,7 +325,7 @@ task.spawn(function()
 		warn("[Wizard Meadow] land failed: " .. tostring(err))
 	end
 	if ok and Land.done then
-		print("[Wizard Meadow] the whole land is built")
+		print("[Wizard Meadow] islands ready, mainland streaming")
 	end
 end)
 
@@ -322,17 +335,17 @@ Players.PlayerRemoving:Connect(function(player)
 	lastTile[player], filling[player] = nil, nil
 end)
 task.spawn(function()
-	while not Land.done do
+	while true do
 		for _, player in ipairs(Players:GetPlayers()) do
 			local char = player.Character
 			local root = char and char:FindFirstChild("HumanoidRootPart")
-			if root and player:GetAttribute("Playing") and not filling[player] then
+			if root and player:GetAttribute("Playing") and not filling[player] and (not Land.done or math.abs(root.Position.X)<6300 and math.abs(root.Position.Z)<6300) then
 				local at = root.Position
 				local tile = math.floor(at.X / 96) .. "/" .. math.floor(at.Z / 96)
 				if tile ~= lastTile[player] then
 					filling[player] = true
 					task.spawn(function()
-						local ok, complete = pcall(Land.buildNear, at, 280)
+						local ok, complete = pcall(Land.buildNear, at, 350)
 						if ok and complete and player.Parent then lastTile[player] = tile end
 						filling[player] = nil
 					end)
@@ -341,5 +354,4 @@ task.spawn(function()
 		end
 		task.wait(0.75)
 	end
-	table.clear(lastTile)
 end)

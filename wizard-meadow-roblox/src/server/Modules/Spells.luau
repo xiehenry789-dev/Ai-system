@@ -1,7 +1,6 @@
 -- Every spell in the Grimoire, cast on the server. Each spell has a form (how it is cast: a bolt,
 -- a volley, a rune circle, a wall, a summoned spirit...) and a school (what it does to whatever
 -- it hits: burn, freeze, stun, root, poison, launch, blow back, drain or heal).
-local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local Debris = game:GetService("Debris")
 local TweenService = game:GetService("TweenService")
@@ -27,6 +26,12 @@ end
 local FX = Net.get("FX")
 local function fx(...)
 	FX:FireAllClients(...)
+end
+-- A single signature per cast, including delayed and multi-target spells.
+local function imprint(ctx,pos)
+	if ctx.imprinted then return end
+	ctx.imprinted=true
+	fx("inscription",pos,ctx.spell.index)
 end
 local function matFor(school)
 	if school == "frost" then
@@ -55,7 +60,7 @@ end
 
 -- ── hitting things: damage plus whatever the school does ──
 local function hit(ctx, e, dmg)
-	if e.dead then
+	if e.dead or not ctx.player.Parent then
 		return
 	end
 	local school, player = ctx.school, ctx.player
@@ -71,7 +76,8 @@ local function hit(ctx, e, dmg)
 		ring(ctx, e.root.Position, 7, C(143, 228, 255))
 		sparks(ctx, e.root.Position, C(189, 244, 255), 28)
 	end
-	Enemies.damage(e, dmg, player, ctx.color)
+	if not Enemies.damage(e, dmg, player, ctx.color) then return end
+	imprint(ctx,e.root.Position)
 	if shatter then
 		e.iced = false
 		e.frozenUntil = 0
@@ -109,6 +115,7 @@ local function hit(ctx, e, dmg)
 end
 
 local function hitArea(ctx, pos, radius, dmg)
+	imprint(ctx,pos)
 	for _, e in ipairs(Enemies.near(pos, radius)) do
 		hit(ctx, e, dmg)
 	end
@@ -165,6 +172,7 @@ local function fly(ctx, from, velocity, size, gravity, life, onHit, homing)
 			conn:Disconnect()
 			local p = pos + travel * (closest or 1)
 			fx("projEnd", id, p)
+			imprint(ctx,p)
 			onHit(p, foe)
 			return
 		end
@@ -256,6 +264,7 @@ function F.beam(ctx)
 			hit(ctx, e, ctx.power)
 		end
 	end
+	imprint(ctx,ctx.origin + ctx.dir * stop)
 end
 
 function F.chain(ctx)
@@ -280,6 +289,7 @@ function F.chain(ctx)
 	end
 	if not first then
 		bolt(ctx, ctx.origin, ctx.aim, ctx.color)
+		imprint(ctx,ctx.aim)
 	end
 end
 
@@ -292,6 +302,7 @@ function F.cone(ctx)
 			hit(ctx, e, ctx.power)
 		end
 	end
+	imprint(ctx,ctx.origin + ctx.dir * 24)
 end
 
 function F.nova(ctx)
@@ -303,6 +314,7 @@ function F.nova(ctx)
 end
 
 function F.aura(ctx)
+	imprint(ctx,ctx.root.Position)
 	local r = ctx.radius * 1.8
 	local shell = Util.ball(ctx.root.Position, r, { Material = M.ForceField, Color = ctx.color, CanCollide = false, CanQuery = false, Anchored = true })
 	local t0 = os.clock()
@@ -333,6 +345,7 @@ function F.spirit(ctx)
 	local pos = golem and ctx.aim or ctx.root.Position + Vector3.new(3, 3, 0)
 	local body = golem and Util.part({ Size = Vector3.new(5, 7, 4), Position = ctx.aim + Vector3.new(0, 3.5, 0), Material = M.Slate, Color = C(120, 110, 96), CanCollide = false })
 		or Util.ball(pos, 1, { Material = M.Neon, Color = ctx.color, CanCollide = false, CanQuery = false })
+	imprint(ctx,body.Position)
 	if golem then
 		for _, sx in ipairs({ -1, 1 }) do
 			Util.part({ Size = Vector3.new(2, 5, 2), Position = body.Position + Vector3.new(sx * 3.4, 0, 0), Material = M.Slate, Color = C(110, 100, 88), CanCollide = false, Parent = body })
@@ -375,6 +388,7 @@ end
 F.golem = F.spirit
 
 function F.shield(ctx)
+	imprint(ctx,ctx.root.Position)
 	local ff = Instance.new("ForceField")
 	ff.Visible = true
 	ff.Parent = ctx.player.Character
@@ -383,6 +397,7 @@ function F.shield(ctx)
 end
 
 function F.regen(ctx)
+	imprint(ctx,ctx.root.Position)
 	local per = (6 + ctx.spell.tier * 5) * Levels.power(ctx.player:GetAttribute("Level"))
 	sparks(ctx, ctx.root.Position, ctx.color, 30)
 	for k = 1, 6 do
@@ -397,6 +412,7 @@ function F.regen(ctx)
 end
 
 function F.empower(ctx)
+	imprint(ctx,ctx.root.Position)
 	ctx.player:SetAttribute("EmpoweredUntil", os.clock() + 8 + ctx.spell.tier * 2)
 	burst(ctx, ctx.root.Position, 6, ctx.color, 0.6)
 	sparks(ctx, ctx.root.Position, ctx.color, 40)
@@ -404,6 +420,7 @@ end
 
 -- movement: the push is applied on the player's own machine, which owns their character
 function F.dash(ctx)
+	imprint(ctx,ctx.root.Position)
 	Net.get("Move"):FireClient(ctx.player, "dash", ctx.dir)
 	task.delay(0.3, function()
 		local root = Util.alive(ctx.player)
@@ -424,6 +441,7 @@ function F.leap(ctx)
 	end)
 end
 function F.glide(ctx)
+	imprint(ctx,ctx.root.Position)
 	Net.get("Move"):FireClient(ctx.player, "glide", ctx.dir)
 	sparks(ctx, ctx.root.Position, ctx.color, 20)
 end
@@ -468,6 +486,7 @@ function F.storm(ctx)
 end
 
 function F.field(ctx)
+	imprint(ctx,ctx.aim)
 	local r = ctx.radius * 1.3
 	local zone = Util.cylinder(ctx.aim + Vector3.new(0, 0.1, 0), 0.4, r, { Material = matFor(ctx.school), Color = ctx.color, Transparency = 0.45, CanCollide = false, CanQuery = false })
 	sparks(ctx, ctx.aim, ctx.color, 30)
@@ -481,6 +500,7 @@ function F.field(ctx)
 end
 
 local function wall(ctx, along)
+	imprint(ctx,ctx.aim)
 	local flat = horizontal(ctx.dir)
 	local axis = along and flat or flat:Cross(Vector3.yAxis)
 	local segs = {}
@@ -611,6 +631,7 @@ function Spells.start()
 		end
 		local ctx = { rank = rank, player = player, root = root, spell = spell, school = spell.school, form = spell.form, color = spell.color,
 			power = power, radius = spell.radius * (1 + 0.08 * (rank - 1)), aim = aim, origin = origin, dir = dir }
+		fx("cue",origin,"cast",i)
 		local fn = F[spell.form] or F.bolt
 		local ok, err = pcall(fn, ctx)
 		if not ok then

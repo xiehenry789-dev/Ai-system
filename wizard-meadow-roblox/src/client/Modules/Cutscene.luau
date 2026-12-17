@@ -46,11 +46,11 @@ function SCENES.waking()
 	local cc = Instance.new("ColorCorrectionEffect")
 	cc.Parent = Lighting
 	return {
-		{ view(w + Vector3.new(-70, 34, 60), w + Vector3.new(0, 20, 0)), view(w + Vector3.new(-40, 18, 36), w + Vector3.new(0, 14, 0)), 6, L[1],
+		{ view(w + Vector3.new(-70, 34, 60), w + Vector3.new(0, 20, 0)), view(w + Vector3.new(-40, 18, 36), w + Vector3.new(0, 14, 0)), 3.6, L[1],
 			function()
 				col, light = lightColumn(w)
 			end },
-		{ view(w + Vector3.new(34, 8, 26), w + Vector3.new(0, 14, 0)), view(w + Vector3.new(26, 5, 18), w + Vector3.new(0, 16, 0)), 6, L[2], nil,
+		{ view(w + Vector3.new(34, 8, 26), w + Vector3.new(0, 14, 0)), view(w + Vector3.new(26, 5, 18), w + Vector3.new(0, 16, 0)), 3.5, L[2], nil,
 			function(u)
 				-- the light stutters, then goes out, and the world darkens
 				if col then
@@ -61,15 +61,15 @@ function SCENES.waking()
 				cc.Brightness = -0.15 * math.clamp((u - 0.6) / 0.3, 0, 1)
 				cc.Saturation = -0.3 * math.clamp((u - 0.6) / 0.3, 0, 1)
 			end },
-		{ view(camp + Vector3.new(14, 4, 18), camp + Vector3.new(0, 3, 0)), view(camp + Vector3.new(9, 3, 12), camp + Vector3.new(0, 4, 0)), 5, L[3] },
-		{ view(t + Vector3.new(70, 12, 80), t + Vector3.new(0, 50, 0)), view(t + Vector3.new(44, 6, 50), t + Vector3.new(0, 70, 0)), 6, L[4],
+		{ view(camp + Vector3.new(14, 6, 18), camp + Vector3.new(0, 3, 0)), view(camp + Vector3.new(9, 3, 12), camp + Vector3.new(0, 4, 0)), 3.4, L[3] },
+		{ view(t + Vector3.new(70, 12, 80), t + Vector3.new(0, 50, 0)), view(t + Vector3.new(44, 14, 61), t + Vector3.new(0, 43, 0)), 3.8, L[4],
 			function()
 				if col then
 					col:Destroy()
 				end
 				TweenService:Create(cc, TweenInfo.new(3), { Brightness = 0, Saturation = 0 }):Play()
 			end },
-		{ "eyes", nil, 5, L[5] },
+		{ "eyes", nil, 3, L[5] },
 		cleanup = function()
 			if col then
 				col:Destroy()
@@ -91,7 +91,9 @@ function SCENES.kingDone()
 	local L = Config.Story[3].intro
 	return {
 		{ view(h + Vector3.new(40, 10, 40), h), view(h + Vector3.new(60, 100, 60), h), 6, L[1] },
-		{ view(P.wards[2] + Vector3.new(40, 40, 40), P.wards[2]), view(P.wards[2] + Vector3.new(20, 14, 20), P.wards[2] + Vector3.new(0, 6, 0)), 6, L[2] },
+		{ view(P.tower + Vector3.new(80, 95, 90), P.tower), view(P.tower + Vector3.new(65, 88, 70), P.tower), 4.5, L[2] },
+		{ view(P.wards[2] + Vector3.new(40, 40, 40), P.wards[2]), view(P.wards[2] + Vector3.new(20, 14, 20), P.wards[2] + Vector3.new(0, 6, 0)), 6, L[3] },
+		{ view(P.stones + Vector3.new(35, 21, 36), P.stones), view(P.stones + Vector3.new(27, 18, 32), P.stones), 4.5, L[4] },
 	}
 end
 function SCENES.ending()

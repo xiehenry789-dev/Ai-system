@@ -53,6 +53,8 @@ HUD.build()
 local minimap = Minimap.build(HUD.play, HUD.new)
 Perf.start(HUD)
 Biomes.start(HUD)
+require(Modules:WaitForChild("Soundscape")).start()
+require(Modules:WaitForChild("Wilds")).start()
 WorldMap.start(HUD)
 Movement.start()
 Viewmodel.start()
@@ -132,6 +134,7 @@ local Trials = require(Modules:WaitForChild("Trials"))
 Trials.start(HUD, Movement, canAct)
 Prompts.start(HUD, canAct)
 require(Modules:WaitForChild("Guide")).start(HUD, minimap)
+require(Modules:WaitForChild("Starlight")).start(Viewmodel, canAct)
 require(Modules:WaitForChild("Layout")).start(HUD, minimap, Movement, Trials)
 
 local function slotSpell(k)
@@ -286,23 +289,18 @@ RunService:BindToRenderStep("WizardCursor", Enum.RenderPriority.Last.Value, func
 	end
 end)
 Weather.start()
-Remotes.Waypoint.OnClientEvent:Connect(function(pos, label)
-	Weather.setWaypoint(pos, label)
+Remotes.Waypoint.OnClientEvent:Connect(function(pos, label, viaRealm)
+	Weather.setWaypoint(pos, label, viaRealm)
 	HUD.message("Waypoint: " .. label, C(255, 214, 140))
 end)
-ReplicatedStorage:GetAttributeChangedSignal("RiftWave"):Connect(function()
-	local w = ReplicatedStorage:GetAttribute("RiftWave") or 0
-	HUD.rift.Text = w > 0 and ("The Rift · Wave " .. w) or ""
-end)
-
 local feedback = HUD.new("TextLabel", { Visible = false, ZIndex = 60, BackgroundColor3 = C(15, 35, 41),
 	BackgroundTransparency = 0.04, BorderSizePixel = 0, Font = Enum.Font.GothamBold, TextSize = 15, TextWrapped = true,
 	Size = UDim2.new(0.82, 0, 0, 52), AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0.08), Text = "" }, HUD.gui)
 HUD.new("UICorner", { CornerRadius = UDim.new(0, 11) }, feedback)
 HUD.new("UISizeConstraint", { MaxSize = Vector2.new(548, 70) }, feedback)
 local recentAction = 0
-Grimoire.start(HUD, function(action, i)
-	local success, ok, msg = pcall(function() return Remotes.BookAction:InvokeServer(action, i) end)
+Grimoire.start(HUD, function(action, i, slot)
+	local success, ok, msg = pcall(function() return Remotes.BookAction:InvokeServer(action, i, slot) end)
 	if not success then msg, ok = "The book is busy. Try again.", false end
 	if msg then
 		local color = ok and C(235, 220, 180) or C(250, 164, 132)
@@ -372,7 +370,7 @@ local function cast(screenPos, isTouch)
 	end
 	lastCast[idx] = now
 	local spell = Book.Spells[idx]
-	Viewmodel.cast()
+	Viewmodel.cast(idx)
 	SpellFX.muzzle(Viewmodel.tip(), spell.color)
 	Movement.kick(Book.Forms[spell.form] == "Rune")
 	if spell.form == "empower" and spell.school == "wind" then
@@ -612,10 +610,10 @@ UserInputService.InputBegan:Connect(function(input, processed)
 end)
 
 -- ── the story ──
-Remotes.Story.OnClientEvent:Connect(function(chapter, event)
+Remotes.Story.OnClientEvent:Connect(function(chapter, event, serial)
 	openOnly(nil)
 	Cutscene.play(event, function()
-		RemoteFolder.Act:FireServer("sceneDone")
+		RemoteFolder.Act:FireServer("sceneDone", serial)
 		local c = Config.Story[chapter]
 		if c and event ~= "ending" then
 			HUD.showBanner(HUD.banner, c.title, C(235, 196, 110))
