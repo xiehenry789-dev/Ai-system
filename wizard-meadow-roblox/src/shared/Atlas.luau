@@ -65,6 +65,18 @@ local function site(ri,zone,pos,kind,name)
 	return s
 end
 local radii={1750,2460,2010,2220,1890,2340,4540,4120,4620,4310,4430,4590}
+-- How strong the mainland's creatures are at a point: the farther from the meadow, the deadlier.
+-- It picks up where the meadow leaves off (its camps run to 21, the Hollow King about 29), reaches
+-- the 30s around the inner market towns, the 50s and 60s at the outer ones and 70 on the coast.
+-- nil inside the meadow, which keeps its own levels.
+A.MAINLAND_LEVELS={14,70}
+function A.levelAt(x,z)
+	local r=math.sqrt(x*x+z*z)
+	if r<890 then return nil end
+	local t=math.clamp((r-890)/(5900-890),0,1)^0.9
+	local lo,hi=A.MAINLAND_LEVELS[1],A.MAINLAND_LEVELS[2]
+	return math.floor(lo+(hi-lo)*t+0.5)
+end
 for i,zone in ipairs(zones) do
 	local angle=((i-1)%6 + (i>6 and 0.35 or 0))*math.pi/3
 	local p=polar(radii[i],angle)
@@ -84,7 +96,8 @@ for i,zone in ipairs(zones) do
 		local q=p+polar(355,angle+(j==1 and 1 or -1)*1.14)
 		local s=site(1,i,q,"Camp",zone[2]..(j==1 and " Scouts" or " Raiders"))
 		s.enemy=pools[i]
-		s.level=(i<=6 and 3+i*2 or 18+(i-7)*3)+j
+		-- the raiders are a little tougher than the scouts
+		s.level=A.levelAt(q.X,q.Z)+(j-1)*2
 		table.insert(A.camps,s)
 	end
 end

@@ -11,6 +11,7 @@ local Net = require(script.Parent.Net)
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
 local Models = require(ReplicatedStorage.Shared:WaitForChild("Models"))
 local Ground = require(ReplicatedStorage.Shared:WaitForChild("Ground"))
+local Atlas = require(ReplicatedStorage.Shared:WaitForChild("Atlas"))
 local Levels = require(ReplicatedStorage.Shared:WaitForChild("Levels"))
 
 local Enemies = { all = {}, onKilled = nil, onCampCleared = nil, onGuardianDefeated = nil }
@@ -97,7 +98,7 @@ function Enemies.spawn(kind, pos, home, guardian, level, variant)
 	local cfg = variant or guardian or Config.Enemies[kind]
 	if not level then
 		local ri = Ground.realmAt(pos.X, pos.Z) or 1
-		level = Levels.inBand(ri, 0.3)
+		level = (ri == 1 and Atlas.levelAt(pos.X, pos.Z)) or Levels.inBand(ri, 0.3)
 	end
 	level = math.clamp(math.floor(level), 1, 1200)
 	local mul = Levels.power(level)

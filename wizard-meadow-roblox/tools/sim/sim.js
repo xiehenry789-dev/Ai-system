@@ -414,6 +414,7 @@ class Sim {
     M('InputHoldEnd', F(() => []));
     M('BindToClose', F(() => []));
     M('CreateHumanoidModelFromDescription', F((I, a) => { if (!a[1] || a[1].cls !== 'HumanoidDescription') throw I.err('CreateHumanoidModelFromDescription: HumanoidDescription expected'); if (!(a[2] instanceof EnumItem) || a[2].en !== 'HumanoidRigType') throw I.err('CreateHumanoidModelFromDescription: rig type expected'); return [sim.rig(I)]; }));
+    M('CreateHumanoidModelFromDescriptionAsync', F((I, a) => { if (!a[1] || a[1].cls !== 'HumanoidDescription') throw I.err('CreateHumanoidModelFromDescriptionAsync: HumanoidDescription expected'); return [sim.rig(I)]; }));
     M('Connect', F(() => []));
     // readers
     const rd = sim.readers, wr = sim.writers;

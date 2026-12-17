@@ -30,7 +30,7 @@ function X.build(id,folder)
 	local v,d=A.vaults[id],D[id]
 	local color=A.zones[v.site.zone][5]
 	local center=G.at(v.site.pos)
-	local level=v.site.realm==1 and 4+id*2 or L.inBand(v.site.realm,id%2==1 and 0.18 or 0.55)
+	local level=v.site.realm==1 and A.levelAt(v.site.pos.X,v.site.pos.Z)+3 or L.inBand(v.site.realm,id%2==1 and 0.18 or 0.55)
 	local run={foes={},wave=0,ready=0,center=center,level=level}
 	X.runs[id]=run
 	local function block(pos,w,h,b,col,mat)
