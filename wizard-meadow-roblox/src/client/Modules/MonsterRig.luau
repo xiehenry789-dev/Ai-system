@@ -10,6 +10,9 @@
 --   flying: hovering, banking into turns, wings beating faster when moving
 --   dying: legs buckle, it keels over, sinks and fades
 --   appearing: it fades in and rises up
+--   people: shifting their weight while they stand, talking with their hands when spoken to,
+--     and a wave when you walk up to them
+-- Every part of every rig is moved in one batch each frame (BulkMoveTo).
 local RunService = game:GetService("RunService")
 local Perf = require(script.Parent:WaitForChild("Perf"))
 
@@ -54,6 +57,9 @@ function MonsterRig.add(marker, def, built, scale)
 		r.root = model:FindFirstChild("HumanoidRootPart")
 		r.hum = model:FindFirstChildOfClass("Humanoid")
 		byModel[model] = r
+		model:GetAttributeChangedSignal("TalkN"):Connect(function()
+			r.talkT = os.clock()
+		end)
 		model:GetAttributeChangedSignal("ActN"):Connect(function()
 			r.act = model:GetAttribute("Act")
 			r.actT = os.clock()
@@ -140,6 +146,20 @@ local function pose(r, word, i, side, mv, t, ph, st)
 		local s = word == "armL" and -1 or 1
 		local a = s * math.sin(ph) * (0.35 + 0.3 * mv) * mv + math.sin(t * 1.7 + (word == "armL" and 0 or 1)) * 0.04
 		local z = s * (0.08 + (r.person and 0.04 or 0))
+		if r.person and st.wave > 0 and word == "armR" then
+			-- the right hand up, waving side to side
+			return Vector3.new(-2.7 * st.wave, 0, (0.25 + math.sin(t * 10) * 0.4) * st.wave)
+		elseif r.person and st.talk > 0 then
+			-- talking with their hands: forearms out, beating time with what they say
+			local g = st.talk * (1 - mv)
+			if word == "armR" then
+				a = a + (-0.75 + math.sin(t * 3.4) * 0.35 + math.sin(t * 7.1) * 0.08) * g
+				z = z + 0.18 * g
+			else
+				a = a + (-0.35 + math.sin(t * 2.5 + 1.3) * 0.22) * g
+				z = z - 0.12 * g
+			end
+		end
 		if wind > 0 then
 			-- raised high (both for a slam, the right one for a strike, drawn back for a shot)
 			if st.windKind == "slam" or st.windKind == "special" then
@@ -219,8 +239,10 @@ local function pose(r, word, i, side, mv, t, ph, st)
 	return Vector3.zero
 end
 
+local batchParts, batchCFs, batchN = {}, {}, 0
 RunService.RenderStepped:Connect(function(dt)
 	local now = os.clock()
+	batchN = 0
 	local camPos = camera.CFrame.Position
 	local ease = 1 - math.exp(-dt * 16)
 	for marker, r in pairs(rigs) do
@@ -229,6 +251,12 @@ RunService.RenderStepped:Connect(function(dt)
 		else
 			MonsterRig.step(r, marker, now, dt, camPos, ease)
 		end
+	end
+	for i = batchN + 1, #batchParts do
+		batchParts[i], batchCFs[i] = nil, nil
+	end
+	if batchN > 0 then
+		workspace:BulkMoveTo(batchParts, batchCFs, Enum.BulkMoveMode.FireCFrameChanged)
 	end
 end)
 
@@ -256,7 +284,26 @@ function MonsterRig.step(r, marker, now, dt, camPos, ease)
 		if r.def.signature then ph=ph*r.def.stride end
 		-- the state: winding up, attacking, hit, dying
 		local at = now - r.actT
-		local st = { act = nil, k = 0, wind = 0, windKind = nil, dying = 0 }
+		local st = { act = nil, k = 0, wind = 0, windKind = nil, dying = 0, talk = 0, wave = 0 }
+		if r.person then
+			-- talking for a few seconds after each line, easing in and out
+			local since = now - (r.talkT or -100)
+			if since < 4.5 then
+				st.talk = math.clamp(since / 0.3, 0, 1) * math.clamp((4.5 - since) / 0.6, 0, 1)
+			end
+			-- a wave when you come up to them, now and then
+			local mine = game:GetService("Players").LocalPlayer.Character
+			local myRoot = mine and mine:FindFirstChild("HumanoidRootPart")
+			local me = myRoot and myRoot.Position or camPos
+			if r.root and mv < 0.1 and st.talk == 0 and now > (r.waveNext or 0) and (r.root.Position - me).Magnitude < 22 then
+				r.waveNext = now + 30 + math.random() * 30
+				r.waveT = now
+			end
+			local w = now - (r.waveT or -100)
+			if w < 1.8 then
+				st.wave = math.clamp(w / 0.3, 0, 1) * math.clamp((1.8 - w) / 0.4, 0, 1)
+			end
+		end
 		if r.act == "wind" and at < r.windT + 0.05 then
 			st.wind = easeOut(at / math.max(0.15, r.windT * 0.8))
 			st.windKind = r.model and r.model:GetAttribute("WindKind") or "strike"
@@ -287,6 +334,11 @@ function MonsterRig.step(r, marker, now, dt, camPos, ease)
 			local hover = r.flyer and math.sin(t * 2.6) * 0.5 * r.scale or 0
 			local lean = 0.12 * mv
 			local roll = math.sin(ph) * 0.045 * mv + (r.flyer and r.bank or 0)
+			if r.person then
+				-- standing about: weight from one foot to the other; a nod while talking
+				roll = roll + math.sin(t * 0.55) * 0.03 * (1 - mv)
+				lean = lean + math.sin(t * 4.2) * 0.035 * st.talk + 0.05 * st.wave
+			end
 			if st.wind > 0 then
 				lean = lean - 0.22 * st.wind
 			elseif st.act == "lunge" then
@@ -338,7 +390,8 @@ function MonsterRig.step(r, marker, now, dt, camPos, ease)
 			local list = r.built[p.name]
 			if list then
 				for _, m in ipairs(list) do
-					m.part.CFrame = cf * m.offset
+					batchN = batchN + 1
+					batchParts[batchN], batchCFs[batchN] = m.part, cf * m.offset
 					if m.part.Transparency ~= fade then
 						m.part.Transparency = fade
 					end

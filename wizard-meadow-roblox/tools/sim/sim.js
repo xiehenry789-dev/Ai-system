@@ -303,6 +303,7 @@ class Sim {
       return [sim.raycast(a[1], a[2], a[3], I)];
     }));
     M(['Spherecast', 'Blockcast', 'Shapecast'], F(() => []));
+    M('BulkMoveTo', F((I, a) => { const ps = a[1], cs = a[2]; if (!(ps instanceof LuaTable) || !(cs instanceof LuaTable)) throw I.err('BulkMoveTo: tables of parts and CFrames expected'); const n = ps.length(); if (cs.length() !== n) throw I.err('BulkMoveTo: the two tables must be the same length'); for (let i = 1; i <= n; i++) { const p = ps.get(i), c = cs.get(i); if (!p || !p.cls || !isA(p.cls, 'BasePart')) throw I.err('BulkMoveTo: entry ' + i + ' is not a BasePart'); if (!(c instanceof T.CF)) throw I.err('BulkMoveTo: entry ' + i + ' is not a CFrame'); p.newindex('CFrame', c, I); } return []; }));
     M(['GetPartBoundsInRadius', 'GetPartBoundsInBox', 'GetPartsInPart'], F((I, a) => {
       if (a[0].cls !== 'Workspace') throw I.err('wrong self');
       if (a[3] !== undefined && !(a[3] instanceof Struct && a[3].typeName === 'OverlapParams')) throw I.err('Unable to cast to OverlapParams');

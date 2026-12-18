@@ -84,6 +84,10 @@ function NPC.make(pos, name, look)
 end
 
 local function say(p, player, text)
+	-- the client sees this and has them talk with their hands
+	if p.model and p.model.Parent then
+		p.model:SetAttribute("TalkN", (p.model:GetAttribute("TalkN") or 0) + 1)
+	end
 	if p.head then
 		Net.bubble(player, p.head, text)
 	end
@@ -223,6 +227,7 @@ function NPC.standing(pos, faceTo, name, look, action, onTalk)
 		local root = Util.alive(player)
 		if not root or not p.root.Parent or (root.Position - p.root.Position).Magnitude > 13 then return end
 		face(p, player)
+		p.model:SetAttribute("TalkN", (p.model:GetAttribute("TalkN") or 0) + 1)
 		onTalk(player, p)
 	end)
 	return p

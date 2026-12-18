@@ -33,6 +33,7 @@ rayParams.FilterDescendantsInstances = { workspace.Terrain }
 rayParams.IgnoreWater = false
 
 -- how thick each region's wild growth is: trees per tile at most, and the share that are trees
+local SWAY = { pine = 0.8, palm = 1.7, oak = 1, acacia = 0.7, willow = 1.3, cap = 0.25, spire = 0, mesa = 0 }
 local DENSITY = {
 	[1] = { 22, 0.85 }, -- Silverpine: deep pine wood
 	[2] = { 12, 0.55 }, -- Sunpetal Downs: open meadow, scattered oaks
@@ -268,8 +269,50 @@ local function settle(t, s)
 	local rng = Random.new(s.seed)
 	-- sink the foot a little so nothing floats on a slope
 	local base = CF(hit.Position - V(0, 0.6 + (1 - hit.Normal.Y) * 8, 0)) * rot(0, rng:NextNumber(0, TAU), 0)
+	local first = #t.parts + 1
 	plan(t.parts, s.region, base, rng)
+	-- how much it bends in the wind: palms most, mushrooms barely, rock not at all
+	local kind = A.zones[s.region][6]
+	local bend = SWAY[kind] or 1
+	if bend > 0 and #t.parts >= first then
+		table.insert(t.trees, { base = base, inv = base:Inverse(), from = first, to = #t.parts, bend = bend, phase = (s.x * 0.13 + s.z * 0.07) % TAU })
+	end
 	return true
+end
+
+-- ── the wind ──
+-- Leaves and fronds (never the solid trunks) lean from the tree's foot, in gusts, near the camera.
+local swayParts, swayCFs = {}, {}
+local function sway(now, cam)
+	local reach = 150
+	local gust = 0.55 + 0.45 * math.sin(now * 0.31) * math.sin(now * 0.19 + 2)
+	local n = 0
+	for _, t in pairs(tiles) do
+		for _, tree in ipairs(t.trees) do
+			local d = tree.base.Position - cam
+			if d.X * d.X + d.Z * d.Z < reach * reach then
+				local ph = tree.phase
+				local ax = (math.sin(now * 1.1 + ph) * 0.016 + math.sin(now * 2.9 + ph * 1.7) * 0.005) * tree.bend * gust
+				local az = (math.cos(now * 0.9 + ph) * 0.012 + math.sin(now * 3.3 + ph) * 0.004) * tree.bend * gust
+				local lean = tree.base * CFrame.Angles(ax, 0, az)
+				for k = tree.from, tree.to do
+					local p = t.parts[k]
+					local part = p[7]
+					if part and not p[6] then
+						p[8] = p[8] or tree.inv * p[3]
+						n = n + 1
+						swayParts[n], swayCFs[n] = part, lean * p[8]
+					end
+				end
+			end
+		end
+	end
+	for i = n + 1, #swayParts do
+		swayParts[i], swayCFs[i] = nil, nil
+	end
+	if n > 0 then
+		workspace:BulkMoveTo(swayParts, swayCFs, Enum.BulkMoveMode.FireCFrameChanged)
+	end
 end
 
 local function make(t, p)
@@ -293,6 +336,7 @@ local function make(t, p)
 	part.CastShadow = not Perf.low
 	part.TopSurface, part.BottomSurface = Enum.SurfaceType.Smooth, Enum.SurfaceType.Smooth
 	part.Parent = t.folder
+	p[7] = part
 end
 
 -- spend this frame's budget on the nearest unfinished tiles
@@ -367,7 +411,7 @@ function Wilds.start()
 							local f = Instance.new("Folder")
 							f.Name = i .. "," .. j
 							f.Parent = root
-							tiles[key] = { i = i, j = j, folder = f, parts = {}, k = 1, n = 1, wait = 0, done = false }
+							tiles[key] = { i = i, j = j, folder = f, parts = {}, trees = {}, k = 1, n = 1, wait = 0, done = false }
 						end
 					end
 				end
@@ -375,6 +419,11 @@ function Wilds.start()
 		end
 		if active then
 			work(cx, cz)
+		end
+	end)
+	RunService.RenderStepped:Connect(function()
+		if not Perf.low and next(tiles) then
+			sway(os.clock(), workspace.CurrentCamera.CFrame.Position)
 		end
 	end)
 end
