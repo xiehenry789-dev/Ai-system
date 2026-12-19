@@ -129,6 +129,7 @@ Config.Enemies.king.gold = { 80, 120 }
 -- Wardens of the story, each holding a ward stone dark; the rest are there to be found.
 local SUPPORTED = { charge = true, nova = true, rain = true, pools = true, summon = true }
 Config.Guardians = {}
+local BossRigs = require(script.Parent:WaitForChild("Models")).Rigs
 for _, id in ipairs({ "rimefang", "mothermire", "bonetyrant", "pyraxis", "sekhmara", "prismwarden", "kharr", "thornwood", "stormbeak", "ashmaw", "kragmaw", "sporemother" }) do
 	local g = guard(id)
 	if g then
@@ -143,7 +144,8 @@ for _, id in ipairs({ "rimefang", "mothermire", "bonetyrant", "pyraxis", "sekhma
 			table.insert(adds, Config.kindOf(m))
 		end
 		table.insert(Config.Guardians, {
-			id = g.id, name = g.name, title = g.title, mesh = base and base.mesh or "golem", scale = g.scale, ward = #Config.Guardians < 3 and #Config.Guardians + 1 or nil,
+			-- the guardian's own model where it has one, else its kind's
+			id = g.id, name = g.name, title = g.title, mesh = (BossRigs and BossRigs["g_" .. g.id]) and ("g_" .. g.id) or (base and base.mesh or "golem"), scale = (BossRigs and BossRigs["g_" .. g.id]) and 1 or g.scale, ward = #Config.Guardians < 3 and #Config.Guardians + 1 or nil,
 			hp = 900 + g.lv * 60, damage = 12 + g.lv, speed = base and math.min(20, base.speed * 0.9) or 12, abilities = abilities, adds = adds, color = g.color,
 			pos = g.pos, level = Levels.inBand(Ground.realmAt(g.pos.X, g.pos.Z) or 1, 1), weak = g.weak,
 		})

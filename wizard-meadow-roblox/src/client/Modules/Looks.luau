@@ -373,7 +373,8 @@ local function place(marker)
 	local group, name = string.match(spec, "^(%w+)/(.+)$")
 	local token = {}
 	live[marker] = token
-	if group=="Monsters" and marker.Parent and marker.Parent:GetAttribute("Signature") then
+	-- a monster with no designed model of its own gets one generated from its signature
+	if group=="Monsters" and marker.Parent and marker.Parent:GetAttribute("Signature") and not (Models.Rigs and Models.Rigs[name]) then
 		local def,built=Bestiary.make(marker.Parent,folder)
 		MonsterRig.add(marker,def,built,1)
 		live[marker]=true

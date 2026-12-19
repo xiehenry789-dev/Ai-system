@@ -34,6 +34,108 @@ local function easeOut(x)
 	return 1 - (1 - x) ^ 3
 end
 
+-- ── a designed monster's finishing touches ──
+-- Its own colours, nudged a little per individual so a pack aren't clones; the glow it strikes
+-- with; and for bosses and guardians a slowly turning circle of runes at their feet, a light, and
+-- motes rising round them.
+local function glowOf(built, fallback)
+	local best, bv = nil, 0
+	for _, list in pairs(built) do
+		for _, m in ipairs(list) do
+			local p = m.part
+			if p.Material == Enum.Material.Neon then
+				local _, sat, v = p.Color:ToHSV()
+				if v + sat > bv then
+					best, bv = p.Color, v + sat
+				end
+			end
+		end
+	end
+	return best or fallback
+end
+
+local function auraParts(r, color, size)
+	local f = Instance.new("Folder")
+	f.Name = "BossAura"
+	f.Parent = workspace
+	local function piece(props)
+		local p = Instance.new("Part")
+		p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = true, false, false, false, false
+		p.Material = Enum.Material.Neon
+		p.Color = color
+		for k, v in pairs(props) do
+			p[k] = v
+		end
+		p.Parent = f
+		return p
+	end
+	local radius = math.clamp(math.max(size.X, size.Z) * 0.75, 3.5, 16)
+	local list = {}
+	-- the circle: a faint disc, a ring of runes and an inner ring turning the other way
+	local disc = piece({ Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.06, radius * 2, radius * 2), Transparency = 0.82 })
+	table.insert(list, { part = disc, off = CFrame.Angles(0, 0, math.pi / 2), spin = 0, alpha = 0.82 })
+	local n = 12
+	for i = 1, n do
+		local a = i * math.pi * 2 / n
+		local rune = piece({ Size = Vector3.new(radius * 0.22, 0.08, radius * (i % 3 == 0 and 0.12 or 0.06)), Transparency = 0.25 })
+		table.insert(list, { part = rune, off = CFrame.Angles(0, a, 0) * CFrame.new(0, 0, radius * 0.9) * CFrame.Angles(0, i % 2 * 0.6, 0), spin = 0.5, alpha = 0.25 })
+	end
+	for i = 1, 6 do
+		local a = i * math.pi / 3
+		local tick = piece({ Size = Vector3.new(0.12, 0.08, radius * 0.4), Transparency = 0.4 })
+		table.insert(list, { part = tick, off = CFrame.Angles(0, a, 0) * CFrame.new(0, 0, radius * 0.5), spin = -0.8, alpha = 0.4 })
+	end
+	-- light and rising motes, from the middle of the circle
+	local light = Instance.new("PointLight")
+	light.Color = color
+	light.Range = radius * 3
+	light.Brightness = 1.4
+	light.Shadows = false
+	light.Parent = disc
+	if not Perf.low then
+		local motes = Instance.new("ParticleEmitter")
+		motes.Color = ColorSequence.new(color, Color3.new(1, 1, 1))
+		motes.LightEmission = 1
+		motes.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.35), NumberSequenceKeypoint.new(1, 0) })
+		motes.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.2), NumberSequenceKeypoint.new(1, 1) })
+		motes.Lifetime = NumberRange.new(1.6, 2.6)
+		motes.Speed = NumberRange.new(2, 4)
+		motes.SpreadAngle = Vector2.new(12, 12)
+		motes.Rate = 10 + radius
+		motes.Shape = Enum.ParticleEmitterShape.Cylinder
+		motes.ShapeStyle = Enum.ParticleEmitterShapeStyle.Volume
+		motes.EmissionDirection = Enum.NormalId.Right -- the disc's X axis points up
+		motes.Parent = disc
+	end
+	return { folder = f, list = list, light = light }
+end
+
+local function dress(r, model, sig)
+	local elite = model:GetAttribute("Elite")
+	local size = model:GetAttribute("BodySize") or Vector3.new(4, 4, 4)
+	-- a pack member's own shade: the hue a touch warmer or cooler, a touch lighter or darker
+	local dh = ((sig * 37) % 101 / 100 - 0.5) * 0.04
+	local dv = ((sig * 53) % 97 / 96 - 0.5) * 0.16
+	r.colors = {}
+	for _, list in pairs(r.built) do
+		for _, m in ipairs(list) do
+			local p = m.part
+			if p:IsA("Part") or p:IsA("WedgePart") or p:IsA("CornerWedgePart") then
+				if p.Material ~= Enum.Material.Neon and not elite then
+					local h, sat, v = p.Color:ToHSV()
+					p.Color = Color3.fromHSV((h + dh) % 1, sat, math.clamp(v * (1 + dv), 0, 1))
+				end
+				r.colors[p] = p.Color
+			end
+		end
+	end
+	local glow = glowOf(r.built, model:GetAttribute("HideColor") or Color3.fromRGB(255, 200, 120))
+	r.fx = { signature = sig, glow = glow, h = size.Y }
+	if elite then
+		r.aura = auraParts(r, glow, size)
+	end
+end
+
 function MonsterRig.add(marker, def, built, scale)
 	local model = marker.Parent
 	local r = { marker = marker, def = def, built = built, scale = scale, phase = math.random() * 6, hitT = -10, actT = -10, act = nil, windT = 0.5, model = model,
@@ -60,11 +162,16 @@ function MonsterRig.add(marker, def, built, scale)
 		model:GetAttributeChangedSignal("TalkN"):Connect(function()
 			r.talkT = os.clock()
 		end)
+		local sig = model:GetAttribute("Signature")
+		if sig and not def.signature and not r.person then
+			dress(r, model, sig)
+		end
 		model:GetAttributeChangedSignal("ActN"):Connect(function()
 			r.act = model:GetAttribute("Act")
 			r.actT = os.clock()
-			if def.signature and r.act~="wind" and r.root and (camera.CFrame.Position-r.root.Position).Magnitude<175 then
-				Audio.play(r.act=="special" and "special" or "attack",def.signature,r.root.Position,model:GetAttribute("Elite"))
+			local n = def.signature or sig
+			if n and r.act~="wind" and r.root and (camera.CFrame.Position-r.root.Position).Magnitude<175 then
+				Audio.play(r.act=="special" and "special" or "attack",n,r.root.Position,model:GetAttribute("Elite"))
 				Bestiary.flash(r,Perf.low)
 			end
 			r.windT = model:GetAttribute("WindT") or 0.5
@@ -86,6 +193,10 @@ function MonsterRig.remove(marker)
 		return
 	end
 	rigs[marker] = nil
+	if r.aura then
+		r.aura.folder:Destroy()
+		r.aura = nil
+	end
 	if r.model then
 		byModel[r.model] = nil
 	end
@@ -102,6 +213,21 @@ function MonsterRig.hit(model, from)
 	if r then
 		r.hitT = os.clock()
 		r.hitFrom = from
+		-- a white flash where it was struck
+		if r.colors and not r.flashing then
+			r.flashing = true
+			for p, c in pairs(r.colors) do
+				p.Color = c:Lerp(Color3.new(1, 1, 1), 0.6)
+			end
+			task.delay(0.09, function()
+				for p, c in pairs(r.colors) do
+					if p.Parent then
+						p.Color = c
+					end
+				end
+				r.flashing = false
+			end)
+		end
 	end
 end
 
@@ -397,6 +523,21 @@ function MonsterRig.step(r, marker, now, dt, camPos, ease)
 					end
 				end
 			end
+		end
+		-- the boss's circle of runes, flat on the ground under it, turning
+		if r.aura then
+			local feet = CFrame.new(base.Position + Vector3.new(0, 0.12, 0))
+			local pulse = 0.5 + 0.5 * math.sin(now * 2.2 + r.seed)
+			for _, a in ipairs(r.aura.list) do
+				batchN = batchN + 1
+				batchParts[batchN], batchCFs[batchN] = a.part, feet * CFrame.Angles(0, now * a.spin, 0) * a.off
+				local tr = a.alpha + (1 - a.alpha) * fade
+				if a.spin == 0 then
+					tr = tr + (1 - tr) * 0.25 * pulse
+				end
+				a.part.Transparency = tr
+			end
+			r.aura.light.Brightness = (1 - fade) * (1.1 + 0.5 * pulse)
 		end
 	end
 end

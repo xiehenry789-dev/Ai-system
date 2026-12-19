@@ -140,7 +140,8 @@ function B.motion(def,t,ph,mv,st)
 end
 
 function B.flash(r,low)
-	local d=r.def
+	local d=r.def.signature and r.def or r.fx
+	if not d then return end
 	local n=d.signature
 	local cf=r.root.CFrame
 	local count=low and 4 or 9
