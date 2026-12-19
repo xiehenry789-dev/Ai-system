@@ -225,9 +225,11 @@ local function shapeParts(sh, scale, hint)
 		-- a cone as three stacked rings narrowing to the tip
 		local h, d = size.Y, (size.X + size.Z) / 2
 		local up = dir >= 0 and 1 or -1
-		for i = 0, 2 do
-			local y = (-h / 2 + h * (i + 0.5) / 3) * up
-			cyl(h / 3 + 0.02, d * (1 - i / 3) * 0.95, cf * CFrame.new(0, y, 0))
+		-- small cones (claws, crown points, spikes) get two rings: nobody can see the third
+		local n = (h < 0.9 and d < 0.6) and 2 or 3
+		for i = 0, n - 1 do
+			local y = (-h / 2 + h * (i + 0.5) / n) * up
+			cyl(h / n + 0.02, d * (1 - i / n) * 0.95, cf * CFrame.new(0, y, 0))
 		end
 	elseif kind == "wedge" then
 		-- half of a flat triangle (wing skin): two wedges make any triangle
@@ -235,10 +237,12 @@ local function shapeParts(sh, scale, hint)
 	elseif kind == "gem" then
 		make({ Size = size * 0.62 }, cf * CFrame.Angles(math.pi / 4, 0, math.pi / 4))
 	elseif kind == "ring" then
+		-- a ring of boxes round the edge; small rings get fewer, longer boxes
 		local r = size.X / 2
-		for i = 0, 9 do
-			local a = i / 10 * math.pi * 2
-			make({ Size = Vector3.new(math.max(size.Y, 0.05), math.max(size.Y, 0.05), r * 0.66) }, cf * CFrame.new(math.cos(a) * r, 0, math.sin(a) * r) * CFrame.Angles(0, -a, 0))
+		local n = r < 1.2 and 7 or 10
+		for i = 0, n - 1 do
+			local a = i / n * math.pi * 2
+			make({ Size = Vector3.new(math.max(size.Y, 0.05), math.max(size.Y, 0.05), r * 6.6 / n) }, cf * CFrame.new(math.cos(a) * r, 0, math.sin(a) * r) * CFrame.Angles(0, -a, 0))
 		end
 	end
 	return out
