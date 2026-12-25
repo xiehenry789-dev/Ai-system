@@ -1,0 +1,4 @@
+1 ICON "snow.ico"
+101 RCDATA "day.png"
+102 RCDATA "night.png"
+1 24 "app.manifest"
