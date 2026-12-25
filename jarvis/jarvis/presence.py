@@ -444,6 +444,8 @@ class Orb:
         self.menu = tk.Menu(self.win, tearoff=0)
         self.menu.add_command(label="Ask JARVIS…  (" + HOTKEY_TEXT + ")", command=lambda: self.actions["ask"]())
         self.menu.add_command(label="Open JARVIS", command=lambda: self.actions["open"]())
+        if "live" in self.actions:
+            self.menu.add_command(label="Start or end Live mode  (Ctrl+Alt+L)", command=lambda: self.actions["live"]())
         self.menu.add_separator()
         self.watch_var = tk.BooleanVar(value=False)
         self.menu.add_checkbutton(label="Watch & comment", variable=self.watch_var,

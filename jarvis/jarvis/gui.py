@@ -20,10 +20,13 @@ from tkinter.scrolledtext import ScrolledText
 
 from .companion import MAX_DAILY_CAP, MIN_INTERVAL, Companion, ObservationLog
 from . import files as filekit
+from .guard import Guard
+from .live_gui import LIVE_HOTKEY_TEXT, LiveMixin
 from .memory import Memory
 from .skills import output_dir as skill_folder
 from .topbar import WIDTH as BAR_WIDTH, TopBar
 from .robot import Robot
+from .takeover import Takeover
 from .presence import (HOTKEY_TEXT, WATCH, Bubble, Hotkey, Orb, QuickAsk, enable_file_drop,
                        set_capture_excluded, set_start_with_windows, starts_with_windows)
 from .providers import (APP_NAME, DEFAULT_PROVIDER, PROVIDERS, Provider, app_dir, forget_key,
@@ -142,7 +145,7 @@ from .theme import (ACCENT, BG, DIM, FG, GLOW, LINE, PANEL, PANEL_2, TITLE_FONT,
                     draw_reactor, font, style_ttk)
 
 
-class JarvisApp:
+class JarvisApp(LiveMixin):
     def __init__(self, root: tk.Tk, client=None, background: bool = False) -> None:
         self.root = root
         self.reply: list[str] = []  # what JARVIS says during the current task
@@ -173,6 +176,8 @@ class JarvisApp:
             except tk.TclError:
                 pass
 
+        self.takeover = Takeover(on_stop=lambda: self.events.put(("esc_stop",))).start()
+        self.guard = Guard(self._confirm_from_worker)
         self._build_menu()
         self._build_widgets()
         self.status_bar = StatusBar(root)
@@ -182,6 +187,7 @@ class JarvisApp:
         if self.settings.get("orb", True):
             self._make_orb()
         self.hotkey = Hotkey(lambda: self.events.put(("hotkey",)))
+        self.live_hotkey = Hotkey(lambda: self.events.put(("live_hotkey",)), "L")
         if background and self.orb:
             root.withdraw()  # started with Windows: just the orb
         enable_file_drop(root, lambda paths: self.events.put(("files", paths)))
@@ -226,6 +232,7 @@ class JarvisApp:
         settings.add_separator()
         settings.add_command(label="Open log folder", command=lambda: self._open(app_dir()))
         bar.add_cascade(label="Settings", menu=settings)
+        self._build_live_menu(bar)
         watch = tk.Menu(bar, tearoff=0)
         watch.add_command(label="What did you notice today?", command=self.daily_report)
         watch.add_command(label="How often to look…", command=self.watch_settings)
@@ -277,8 +284,10 @@ class JarvisApp:
         tk.Label(titles, text="J.A.R.V.I.S.", fg=FG, bg=BG, font=TITLE_FONT).pack(anchor="w")
         self.status = tk.Label(titles, text="Starting…", fg=DIM, bg=BG, font=font(9))
         self.status.pack(anchor="w")
-        self.new_btn = ttk.Button(top, text="New chat", command=self.new_chat)
+        self.new_btn = ttk.Button(top, text="New chat", width=9, command=self.new_chat)
         self.new_btn.pack(side="right")
+        self.live_btn = ttk.Button(top, text="Go live", width=8, command=self.toggle_live, style="Accent.TButton")
+        self.live_btn.pack(side="right", padx=(0, 8))
         tk.Frame(self.root, bg=LINE, height=1).pack(fill="x", padx=16)
 
         self.log = ScrolledText(
@@ -304,6 +313,8 @@ class JarvisApp:
         self.step_var = tk.BooleanVar(value=True)
         self.hide_var = tk.BooleanVar(value=True)
         self.effort_var = tk.StringVar(value="medium")
+        self.effort = "medium"  # a copy that other threads may read
+        self.effort_var.trace_add("write", lambda *_: setattr(self, "effort", self.effort_var.get()))
         self.watch_var = tk.BooleanVar(value=self.companion.enabled)
         for text, var, cmd in (("Ask before every action", self.step_var, None),
                                ("Hide while working", self.hide_var, None),
@@ -400,10 +411,10 @@ class JarvisApp:
                 self.status.config(text="Needs an API key")
                 return
 
-        ui = UI(say=lambda t: self.events.put(("say", t)),
+        ui = UI(say=self._say_from_worker,
                 note=lambda t: self.events.put(("note", t)),
                 status=lambda t: self.events.put(("status", t)),
-                confirm=self._confirm_from_worker,
+                confirm=self._confirm_tool_from_worker,
                 approve_action=self._approve_from_worker,
                 app_action=self._app_action_from_worker,
                 hand_over=self._hand_over_from_worker)
@@ -417,12 +428,15 @@ class JarvisApp:
             return
         c = self.jarvis.computer
         c.on_target = self._robot_from_worker  # the robot pet walks to each action
+        c.takeover, c.guard = self.takeover, self.guard
         self._write("JARVIS is ready. Tell me what you'd like done on your computer.\n", "name")
         self._write(f"Using {provider.name} ({model_for(provider, self.settings)}).\n", "note")
         if provider.id == "gemini":
             self._write("Free tier: Google may review what you send, including screenshots. "
                         "Close anything private before giving JARVIS a task.\n", "warn")
-        self._write(f"Emergency stop: push the mouse into any screen corner, or press Stop.\n"
+        self._write(f"Talk instead of typing: press Go live, or {LIVE_HOTKEY_TEXT} anywhere.\n"
+                    "Move the mouse to take over from JARVIS. Emergency stop: Esc twice, the mouse "
+                    "in any screen corner, or the Stop button.\n"
                     f"Screen {c.screen_w}×{c.screen_h}.\n\n", "note")
         self.ready_text = f"Ready · {provider.name.split(' –')[0]}"
         self.status.config(text=self.ready_text)
@@ -508,11 +522,25 @@ class JarvisApp:
 
     # -- talking to the worker thread --
 
+    def _say_from_worker(self, text: str) -> None:
+        if self._capture is not None:  # a big task in Live mode: JARVIS tells you the answer itself
+            self._capture.append(text)
+        self.events.put(("say", text))
+
+    def _confirm_tool_from_worker(self, action: str, details: str) -> tuple[bool, str]:
+        """The AI asked first: your yes also covers the click that follows, so guard.py doesn't
+        ask the same thing again."""
+        answer = self._confirm_from_worker(action, details)
+        if answer[0]:
+            self.guard.approved()
+        return answer
+
     def _confirm_from_worker(self, action: str, details: str) -> tuple[bool, str]:
         reply: queue.Queue = queue.Queue()
         self.events.put(("confirm", (action, details), reply))
         answer = reply.get()
         time.sleep(0.5)  # let this window get out of the way before the next action
+        self.takeover.reset()  # you moved the mouse to answer, not to take over
         return answer
 
     def _hand_over_from_worker(self, text: str, details: str) -> tuple[bool, str]:
@@ -520,15 +548,17 @@ class JarvisApp:
         self.events.put(("hand_over", (text, details), reply))
         answer = reply.get()
         time.sleep(0.5)
+        self.takeover.reset()
         return answer
 
     def _approve_from_worker(self, desc: str) -> bool:
-        if not self.step_var.get():
+        if not self.step_var.get() or self.live_on():
             return True
         reply: queue.Queue = queue.Queue()
         self.events.put(("approve", desc, reply))
         answer = reply.get()
         time.sleep(0.5)
+        self.takeover.reset()
         return answer
 
     def _app_action_from_worker(self, name: str, args: dict) -> str:
@@ -566,6 +596,12 @@ class JarvisApp:
                     self.reply.append(item[1])
                 elif kind == "hotkey":
                     self.open_quick_ask()
+                elif kind == "live":
+                    self._live_event(*item[1:])
+                elif kind == "live_hotkey":
+                    self.toggle_live()
+                elif kind == "esc_stop":
+                    self.stop()
                 elif kind == "note":
                     self._write(item[1].rstrip("\n") + "\n", "note")
                 elif kind == "confirm":
@@ -675,7 +711,10 @@ class JarvisApp:
         return "break"
 
     def send(self) -> None:
-        if not self.jarvis or (self.worker and self.worker.is_alive()):
+        if self.live_on() and self.pending:
+            self._write("Files don't work in Live mode yet. End it first, then send them.\n", "warn")
+            return
+        if not self.jarvis or (self._busy() and not self.live_on()):
             return
         text = self.entry.get("1.0", "end").strip()
         if not text and not self.pending:
@@ -690,6 +729,10 @@ class JarvisApp:
     def submit(self, text: str, quick: bool = False, files: list | None = None) -> None:
         """Start a task. quick=True when it came from the orb: the window stays out of the way
         and the answer appears in a bubble."""
+        if self.live_on():
+            self._live_event("heard", text)
+            self.live.send_text(text)
+            return
         if not self.jarvis or self._busy():
             return
         self.quick_task = quick
@@ -707,6 +750,7 @@ class JarvisApp:
         self.last_request = text
         self._write("JARVIS: ", "name")
         self.jarvis.effort = self.effort_var.get()
+        self.takeover.reset()
         self.send_btn.config(state="disabled")
         self.new_btn.config(state="disabled")
         self.stop_btn.config(state="normal")
@@ -786,7 +830,11 @@ class JarvisApp:
         self.entry.focus_set()
 
     def stop(self) -> None:
-        if self.jarvis:
+        if self.live_on():
+            self.jarvis.stop_event.set()  # a big task may be running
+            self.live.stop()
+            return
+        if self.jarvis and self._busy():
             self.jarvis.stop_event.set()
             self.status.config(text="Stopping…")
 
@@ -799,7 +847,7 @@ class JarvisApp:
             self._write("New conversation.\n\n", "note")
 
     def _busy(self) -> bool:
-        return bool(self.worker and self.worker.is_alive())
+        return bool(self.worker and self.worker.is_alive()) or self.live_on()
 
     def _toggle_bar(self) -> None:
         self.settings["status_bar"] = self.bar_var.get()
@@ -1217,20 +1265,20 @@ class JarvisApp:
         if bar:
             self.orb = TopBar(self.root, {
                 "ask": self.ask_quick, "open": self.open_window, "quit": self.quit,
-                "watch": self._watch_from_orb, "hidden": self.bubble.hide,
+                "watch": self._watch_from_orb, "hidden": self.bubble.hide, "live": self.toggle_live,
             }, pos, self._orb_moved)
             self.bubble.below, self.bubble.WIDTH, self.bubble.animate = True, BAR_WIDTH - 140, True
         elif self.desktop_style() == "robot":
             self.orb = Robot(self.root, {
                 "ask": self.open_quick_ask, "open": self.open_window, "quit": self.quit,
-                "watch": self._watch_from_orb, "hidden": self.bubble.hide,
+                "watch": self._watch_from_orb, "hidden": self.bubble.hide, "live": self.toggle_live,
                 "wander": self._robot_wander,
             }, pos, self._orb_moved, wander=self.settings.get("robot_wander", True))
             self.bubble.below, self.bubble.WIDTH, self.bubble.animate = False, Bubble.WIDTH, False
         else:
             self.orb = Orb(self.root, {
                 "ask": self.open_quick_ask, "open": self.open_window, "quit": self.quit,
-                "watch": self._watch_from_orb, "hidden": self.bubble.hide,
+                "watch": self._watch_from_orb, "hidden": self.bubble.hide, "live": self.toggle_live,
             }, pos, self._orb_moved)
             self.bubble.below, self.bubble.WIDTH, self.bubble.animate = False, Bubble.WIDTH, False
         self.orb.set_watching(self.companion.enabled)
@@ -1269,7 +1317,7 @@ class JarvisApp:
         self.root.focus_force()
 
     def open_quick_ask(self) -> None:
-        if self._busy():
+        if self._busy() and not self.live_on():
             if self.orb:
                 self.bubble.show("I'm busy with something. Press Stop in my window to cancel it.",
                                  self.orb.box(), seconds=5)
@@ -1322,6 +1370,10 @@ class JarvisApp:
                     "JARVIS won't start with Windows any more.\n", "note")
 
     def quit(self) -> None:
+        if self.live_on():
+            self.jarvis.stop_event.set()
+            self.live.stop()
+            self.live.thread.join(timeout=2)  # lets go of the microphone
         if self.worker and self.worker.is_alive():
             if not messagebox.askyesno(APP_NAME, "JARVIS is working. Stop and close?", parent=self.root):
                 return

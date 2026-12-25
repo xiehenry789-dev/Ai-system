@@ -52,8 +52,9 @@ today's free limits are used up, and they reset at midnight US Pacific time.
   shares personal information or changes security, privacy or account settings, JARVIS stops and shows
   you the exact action. Only `y` or `yes` approves. Anything else you type is a denial, passed on to JARVIS as a note.
 - **Step-by-step mode.** `--step` asks you before *every* click, key press and typed text.
-- **Emergency stop.** Push the mouse hard into any corner of the screen, or press Ctrl+C. Nothing
-  more runs until you give a new request.
+- **Emergency stop.** Press Esc twice, push the mouse hard into any corner of the screen, or press
+  Ctrl+C in the terminal version (Esc twice works in the Windows app only). Nothing more runs until
+  you give a new request.
 - **Screen content is treated as data.** Instructions on web pages, in emails or pop-ups do not
   override your request. Unexpected dialogs are reported to you, not clicked through.
 - After 60 model requests on one task it pauses. Change this with `--max-steps`.
@@ -88,6 +89,34 @@ It uses only a few percent of one processor core.
   just the orb. **Settings → Show the JARVIS orb on the desktop** turns the orb off.
 - While JARVIS works, clicks pass straight through the orb and its bubble, so it can't click
   itself by mistake.
+
+## Live mode: talk to JARVIS while it works
+
+Press **Go live** (or Ctrl+Alt+L anywhere) and just talk. JARVIS hears you, watches your screen,
+answers out loud and acts, all at the same time, a bit like ChatGPT's Skydive. It runs on Google's
+Gemini Live service, which has a free tier, and uses your Gemini key even if typed tasks run on Claude.
+
+- **Talk over it or change your mind** at any time. Say "stop" and it drops what it's doing. You can
+  type instead of talking, in the window or the bar.
+- **Move the mouse and it lets go.** Tell it when to go on. **Press Esc twice** to end Live mode.
+  (In typed tasks, JARVIS waits until you let go of the mouse, looks again and carries on.)
+- **"Where is…?"** JARVIS marks the spot on your screen instead of clicking it.
+- **Big jobs** (documents, code, 3D models) go to the usual, more thorough JARVIS while you keep talking.
+- **It still asks first**, with a pop-up you click, before it sends, buys, deletes, installs or
+  submits. A spoken yes isn't enough. Other steps run without asking, even with "Ask before every
+  action" ticked.
+- **A second check that doesn't rely on the AI:** right before a click, JARVIS reads the button's name
+  from Windows. If it says Send, Pay, Delete and the like, and you haven't just approved it, you get
+  the pop-up. The same goes for Enter in a message box. It works in typed tasks too. It can't catch
+  buttons without a name, or apps that hide their buttons from Windows.
+- **Privacy:** while it's on, your microphone and pictures of your whole main screen (up to one a
+  second, only when it changes) go to Google, which may use and review them on the free tier. JARVIS
+  saves no sound or pictures. It turns itself off after 5 quiet minutes.
+- **Live** menu: mute the microphone, turn JARVIS's voice off, or say you're wearing headphones,
+  which makes it easier to talk over it.
+
+How it differs from Skydive: Google takes one picture a second, not continuous video, so JARVIS is slower
+and can't follow fast-moving things. Google also sets the free daily limit. When it's used up, JARVIS says so.
 
 ## Seeing what it's doing
 
@@ -344,6 +373,12 @@ In the conversation: `/new` starts fresh, `/quit` exits.
   Ollama). They get JARVIS's own `computer` function with positions on a 0-1000 grid, the same
   `confirm_with_user` tool and the same rules. A screenshot is sent back after each batch of
   actions, and only the last two are kept, to save the free quota.
+- `jarvis/live.py`: Live mode, one open connection to Gemini Live (`gemini-3.8-live`): sound and
+  screen in, voice and actions out. `audio.py` is the microphone and speakers, `live_gui.py` its
+  part of the window.
+- `jarvis/takeover.py`: notices when you take the mouse, and Esc twice. It reads no other key.
+- `jarvis/guard.py`: the check on Send, Pay, Delete and similar buttons, through Windows UI Automation.
+- `tests/`: `python -m pytest tests` (needs a display) runs Live mode against a stand-in service.
 - `jarvis/companion.py`: Watch mode: when to look, the one request per look, the local notes
   and the daily report.
 - `jarvis/knowledge.py`: the internet lookups (web search, page text, Wikipedia, books).
@@ -356,7 +391,6 @@ In the conversation: `/new` starts fresh, `/quit` exits.
 ## Known limits
 
 - Only the main display is used.
-- Typing uses `pyautogui`, which cannot type non-ASCII characters (accents, emoji). JARVIS will
-  need to paste those in some other way, or you can type them yourself.
+- On Mac and Linux, typing can't do accents or emoji. On Windows it can.
 - Computer use runs with your account's access. Anthropic recommends a separate user account or
   virtual machine for unattended use. Don't leave JARVIS running tasks while you're away.

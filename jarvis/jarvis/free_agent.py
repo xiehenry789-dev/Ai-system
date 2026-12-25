@@ -29,9 +29,10 @@ from typing import Any
 import pyautogui
 
 from .agent import (CONFIRM_TOOL, NOT_EXECUTED, UI, Stopped, extend_for_plan, run_alpaca_tool, run_blender_tool,
-                    run_chess_tool, run_plan_tool)
+                    run_chess_tool, run_plan_tool, wait_for_mouse)
 from . import alpaca, blender3d, chess_engine, files, knowledge, memory as memory_mod, skills, tasks
 from .computer import Computer, ComputerError, describe_action
+from .takeover import TakenOver
 from .guidance import WRAP_UP_STEPS, Watcher, image_fingerprint, plain_lookup, plain_step, task_context
 from .prompt import SYSTEM_PROMPT
 
@@ -750,6 +751,9 @@ class OpenAIJarvis:
                         value = self.computer.run(action, inp)
                 except pyautogui.FailSafeException:
                     raise
+                except TakenOver as err:
+                    failed = acted = True  # a fresh screenshot goes back with the answer
+                    out["content"] = wait_for_mouse(self.ui, self.computer, self.stop_event, err)
                 except (ComputerError, ValueError, TypeError) as err:
                     failed = True
                     out["content"] = f"Error: {err}"

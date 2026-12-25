@@ -14,6 +14,7 @@ from . import alpaca, blender3d, chess_engine, files, knowledge, memory as memor
 from .computer import Computer, ComputerError, describe_action
 from .guidance import WRAP_UP_STEPS, Watcher, image_fingerprint, plain_lookup, plain_step, task_context
 from .prompt import SYSTEM_PROMPT
+from .takeover import TakenOver
 
 MODEL = "claude-fable-5-2"
 # Models that return their progress notes between tool calls (thinking display "updates"), and
@@ -169,6 +170,15 @@ class UI:
             self.status(text)
 
 
+def wait_for_mouse(ui: UI, computer: Computer, stop_event: threading.Event, err: Exception) -> str:
+    """You moved the mouse during a task: JARVIS waits until you let go, then looks again."""
+    ui.doing("You've got the mouse. I'll carry on when you let go…")
+    if not computer.takeover.wait_until_free(stop_event.is_set):
+        stop_event.set()
+        return f"{err} They kept using it, so the task was stopped."
+    return f"{err} They have let go of it now. Look at the screen again before you go on."
+
+
 def run_plan_tool(ui: UI, plan: tasks.Plan, args: dict) -> str:
     """task_plan: keeps the plan for a big job and shows it to the user."""
     value = plan.update(args)
@@ -318,6 +328,10 @@ class Jarvis:
                                 self.acted_since_screenshot = True
                         except pyautogui.FailSafeException:
                             raise
+                        except TakenOver as err:
+                            failed = True
+                            result.update(content=wait_for_mouse(self.ui, self.computer, self.stop_event, err),
+                                          is_error=True)
                         except (ComputerError, ValueError, TypeError) as err:
                             failed = True
                             result.update(content=f"Error: {err}", is_error=True)

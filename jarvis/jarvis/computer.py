@@ -10,7 +10,9 @@ from __future__ import annotations
 import base64
 import io
 import math
+import sys
 import time
+from contextlib import nullcontext
 from typing import Any, Callable
 
 import mss
@@ -139,6 +141,50 @@ def parse_combo(text: str) -> list[str]:
     return [to_pyautogui_key(p) for p in parts]
 
 
+def type_text(text: str) -> None:
+    """Type text, any alphabet and emoji included. On Windows the characters are sent directly, in
+    one go for short pieces, so long text appears at once instead of key by key."""
+    if sys.platform != "win32":
+        pyautogui.write(text, interval=0.01)
+        return
+    import ctypes
+    from ctypes import wintypes
+
+    class KEYBDINPUT(ctypes.Structure):
+        _fields_ = [("wVk", wintypes.WORD), ("wScan", wintypes.WORD), ("dwFlags", wintypes.DWORD),
+                    ("time", wintypes.DWORD), ("dwExtraInfo", ctypes.c_size_t)]
+
+    class MOUSEINPUT(ctypes.Structure):  # the largest member, so INPUT gets the size Windows expects
+        _fields_ = [("dx", wintypes.LONG), ("dy", wintypes.LONG), ("mouseData", wintypes.DWORD),
+                    ("dwFlags", wintypes.DWORD), ("time", wintypes.DWORD), ("dwExtraInfo", ctypes.c_size_t)]
+
+    class UNION(ctypes.Union):
+        _fields_ = [("ki", KEYBDINPUT), ("mi", MOUSEINPUT)]
+
+    class INPUT(ctypes.Structure):
+        _fields_ = [("type", wintypes.DWORD), ("u", UNION)]
+
+    KEYUP, UNICODE, VK = 0x2, 0x4, {"\n": 0x0D, "\t": 0x09}
+    send = ctypes.WinDLL("user32", use_last_error=True).SendInput
+    send.argtypes = (wintypes.UINT, ctypes.POINTER(INPUT), ctypes.c_int)
+    send.restype = wintypes.UINT
+
+    events = []
+    for ch in text.replace("\r\n", "\n").replace("\r", "\n"):
+        if ch in VK:
+            keys = [(VK[ch], 0, 0)]
+        else:
+            raw = ch.encode("utf-16-le")  # an emoji is two units
+            keys = [(0, int.from_bytes(raw[i:i + 2], "little"), UNICODE) for i in range(0, len(raw), 2)]
+        for up in (0, KEYUP):
+            events += [INPUT(1, UNION(ki=KEYBDINPUT(vk, scan, flags | up, 0, 0))) for vk, scan, flags in keys]
+    for i in range(0, len(events), 40):  # small batches: slow apps drop keys from very long ones
+        batch = events[i:i + 40]
+        if send(len(batch), (INPUT * len(batch))(*batch), ctypes.sizeof(INPUT)) != len(batch):
+            raise ComputerError("Windows blocked the typing. The app in front may be running as administrator.")
+        time.sleep(0.01)
+
+
 class Computer:
     def __init__(self, max_edge: int = MAX_EDGE, max_tokens: int = MAX_VISUAL_TOKENS,
                  image_format: str = "PNG") -> None:
@@ -151,6 +197,12 @@ class Computer:
         # it. kind is click, drag, move, scroll, type or key; x and y are screen coordinates or
         # None. It may wait a moment for the robot to arrive. Any error in it is ignored.
         self.on_target: Callable[[str, int | None, int | None], None] | None = None
+        self.takeover: Any = None  # takeover.Takeover: your hand on the mouse stops JARVIS's
+        self.guard: Any = None  # guard.Guard: a second check on Send, Buy, Delete and the like
+
+    def _hands(self):
+        """Around the moment of an action: raises instead of acting if you have the mouse."""
+        return self.takeover.acting() if self.takeover else nullcontext()
 
     def _show(self, kind: str, x: int | None = None, y: int | None = None) -> None:
         if self.on_target:
@@ -207,11 +259,11 @@ class Computer:
         previous = None
         while True:
             try:
-                thumb = self._grab().convert("L").resize((96, 54))
+                thumb = self._grab().convert("L").resize((96, 54)).tobytes()
             except Exception:
                 break
             if previous is not None:
-                diff = sum(abs(a - b) for a, b in zip(thumb.getdata(), previous.getdata()))
+                diff = sum(abs(a - b) for a, b in zip(thumb, previous))
                 if diff / (96 * 54) < 1.5:  # practically still: a blinking cursor is fine
                     break
             previous = thumb
@@ -259,6 +311,8 @@ class Computer:
             self._show("click", *at)
         else:
             self._show("click", *pyautogui.position())
+        if self.guard:
+            self.guard.before_click(*(at or pyautogui.position()))
 
         def act() -> None:
             if at is not None:
@@ -266,7 +320,8 @@ class Computer:
             else:
                 pyautogui.click(clicks=clicks, interval=0.08, button=button)
 
-        self._with_modifiers(inp.get("text"), act)
+        with self._hands():
+            self._with_modifiers(inp.get("text"), act)
         return "OK"
 
     def run(self, name: str, inp: dict) -> str | list[dict]:
@@ -294,15 +349,18 @@ class Computer:
                 pyautogui.moveTo(sx, sy)
                 pyautogui.dragTo(ex, ey, duration=0.4, button="left")
 
-            self._with_modifiers(inp.get("text"), drag)
+            with self._hands():
+                self._with_modifiers(inp.get("text"), drag)
             return "OK"
         if name == "mouse_move":
             x, y = self.to_screen(inp.get("coordinate"))
             self._show("move", x, y)
-            pyautogui.moveTo(x, y, duration=0.1)
+            with self._hands():
+                pyautogui.moveTo(x, y, duration=0.1)
             return "OK"
         if name == "left_mouse_down":
-            pyautogui.mouseDown(button="left")
+            with self._hands():
+                pyautogui.mouseDown(button="left")
             return "OK"
         if name == "left_mouse_up":
             pyautogui.mouseUp(button="left")
@@ -332,32 +390,38 @@ class Computer:
                 else:
                     pyautogui.hscroll(amount)
 
-            self._with_modifiers(inp.get("text"), act)
+            with self._hands():
+                self._with_modifiers(inp.get("text"), act)
             return "OK"
         if name == "type":
             text = inp.get("text")
             if not isinstance(text, str):
                 raise ComputerError("type needs a text string")
             self._show("type")
-            pyautogui.write(text, interval=0.01)
+            with self._hands():
+                type_text(text)
             return "OK"
         if name == "key":
             keys = parse_combo(str(inp.get("text", "")))
             repeat = max(1, min(int(inp.get("repeat", 1)), 100))
             self._show("key")
-            for _ in range(repeat):
-                pyautogui.hotkey(*keys)
+            if self.guard:
+                self.guard.before_key(keys)
+            with self._hands():
+                for _ in range(repeat):
+                    pyautogui.hotkey(*keys)
             return "OK"
         if name == "hold_key":
             keys = parse_combo(str(inp.get("text", "")))
             duration = max(0.0, min(float(inp.get("duration", 0.5)), 300.0))
-            for k in keys:
-                pyautogui.keyDown(k)
-            try:
-                time.sleep(duration)
-            finally:
-                for k in reversed(keys):
-                    pyautogui.keyUp(k)
+            with self._hands():
+                for k in keys:
+                    pyautogui.keyDown(k)
+                try:
+                    time.sleep(duration)
+                finally:
+                    for k in reversed(keys):
+                        pyautogui.keyUp(k)
             return "OK"
         if name == "wait":
             time.sleep(max(0.0, min(float(inp.get("duration", 1)), 300.0)))
