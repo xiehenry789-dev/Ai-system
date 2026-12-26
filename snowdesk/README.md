@@ -3,21 +3,33 @@
 Snow for the Windows desktop. It falls over the screen, piles up along the bottom and on top of
 open windows, and can be scooped, rolled, thrown and built into snowmen.
 
-**No-download version:** `snow-day.html` is the same background as a web page. Open it in any browser.
-
 **Desktop background:** install [Lively Wallpaper](https://apps.microsoft.com/store/detail/9NTM2QC6QWS7)
-and drag `HolidayWorlds.zip`, without extracting it, into the Lively window.
+and drag `HolidayWorlds.zip`, without extracting it, into the Lively window. That is the drawn version.
 
-It follows the date, and any holiday can be picked under Holiday in the snowflake menu. Each of the
-twelve has its own place and its own things to do; only Christmas and plain winter have snow.
+**Realistic version, in progress:** the full-size pictures are still being rendered, so there is no zip yet.
 
-![All twelve holidays](all-holidays.jpg)
+It has twelve 3D-rendered places, one for each holiday, and each has its own things to do. It follows the
+date; any holiday can also be picked from the calendar button at the top right. Snow and presents belong
+to Christmas only. Its sources are in `holidays/`.
 
-**New Year's:** `NewYearsNight.zip` is a separate, realistic background: a 3D-rendered harbor city with live
-fireworks, a clock tower that shows the real time, and a drone countdown at midnight on New Year's Eve.
-Its sources are in `new-years-night/`.
+| Holiday | Place | What you can do |
+|---|---|---|
+| New Year's | City harbor | Launch fireworks, start the countdown on the clock tower |
+| Lunar New Year | Misty lake with a pavilion | Release paper lanterns, light the firecrackers |
+| Valentine's Day | Rainy window with roses | Draw on the foggy glass |
+| St. Patrick's Day | Irish hills by the sea | Bring rain and a rainbow, find the four-leaf clover |
+| Easter | Garden table | Paint the eggs |
+| Eid | Courtyard with a pool | Light brass lanterns that throw patterns on the walls |
+| Fourth of July | Lake dock at dusk | Draw with a sparkler, launch fireworks |
+| Halloween | Foggy woods | Look around with a flashlight |
+| Diwali | Stone floor of oil lamps | Light the lamps, pour colored powder |
+| Thanksgiving | Table under a maple | Blow the leaves around |
+| Hanukkah | Menorah by a snowy window | Light the candles, spin the dreidel |
+| Christmas | Snowy cabin | Build snowmen, throw snowballs, spot Santa |
 
-![New Year's Night](new-years-night.jpg)
+**New Year's alone:** `NewYearsNight.zip` is only the New Year's harbor. Its sources are in `new-years-night/`.
+
+**Older drawn version:** `snow-day.html` is the first, cartoon-style background as a web page.
 
 **Windows app:** Windows security currently flags this app, and it has not been cleared by Microsoft.
 If Windows blocks it, leave it blocked.
