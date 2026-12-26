@@ -13,6 +13,8 @@ The background follows the date: New Year's, Lunar New Year, Valentine's Day, St
 Eid, Fourth of July, Halloween, Diwali, Thanksgiving, Hanukkah and Christmas, with plain seasons between.
 Any holiday can also be picked under Holiday in the snowflake menu.
 
+`NewYearSnow.zip` is the same background, set to open on New Year's.
+
 **Windows app:** Windows security currently flags this app, and it has not been cleared by Microsoft.
 If Windows blocks it, leave it blocked.
 
