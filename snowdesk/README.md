@@ -3,6 +3,12 @@
 Snow for the Windows desktop. It falls over the screen, piles up along the bottom and on top of
 open windows, and can be scooped, rolled, thrown and built into snowmen.
 
+**No-download version:** `snow-day.html` is the same snow as a web page, with its own small windows for
+snow to land on. Open it in any browser.
+
+**Windows app:** Windows security currently flags this app, and it has not been cleared by Microsoft.
+If Windows blocks it, leave it blocked.
+
 **To get it:** open [SnowDesk.zip](SnowDesk.zip), press the download button, extract the zip and
 double-click `SnowDesk`.
 
