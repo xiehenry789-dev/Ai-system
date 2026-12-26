@@ -13,6 +13,8 @@ twelve has its own place and its own things to do; only Christmas and plain wint
 
 ![All twelve holidays](all-holidays.jpg)
 
+`NewYearsEve.zip` is the same background, set to stay on New Year's.
+
 **Windows app:** Windows security currently flags this app, and it has not been cleared by Microsoft.
 If Windows blocks it, leave it blocked.
 
