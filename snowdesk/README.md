@@ -7,7 +7,7 @@ open windows, and can be scooped, rolled, thrown and built into snowmen.
 snow to land on. Open it in any browser.
 
 **Desktop background:** install [Lively Wallpaper](https://apps.microsoft.com/store/detail/9NTM2QC6QWS7)
-and drag `SnowBackground.zip`, without extracting it, into the Lively window.
+and drag `ChristmasSnow.zip`, without extracting it, into the Lively window.
 
 **Windows app:** Windows security currently flags this app, and it has not been cleared by Microsoft.
 If Windows blocks it, leave it blocked.
