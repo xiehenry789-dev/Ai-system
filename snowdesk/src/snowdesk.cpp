@@ -28,7 +28,7 @@ static const float COL = 3.f, PI = 3.14159265f, GRAV = 1900.f, RMAX = 95.f;
 static const float DEPTHS[3] = {0.5f, 1.f, 1.8f};
 static const int FLAKES[3] = {130, 280, 700};
 enum { TRAY = WM_APP + 1, ID_LIGHT = 10, ID_NORMAL, ID_BLIZZARD, ID_SHALLOW = 20, ID_MEDIUM, ID_DEEP, ID_BEHIND = 30, ID_HIDE,
-       ID_CLEAR, ID_DAY = 40, ID_NIGHT, ID_RESTORE, ID_STARTUP = 50, ID_HELP, ID_EXIT, ID_REMOVE,
+       ID_CLEAR, ID_DAY = 40, ID_NIGHT, ID_RESTORE, ID_HELP = 50, ID_EXIT,
        ID_FACE = 60, ID_HAT, ID_SCARF, ID_ARMS, ID_BUTTONS, ID_SHAPE, ID_CRUMBLE, ID_STYLE, ID_THROW };
 enum { FACE = 1, HAT = 2, SCARF = 4, ARMS = 8, BUTTONS = 16 };
 
@@ -70,16 +70,9 @@ static float clampf(float v, float a, float b) { return v < a ? a : v > b ? b : 
 static double clockNow() { static LARGE_INTEGER f; if (!f.QuadPart) QueryPerformanceFrequency(&f); LARGE_INTEGER c; QueryPerformanceCounter(&c); return double(c.QuadPart) / f.QuadPart; }
 
 // ---------- settings ----------
-static const wchar_t *KEY = L"Software\\SnowDesk", *RUNKEY = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
+static const wchar_t *KEY = L"Software\\SnowDesk";
 static int getInt(const wchar_t *n, int d) { DWORD v, s = sizeof v; return RegGetValueW(HKEY_CURRENT_USER, KEY, n, RRF_RT_REG_DWORD, nullptr, &v, &s) ? d : int(v); }
 static void setInt(const wchar_t *n, int v) { DWORD d = v; RegSetKeyValueW(HKEY_CURRENT_USER, KEY, n, REG_DWORD, &d, sizeof d); }
-static bool startsUp() { DWORD s = 0; return !RegGetValueW(HKEY_CURRENT_USER, RUNKEY, L"SnowDesk", RRF_RT_REG_SZ, nullptr, nullptr, &s); }
-static void setStartup(bool on) {
-    if (!on) { RegDeleteKeyValueW(HKEY_CURRENT_USER, RUNKEY, L"SnowDesk"); return; }
-    wchar_t p[MAX_PATH]; GetModuleFileNameW(nullptr, p, MAX_PATH); std::wstring q = L"\"" + std::wstring(p) + L"\"";
-    RegSetKeyValueW(HKEY_CURRENT_USER, RUNKEY, L"SnowDesk", REG_SZ, q.c_str(), DWORD((q.size() + 1) * 2));
-}
-
 // ---------- wallpaper ----------
 static bool setWallpaper(int res) {
     HRSRC r = FindResourceW(gInst, MAKEINTRESOURCEW(res), RT_RCDATA); if (!r) return false;
@@ -587,7 +580,6 @@ static void letGo() {
     for (auto &w : wins) if (b->x > w.L && b->x < w.R && b->y > w.T && b->y < w.B) { b->skip = w.hw; break; }   // let go over a window: it falls in front of it
 }
 
-static bool keep = true; static bool installed(); static void uninstall();
 // ---------- menus ----------
 static void ballMenu(int id) {
     Ball *b = find(id); if (!b) return; HMENU m = CreatePopupMenu(); auto item = [&](int i, const wchar_t *t, int f) { AppendMenuW(m, MF_STRING | (b->deco & f ? MF_CHECKED : 0), i, t); };
@@ -613,7 +605,7 @@ static void trayMenu() {
     AppendMenuW(w, MF_STRING, ID_DAY, L"Snowy sunrise"); AppendMenuW(w, MF_STRING, ID_NIGHT, L"Snowy night"); AppendMenuW(w, MF_STRING | (getInt(L"HaveOld", 0) ? 0 : MF_GRAYED), ID_RESTORE, L"Put my old wallpaper back");
     AppendMenuW(m, MF_POPUP, (UINT_PTR)a, L"Snowfall"); AppendMenuW(m, MF_POPUP, (UINT_PTR)d, L"How deep it piles"); AppendMenuW(m, MF_POPUP, (UINT_PTR)w, L"Winter wallpaper");
     AppendMenuW(m, MF_SEPARATOR, 0, nullptr); AppendMenuW(m, MF_STRING | (behind ? MF_CHECKED : 0), ID_BEHIND, L"Keep the bottom pile behind windows"); AppendMenuW(m, MF_STRING | (hidden ? MF_CHECKED : 0), ID_HIDE, L"Hide the snow"); AppendMenuW(m, MF_STRING | (throwBack ? MF_CHECKED : 0), ID_THROW, L"Snowmen throw back"); AppendMenuW(m, MF_STRING, ID_CLEAR, L"Shovel it all away");
-    AppendMenuW(m, MF_SEPARATOR, 0, nullptr); AppendMenuW(m, MF_STRING | (startsUp() ? MF_CHECKED : 0), ID_STARTUP, L"Start with Windows"); AppendMenuW(m, MF_STRING, ID_HELP, L"How to play"); if (installed()) AppendMenuW(m, MF_STRING, ID_REMOVE, L"Uninstall SnowDesk..."); AppendMenuW(m, MF_STRING, ID_EXIT, L"Exit (keeps your snowmen)");
+    AppendMenuW(m, MF_SEPARATOR, 0, nullptr); AppendMenuW(m, MF_STRING, ID_HELP, L"How to play"); AppendMenuW(m, MF_STRING, ID_EXIT, L"Exit (keeps your snowmen)");
     POINT p; GetCursorPos(&p); SetForegroundWindow(gWnd); int c = TrackPopupMenu(m, TPM_RETURNCMD | TPM_NONOTIFY | TPM_BOTTOMALIGN, p.x, p.y, 0, gWnd, nullptr); PostMessageW(gWnd, WM_NULL, 0, 0); DestroyMenu(m);
     if (c >= ID_LIGHT && c <= ID_BLIZZARD) setInt(L"Snowfall", snowfall = c - ID_LIGHT);
     else if (c >= ID_SHALLOW && c <= ID_DEEP) { setInt(L"Depth", depth = c - ID_SHALLOW); auto trim = [](Surf &s) { for (auto &h : s.h) h = min(h, capOf(s)); }; trim(ground); for (auto &s : surfs) trim(*s); }
@@ -623,9 +615,7 @@ static void trayMenu() {
     else if (c == ID_CLEAR) { balls.clear(); held = 0; std::fill(ground.h.begin(), ground.h.end(), 0.f); for (auto &s : surfs) std::fill(s->h.begin(), s->h.end(), 0.f); bits.erase(std::remove_if(bits.begin(), bits.end(), [](Bit &b) { return !b.flake; }), bits.end()); }
     else if (c == ID_DAY || c == ID_NIGHT) { if (!setWallpaper(c == ID_DAY ? 101 : 102)) MessageBoxW(gWnd, L"Windows didn't let me change the wallpaper.", L"SnowDesk", MB_OK | MB_TOPMOST); }
     else if (c == ID_RESTORE) restoreWallpaper();
-    else if (c == ID_STARTUP) setStartup(!startsUp());
     else if (c == ID_HELP) help();
-    else if (c == ID_REMOVE) uninstall();
     else if (c == ID_EXIT) DestroyWindow(gWnd);
 }
 
@@ -657,44 +647,6 @@ static void load() {
     fclose(i);
     for (auto &b : balls) { Ball *p = b.get(); int n = 0; while (p && p->parent && n++ < 300) p = find(p->parent); if (!p || n >= 300) b->parent = 0; }
     ground.sm = ground.h; for (auto &b : balls) if (!b->parent) { b->y = standOn(*b, ground) - b->r; place(b.get()); if (hasKids(b.get())) dress(b.get()); }   // what stood on a window now stands on the ground
-}
-
-// ---------- installing ----------
-static std::wstring exePath() { wchar_t p[MAX_PATH]; GetModuleFileNameW(nullptr, p, MAX_PATH); return p; }
-static std::wstring homeExe() { wchar_t d[MAX_PATH]; if (FAILED(SHGetFolderPathW(nullptr, CSIDL_LOCAL_APPDATA, nullptr, 0, d))) return L""; return std::wstring(d) + L"\\Programs\\SnowDesk\\SnowDesk.exe"; }
-static std::wstring linkPath(int where) { wchar_t d[MAX_PATH]; if (FAILED(SHGetFolderPathW(nullptr, where, nullptr, 0, d))) return L""; return std::wstring(d) + L"\\SnowDesk.lnk"; }
-static bool installed() { return !lstrcmpiW(exePath().c_str(), homeExe().c_str()); }
-static bool makeLink(int where, const std::wstring &to) {
-    IShellLinkW *l = nullptr; IPersistFile *f = nullptr; bool ok = false; std::wstring at = linkPath(where); if (at.empty()) return false;
-    if (SUCCEEDED(CoCreateInstance(CLSID_ShellLink, nullptr, CLSCTX_INPROC_SERVER, IID_IShellLinkW, (void **)&l))) {
-        l->SetPath(to.c_str()); l->SetDescription(L"Snow for your desktop");
-        if (SUCCEEDED(l->QueryInterface(IID_IPersistFile, (void **)&f))) { ok = SUCCEEDED(f->Save(at.c_str(), TRUE)); f->Release(); } l->Release();
-    }
-    return ok;
-}
-static bool stopOther() {   // ask a SnowDesk that is already running to save and close
-    HWND o = FindWindowW(L"SnowDesk", L"SnowDesk"); if (!o) return true; PostMessageW(o, WM_CLOSE, 0, 0);
-    for (int i = 0; i < 50; i++) { Sleep(100); if (!FindWindowW(L"SnowDesk", L"SnowDesk")) { Sleep(300); return true; } } return false;
-}
-static bool install() {
-    std::wstring to = homeExe(); if (to.empty()) return false; std::wstring dir = to.substr(0, to.rfind(L'\\')); SHCreateDirectoryExW(nullptr, dir.c_str(), nullptr);
-    FILE *in = _wfopen(exePath().c_str(), L"rb"); if (!in) return false; vector<char> me; char buf[65536]; size_t n; while ((n = fread(buf, 1, sizeof buf, in)) > 0) me.insert(me.end(), buf, buf + n); fclose(in);
-    FILE *out = nullptr; for (int i = 0; i < 20 && !(out = _wfopen(to.c_str(), L"wb")); i++) Sleep(150);   // an old copy may still be closing
-    if (!out) return false; bool ok = fwrite(me.data(), 1, me.size(), out) == me.size(); ok &= fclose(out) == 0; if (!ok) return false;
-    makeLink(CSIDL_DESKTOPDIRECTORY, to); makeLink(CSIDL_PROGRAMS, to);
-    std::wstring q = L"\"" + to + L"\""; RegSetKeyValueW(HKEY_CURRENT_USER, RUNKEY, L"SnowDesk", REG_SZ, q.c_str(), DWORD((q.size() + 1) * 2));
-    return (INT_PTR)ShellExecuteW(nullptr, L"open", to.c_str(), nullptr, dir.c_str(), SW_SHOWNORMAL) > 32;
-}
-static void uninstall() {
-    if (MessageBoxW(gWnd, L"Remove SnowDesk from this computer? Your snowmen will be deleted too.", L"SnowDesk", MB_YESNO | MB_ICONQUESTION | MB_TOPMOST) != IDYES) return;
-    if (getInt(L"HaveOld", 0)) restoreWallpaper();
-    keep = false; setStartup(false); DeleteFileW(linkPath(CSIDL_DESKTOPDIRECTORY).c_str()); DeleteFileW(linkPath(CSIDL_PROGRAMS).c_str());
-    std::wstring d = dataDir(); for (auto n : {L"\\snow.dat", L"\\snow.tmp", L"\\winter-day.png", L"\\winter-night.png"}) DeleteFileW((d + n).c_str()); RemoveDirectoryW(d.c_str());
-    RegDeleteTreeW(HKEY_CURRENT_USER, KEY);
-    std::wstring e = homeExe(), dir = e.substr(0, e.rfind(L'\\'));   // a running program can't delete itself, so leave that last step to the person
-    MessageBoxW(gWnd, L"SnowDesk is off and won't start again. The folder that opens next holds the last file, SnowDesk.exe. You can delete it.", L"SnowDesk", MB_OK | MB_ICONINFORMATION | MB_TOPMOST);
-    ShellExecuteW(nullptr, L"open", dir.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
-    DestroyWindow(gWnd);
 }
 
 // ---------- the window ----------
@@ -737,18 +689,13 @@ static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
     case WM_RBUTTONUP: { POINT p; GetCursorPos(&p); if (Ball *b = ballAt(float(p.x - OX), float(p.y - OY))) ballMenu(b->id); return 0; }
     case WM_DISPLAYCHANGE: case WM_SETTINGCHANGE: fit(); return 0;
     case TRAY: if (l == WM_LBUTTONUP || l == WM_RBUTTONUP) trayMenu(); return 0;
-    case WM_ENDSESSION: if (w && keep) save(); return 0;
-    case WM_DESTROY: if (keep) save(); Shell_NotifyIconW(NIM_DELETE, &nid); PostQuitMessage(0); return 0;
+    case WM_ENDSESSION: if (w) save(); return 0;
+    case WM_DESTROY: save(); Shell_NotifyIconW(NIM_DELETE, &nid); PostQuitMessage(0); return 0;
     }
     return DefWindowProcW(h, m, w, l);
 }
 int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR cmd, int) {
-    gInst = inst; CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED); bool wantsTest = wcsstr(cmd, L"--test");
-    if (!wantsTest && !installed()) {   // the downloaded copy only installs; the installed copy is the one that runs
-        if (MessageBoxW(nullptr, L"Put SnowDesk on this computer and turn it on?\n\nIt adds a shortcut to your desktop and starts snowing each time you sign in. You can change that, or uninstall it, from the snowflake by the clock.", L"SnowDesk", MB_YESNO | MB_ICONQUESTION | MB_TOPMOST) != IDYES) return 0;
-        if (!stopOther() || !install()) { MessageBoxW(nullptr, L"SnowDesk couldn't be installed. If it is already running, exit it from the snowflake by the clock and try again.", L"SnowDesk", MB_OK | MB_ICONWARNING | MB_TOPMOST); return 1; }
-        return 0;
-    }
+    gInst = inst;
     CreateMutexW(nullptr, TRUE, L"SnowDeskRunning");
     if (GetLastError() == ERROR_ALREADY_EXISTS) { MessageBoxW(nullptr, L"SnowDesk is already running. Look for the snowflake by the clock.", L"SnowDesk", MB_OK); return 0; }
     typedef BOOL(WINAPI * Aware)(HANDLE); auto aware = (Aware)(void *)GetProcAddress(GetModuleHandleW(L"user32"), "SetProcessDpiAwarenessContext"); if (!aware || !aware((HANDLE)-4)) SetProcessDPIAware();
