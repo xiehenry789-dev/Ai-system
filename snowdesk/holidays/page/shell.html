@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Holiday background</title>
+<meta name="claude:search" content="An interactive holiday background with twelve realistic 3D scenes, one for each holiday from New Year's to Christmas. It follows the date, or a holiday can be picked from the calendar menu. Click and move the mouse to play: launch fireworks, draw on foggy glass, paint eggs, light lanterns and candles, blow leaves, build snowmen. A live wallpaper, screensaver or desktop background.">
+<style>
+html,body{margin:0;height:100%;background:#0b0d12;overflow:hidden;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;font:400 15px/1.5 "Segoe UI",system-ui,sans-serif;color:#efeae0}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#hint{position:fixed;left:0;right:0;bottom:max(62px,7vh);text-align:center;opacity:0;transition:opacity 1.6s;pointer-events:none;padding:0 20px;text-shadow:0 1px 2px #000c,0 1px 9px #000}#hint.on{opacity:.9}
+#veil{position:fixed;inset:0;background:#0b0d12;transition:opacity 1.1s;pointer-events:none}#veil.off{opacity:0}
+#open{position:fixed;top:16px;right:16px;width:44px;height:44px;padding:0;border:0;border-radius:50%;background:#14161c;color:#efeae0;opacity:.28;cursor:pointer;display:grid;place-items:center;transition:opacity .25s}#open:hover,#open:focus-visible,#open[aria-expanded=true]{opacity:.92}#open svg{width:21px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+#menu{position:fixed;top:68px;right:16px;width:226px;max-height:calc(100% - 150px);overflow:auto;padding:6px;border-radius:10px;background:#14161cf2;box-shadow:0 12px 40px #0009;scrollbar-width:thin;scrollbar-color:#555 transparent}#menu[hidden]{display:none}
+#menu button{display:block;width:100%;padding:8px 12px;min-height:38px;border:0;border-radius:6px;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}#menu button:hover{background:#ffffff14}#menu button[aria-checked=true]{background:#ffffff1f;font-weight:600}#menu small{display:block;opacity:.62;font-size:13px;line-height:1.3;font-weight:400}
+button:focus-visible{outline:2px solid #e8c37a;outline-offset:2px}
+@media (prefers-reduced-motion:reduce){#hint,#veil{transition:none}}
+</style></head>
+<body><canvas id="c" aria-label="A holiday scene you can play with"></canvas><div id="hint"></div><div id="veil"></div>
+<button id="open" aria-label="Choose a holiday" aria-expanded="false"><svg viewBox="0 0 24 24"><rect x="3.500" y="5" width="17" height="15.500" rx="2"/><path d="M3.500 10h17M8 2.800v4M16 2.800v4"/></svg></button><div id="menu" role="radiogroup" aria-label="Holiday" hidden></div>
+<script>
+'use strict';
+window.WALL = false;
+{
+const $ = i => document.getElementById(i), day = 864e5;
+const nth = (y, mo, wd, n) => { const d = new Date(y, mo, 1); return new Date(y, mo, 1 + (wd - d.getDay() + 7) % 7 + 7 * (n - 1)); };
+const easter = y => { const a = y % 19, b = Math.floor(y / 100), c = y % 100, h = (19 * a + b - (b >> 2) - Math.floor((b - Math.floor((b + 8) / 25) + 1) / 3) + 15) % 30, l = (32 + 2 * (b % 4) + 2 * (c >> 2) - h - c % 4) % 7, q = Math.floor((a + 11 * h + 22 * l) / 451), k = h + l - 7 * q + 114; return new Date(y, Math.floor(k / 31) - 1, k % 31 + 1); };
+// the first day in year y that a moon calendar shows as this month and day
+const seen = {}; function moon(cal, month, date, y, from = 0, to = 366) { const key = cal + month + y; if (key in seen) return seen[key]; let hit = null; try { const f = new Intl.DateTimeFormat('en-u-ca-' + cal, { month: /\d/.test(month) ? 'numeric' : 'long', day: 'numeric' }); for (let i = from; i < to && !hit; i++) { const d = new Date(y, 0, 1 + i, 12), p = f.formatToParts(d), v = t => (p.find(q => q.type === t) || {}).value; if (v('month') === month && v('day') === String(date)) hit = new Date(y, 0, 1 + i); } } catch {} return seen[key] = hit; }
+const LUNAR = { 2026: [1, 17], 2027: [1, 6], 2028: [0, 26], 2029: [1, 13], 2030: [1, 3], 2031: [0, 23], 2032: [1, 11], 2033: [0, 31] }, DIWALI = { 2026: [10, 8], 2027: [9, 29], 2028: [9, 17], 2029: [10, 5], 2030: [9, 26], 2031: [10, 14], 2032: [10, 2] };
+const H = {
+  newyear: { name: "New Year's", about: 'Fireworks over a city harbor', when: y => new Date(y, 0, 1), days: 3 },
+  lunar: { name: 'Lunar New Year', about: 'Lanterns over a misty lake', when: y => LUNAR[y] ? new Date(y, ...LUNAR[y]) : moon('chinese', '1', 1, y, 18, 54), days: 3, lead: 7 },
+  valentine: { name: "Valentine's Day", about: 'A foggy window to draw on', when: y => new Date(y, 1, 14) },
+  patrick: { name: "St. Patrick's Day", about: 'Rain and rainbows in Ireland', when: y => new Date(y, 2, 17) },
+  easter: { name: 'Easter', about: 'Paint your own eggs', when: easter },
+  eid: { name: 'Eid', about: 'A courtyard of brass lanterns', when: y => moon('islamic-umalqura', '10', 1, y), days: 3, lead: 4 },
+  july4: { name: 'Fourth of July', about: 'Sparklers at the lake', when: y => new Date(y, 6, 4) },
+  halloween: { name: 'Halloween', about: 'A flashlight in the woods', when: y => new Date(y, 9, 31) },
+  diwali: { name: 'Diwali', about: 'Oil lamps and colored powder', when: y => DIWALI[y] ? new Date(y, ...DIWALI[y]) : moon('chinese', '10', 1, y, 270, 330), days: 2, lead: 3 },
+  thanksgiving: { name: 'Thanksgiving', about: 'Blow the autumn leaves', when: y => nth(y, 10, 4, 4) },
+  hanukkah: { name: 'Hanukkah', about: 'Light the menorah', when: y => { const d = moon('hebrew', 'Kislev', 25, y, 320, 366); return d && new Date(y, d.getMonth(), d.getDate() - 1); }, days: 8, lead: 1 },   // from the first evening
+  christmas: { name: 'Christmas', about: 'Build snowmen, spot Santa', when: y => new Date(y, 11, 25) }
+};
+const hash = location.hash.slice(1).split(','), test = hash.includes('test'), fake = hash.find(h => /^\d{4}-/.test(h)), now = () => { const d = fake ? new Date(fake + 'T12:00') : new Date(); return d; }, whole = d => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+// whole days until a holiday next comes round; 0 while it lasts
+function daysTo(k) { const d = whole(now()), n = H[k].days || 1; for (let y = d.getFullYear() - (d.getMonth() ? 0 : 1); y < d.getFullYear() + 3; y++) { const w = H[k].when(y); if (!w) continue; const left = Math.round((w - d) / day); if (left > 0) return left; if (left > -n) return 0; } return 999; }
+const soon = () => Object.keys(H).map(k => [k, daysTo(k)]).sort((a, b) => a[1] - b[1] || (a[0] === 'christmas' ? -1 : b[0] === 'christmas' ? 1 : 0));
+// the nearest holiday whose time has come; between holidays, the place that suits the season
+const auto = () => { const near = soon().find(([k, n]) => n <= (H[k].lead || 40)); return near ? near[0] : ['winter', 'winter', 'spring', 'spring', 'spring', 'summer', 'summer', 'summer', 'autumn', 'autumn', 'autumn', 'winter'][now().getMonth()]; };
+const SEASON = { winter: 'christmas', spring: 'easter', summer: 'july4', autumn: 'thanksgiving' };
+let pick = 'auto'; try { pick = localStorage.getItem('holiday') || 'auto'; } catch {} for (const h of hash) if (H[h] || SEASON[h] || h === 'auto') pick = h; if (!H[pick] && !SEASON[pick]) pick = 'auto';
+const id = pick === 'auto' ? auto() : pick; window.HOLIDAY = id; window.SHELL = { id, pick, auto, daysTo, H };
+if (id === 'hanukkah') { const d = daysTo('hanukkah') === 0 ? [0, 1].map(i => H.hanukkah.when(now().getFullYear() - i)).filter(w => w && w <= now()).map(w => Math.floor((whole(now()) - w) / day) + 1).find(n => n >= 1 && n <= 8) : 8; window.NIGHT = d || 8; }
+const go = k => { try { localStorage.setItem('holiday', k); } catch {} location.hash = k; location.reload(); };
+for (const [k, name, about] of [['auto', 'Automatic', 'Follows the date'], ...Object.keys(H).map(k => [k, H[k].name, H[k].about])]) { const b = document.createElement('button'); b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', k === pick); b.append(name); const s = document.createElement('small'); s.textContent = about; b.append(s); b.onclick = () => go(k); $('menu').append(b); }
+const show = on => { $('menu').hidden = !on; $('open').setAttribute('aria-expanded', on); }; $('open').onclick = () => show($('menu').hidden); addEventListener('keydown', e => { if (e.key === 'Escape') show(false); }); addEventListener('pointerdown', e => { if (!e.target.closest('#menu,#open')) show(false); }, true);
+if (pick === 'auto' && !test) setInterval(() => { if (auto() !== id) location.reload(); }, 6e4);
+const add = src => new Promise((ok, no) => { const e = document.createElement('script'); e.src = src; e.onload = ok; e.onerror = no; document.body.append(e); }), scene = SEASON[id] || id; document.title = H[scene].name + ' background';
+(async () => { if (scene !== 'newyear') { await add('engine.js'); if (scene === 'july4') await add('fireworks.js'); } await add('scenes/' + scene + '.js'); })().catch(() => { $('hint').textContent = 'This holiday could not be loaded.'; $('hint').classList.add('on'); }).finally(() => { const t = Date.now(), f = () => (window.READY && window.READY()) || Date.now() - t > 9000 ? $('veil').classList.add('off') : setTimeout(f, 60); f(); });
+}
+</script></body></html>

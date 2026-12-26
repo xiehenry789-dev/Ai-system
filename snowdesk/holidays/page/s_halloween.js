@@ -1,0 +1,37 @@
+;(() => {
+const N = [0, 1, 2, 3, 4], pk = N.map(i => ({ q: P2('pk' + i), on: 1, want: 1, f: 1, s: rnd() * 99 })), wins = [0, 1, 2, 3, 4, 5, 6].map(i => { const a = P2('win' + i); return { x0: a[0][0], y0: a[1][1], x1: a[1][0], y1: a[0][1], on: 1, want: 1 }; }), WL = [0, 1, 3, 4, 6].map(i => wins[i]), hz = P2('hz')[0][1];
+const figs = [0, 1, 2, 3, 4, 5].map(i => ({ q: P2('fig' + i), i })), eyes = [0, 1, 2, 3, 4, 5].map(i => ({ q: P2('eye' + i)[0], open: 0, s: rnd() * 99, next: U(2, 14) })), bats = []; let F = { cur: null, a: 0, seen: 0, next: 5, t: 0 }, tx = AR * .3, ty = .62, tk = 0, bt = 9, fl = 1, flick = 0;
+function swarm(x, y, n = 9) { for (let i = 0; i < n; i++) at(i * U(.03, .12), () => bats.push({ x: x + U(-.02, .02), y: y + U(-.02, .02), z: .004, vx: U(-.10, .10), vy: U(-.10, -.02), g: U(.012, .024), p: rnd() * 9, w: U(17, 23), age: 0, d: rnd() < .5 ? -1 : 1 })); }
+const lit = (x, y) => { const d = hyp(x - tx, y - ty) / .20; return tk * Math.exp(-(d ** 3)); };
+SCENE({ pack: PACK, focus: [.5, .6], hint: 'Your mouse is a flashlight. Something out there is watching...', wind: .004,
+  glsl: `uniform sampler2D bg,to,wi,l0,l1,sm,mk;uniform float S0,S1,S2,S3,S4;uniform float K[5];uniform vec4 W[7];uniform float WO[7];uniform vec3 T;uniform float hy;uniform vec4 B[14];uniform vec2 BW[14];
+float beam(vec2 u){vec2 d=u-T.xy;float r=length(d)/.225;float a=smoothstep(1.,.55,r)*.55+exp(-r*r*r*7.)*1.1;a*=.86+.14*sin(r*21.)*exp(-r*1.5);a+=.030*exp(-r*r*.35);return a*T.z;}
+float bat(vec2 p,float w){p.x=abs(p.x);float a=sin(w)*.75;float y=p.y+p.x*a-(p.x>.45?(p.x-.45)*a*1.3:0.);float top=-.16*(1.-p.x)*(1.+.5*sin(p.x*3.2))-.02,bot=.16*(1.-p.x*p.x)*(.55+.45*abs(cos(p.x*9.5)));float wing=smoothstep(.04,-.02,max(top-y,max(y-bot,p.x-1.)));vec2 q=p-vec2(0.,.0);float body=smoothstep(.02,-.02,length(q/vec2(.13,.27))-1.);float ear=smoothstep(.02,-.02,max(abs(p.x-.07)-.035-(p.y+.40)*.4,max(-.40-p.y,p.y+.2)));return max(max(wing,body),ear);}
+vec3 scene(vec2 u,vec2 i){vec4 m=texture(mk,i);float tb=beam(u);vec3 c=L(bg,i)*S0*1.6+L(to,i)*S1*tb*5.2;
+float wl=1.;vec3 w=L(wi,i)*S2;for(int k=0;k<7;k++){vec2 p=smoothstep(W[k].xy-.004,W[k].xy+.001,u)*smoothstep(W[k].zw+.004,W[k].zw-.001,u);wl=mix(wl,WO[k],p.x*p.y);}c+=w*wl;
+vec3 hu=hue(sm,i),a=L(l0,i)*S3,b=L(l1,i)*S4;float all=a.r*K[0]+a.g*K[1]+a.b*K[2]+b.r*K[3]+b.g*K[4];c+=hu*all*5.;
+vec4 S=spr(u,0.);float front=1.-m.r;c=c*(1.-S.a*front)+S.rgb*front;
+float f=fb(vec2(u.x*1.7-t*.022,u.y*5.5+t*.006))*.7+fb(vec2(u.x*3.3+t*.03,u.y*9.))*.5;float ly=smoothstep(hy-.02,hy+.07,u.y)*smoothstep(1.02,.70,u.y);float d=clamp((f-.42)*1.6,0.,1.)*ly*.55;vec3 fc=vec3(.014,.018,.023)+vec3(.55,.52,.46)*tb*.30+hu*all*.02;c=c*(1.-d*.55)+fc*d*1.5;
+c+=vec3(.6,.57,.5)*tb*.010*(.6+.8*f);
+if(m.b>.5||u.y<.62)for(int k=0;k<14;k++){if(BW[k].x<=0.)continue;vec2 p=(u-B[k].xy);float cc=cos(B[k].w),ss=sin(B[k].w);p=vec2(cc*p.x+ss*p.y,-ss*p.x+cc*p.y)/B[k].z;if(abs(p.x)<1.1&&abs(p.y)<1.2){float q=bat(p,BW[k].y);c=mix(c,vec3(.0035,.004,.005)+vec3(.05,.045,.04)*tb,q);}}
+return c+fire(u,0.)*front+glowf(u)*.7;}`,
+  uniforms: () => ({ S0: E.sc.bg, S1: E.sc.to, S2: E.sc.wi, S3: E.sc.l0, S4: E.sc.l1, K: Float32Array.from(pk.map(p => p.on * p.f)), W: wins.map(w => [w.x0, w.y0, w.x1, w.y1]), WO: Float32Array.from(wins.map(w => w.on)), T: [tx, ty, tk * fl], hy: hz, B: Array.from({ length: 14 }, (_, i) => { const b = bats[i]; return b ? [b.x, b.y, b.g * Math.min(1, b.age * 2 + .2), Math.atan2(b.vy, Math.abs(b.vx)) * .35 * Math.sign(b.vx)] : [0, 0, 1, 0]; }), BW: Array.from({ length: 14 }, (_, i) => bats[i] ? [1, bats[i].p] : [0, 0]) }),
+  step(dt) {
+    const m = E.m, live = m.in && E.time - m.moved < 25, gx = live ? m.x : AR * (.5 + .40 * Math.sin(E.time * .13)), gy = live ? m.y : .66 + .13 * Math.sin(E.time * .19 + 1), k = Math.min(1, dt * (live ? 13 : 1.2)); tx += (gx - tx) * k; ty += (gy - ty) * k; tk += ((live ? 1 : .8) - tk) * Math.min(1, dt * 3); if (rnd() < dt * .05) flick = U(.15, .5); flick -= dt; fl = flick > 0 ? (rnd() < .5 ? .35 : 1) : 1;
+    for (const p of pk) { p.on += (p.want - p.on) * Math.min(1, dt * (p.want ? 3 : 9)); p.f = 1 + .13 * Math.sin(E.time * 8.3 + p.s) * Math.sin(E.time * 3.1 + p.s) + .09 * (rnd() - .5); } for (const w of wins) w.on += (w.want - w.on) * Math.min(1, dt * 14); if (rnd() < dt * .035) { const w = pick(WL), v = w.want; w.want = v ? .05 : 1; at(U(.08, 3), () => { w.want = 1; }); }
+    // someone in a sheet: stands still where you are not looking; look too long and they are gone, then somewhere closer
+    if (!F.cur) { if (E.time > F.next) { const o = figs.filter(f => lit(f.q[0][0], (f.q[0][1] + f.q[1][1]) / 2) < .05 && f !== F.last); if (o.length) { F.cur = pick(o); F.seen = 0; F.a = 1; F.t = 0; } } }
+    else { F.t += dt; const q = F.cur.q, l = lit(q[0][0], q[0][1] * .4 + q[1][1] * .6); if (l > .3) F.seen += dt; if (F.seen > 1.15 && flick < 0) { flick = .42; } if (F.seen > 1.5 || F.t > 40) { F.a = 0; F.last = F.cur; F.cur = null; F.next = E.time + U(4, 11); if (F.seen > 1.5 && rnd() < .5) swarm(q[0][0], q[1][1], 6); } }
+    for (const e of eyes) { if (E.time > e.next) { e.open = e.open > 0 ? 0 : 1; e.next = E.time + (e.open ? U(4, 11) : U(3, 14)); } if (e.open && lit(e.q[0], e.q[1]) > .75) { e.hot = (e.hot || 0) + dt; if (e.hot > .7) { e.open = 0; e.hot = 0; e.next = E.time + U(5, 12); } } e.k = mix(e.k || 0, e.open && (E.time + e.s) % 4.3 > .14 ? 1 : 0, Math.min(1, dt * 22)); }
+    if (E.time > bt) { swarm(U(1.05, 1.2), .22, 7); bt = E.time + U(22, 40); }
+    for (let i = bats.length; i--;) { const b = bats[i]; b.age += dt; b.p += dt * b.w * (.75 + .5 * Math.sin(b.age * 2.3 + b.g * 900)); b.vx += (b.d * .24 + Math.sin(b.age * 5.1 + b.g * 700) * .5 - b.vx) * dt * 1.6; b.vy += (-.045 + Math.cos(b.age * 4.3 + b.g * 500) * .42 - b.vy) * dt * 1.8; b.x += b.vx * dt; b.y += b.vy * dt; if (b.x < -.1 || b.x > AR + .1 || b.y < -.1 || b.age > 14) bats.splice(i, 1); } if (bats.length > 14) bats.length = 14;
+  },
+  draw() {
+    if (F.cur && E.pos.atlas && E.pos.atlas.fig) { const q = F.cur.q, h = (q[0][1] - q[1][1]) * .5 * 1.06, w = h * 300 / 480, y = (q[0][1] + q[1][1]) / 2, l = lit(q[0][0], y - h * .3), d = 1 - Math.min(.5, q[0][2] / 55), k = (l * 1.5 + .012) * fl * d; quad(q[0][0] + .0012 * Math.sin(E.time * .9), y, w, 0, 0, h, E.pos.atlas.fig, [k + .006, k * .97 + .008, k * .90 + .011], .80 + .15 * Math.min(1, l * 2)); }
+    for (const e of eyes) if (e.k > .02) { const g = .5 + lit(e.q[0], e.q[1]) * 1.2, s = Math.max(.0016, .018 / e.q[2]) * 1.0, w = s * 2.6; for (const d of [-1, 1]) { glow(e.q[0] + d * w, e.q[1], s * 2.4, [.95 * g, .62 * g, .10 * g], .8 * e.k); glow(e.q[0] + d * w, e.q[1], s * 1.1, [2.6 * g, 2 * g, .6 * g], e.k); } }
+  },
+  pump: p => pk.find(k => p.x > k.q[0][0] && p.x < k.q[1][0] && p.y > k.q[3][1] && p.y < k.q[2][1]) || pk.find(k => p.x > k.q[0][0] - .02 && p.x < k.q[1][0] + .02 && p.y > k.q[3][1] - .02 && p.y < k.q[2][1] + .02), win: p => wins.find(w => p.x > w.x0 - .008 && p.x < w.x1 + .008 && p.y > w.y0 - .008 && p.y < w.y1 + .008),
+  hot(p) { return this.pump(p) || this.win(p); },
+  press(p) { const k = this.pump(p); if (k) { k.want = k.want ? 0 : 1; if (!k.want) for (let i = 0; i < 3; i++) puff((k.q[0][0] + k.q[1][0]) / 2, k.q[3][1] + .03, .012, .16, U(-.01, .01), -.05, { c: [.10, .10, .11], up: .03, life: 4 }); return 'pumpkin'; } const w = this.win(p); if (w) { w.want = w.want > .5 ? 0 : 1; return 'window'; } swarm(p.x, p.y, 10); return 'bats'; }
+});
+})();

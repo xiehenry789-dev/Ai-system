@@ -1,0 +1,53 @@
+;(() => {
+const TW = 640, TH = 512, eggs = [0, 1, 2, 3, 4].map(i => ({ i, q: P2('egg' + i), rot: 0, n: 0, h: [.094, .099, .101, .097, .093][i], v: U(.18, .30) * (i % 2 ? 1 : -1) })), dish = [0, 1, 2, 3, 4, 5, 6].map(i => P2('dish' + i)), COL = [[.74, .020, .028], [.92, .22, .012], [.95, .60, .025], [.045, .34, .065], [.030, .14, .60], [.19, .035, .44], [.92, .20, .40]], flies = [], dabs = [], motes = [];
+let uv, pw, ph, tex, paint, PR, sel = 4, bx = -1, by = .5, ba = 0, dip = 0, idle = 0, auto = 3.5, turn = 0, stylen = 0, rub = 0, last = null;
+const VP = `#version 300 es
+layout(location=0) in vec4 a;layout(location=1) in vec4 b;out vec2 e;out vec4 c;out float s;const vec2 q[4]=vec2[4](vec2(-1),vec2(1,-1),vec2(-1,1),vec2(1));void main(){vec2 g=q[gl_VertexID];e=g*1.15;c=b;s=a.x*91.+a.y*37.;vec2 p=a.xy+a.zw*g*1.15;gl_Position=vec4(p*2.-1.,0,1);}`, FP = `#version 300 es
+precision highp float;in vec2 e;in vec4 c;in float s;out vec4 o;void main(){float d=length(e);float a=smoothstep(1.10,.86,d)*c.a;o=vec4(c.rgb*a,a);}`;
+const rad = v => .3675 * Math.sin(Math.acos(1 - 2 * clamp(v, .002, .998))) * (1 + .14 * (1 - 2 * v));   // how thick the egg is at height v, in egg heights
+function look(x, y) { const X = x / AR * pw | 0, Y = y * ph | 0; if (X < 0 || Y < 0 || X >= pw || Y >= ph) return null; const o = (Y * pw + X) * 4; if (uv[o + 3] < .5) return null; let e = 0; for (let i = 1; i < 5; i++) if (Math.abs(x - eggs[i].q[0][0]) < Math.abs(x - eggs[e].q[0][0])) e = i; return { e, u: uv[o] - eggs[e].rot, v: uv[o + 1] }; }
+// one touch of the brush: R is its size in egg heights
+function dab(e, u, v, R, c, a = 1) { if (v < .01 || v > .995) return; u = ((u % 1) + 1) % 1; const rx = R / (TAU * Math.max(.05, rad(v))), ry = R * .92; for (const k of [-1, 0, 1]) { const x = u + k; if (x + rx < -.06 || x - rx > 1.06) continue; dabs.push([(e + (clamp(x, -.2, 1.2) + .06) / 1.12) / 5, v, rx / 1.12 / 5, ry, c[0], c[1], c[2], a, e]); } }
+const BAND = [
+  (v, f) => { for (let i = 0; i <= 120; i++) f(i / 120, v, .026); },
+  (v, f) => { for (let i = 0; i < 12; i++) for (let k = 0; k <= 8; k++) { const t = k / 8; f((i + t) / 12, v + (Math.abs(t * 2 - 1) - .5) * .085, .0125); } },
+  (v, f) => { for (let i = 0; i < 14; i++) f(i / 14, v, .029); },
+  (v, f) => { for (let i = 0; i <= 170; i++) f(i / 170, v + .030 * Math.sin(i / 170 * TAU * 8), .0125); },
+  (v, f) => { for (const d of [-.030, .030]) for (let i = 0; i <= 120; i++) f(i / 120, v + d, .0085); for (let i = 0; i < 24; i++) f(i / 24, v, .0115); },
+  (v, f) => { for (let i = 0; i < 8; i++) { const u = i / 8, r = TAU * rad(v); for (let k = 0; k < 5; k++) { const a = k / 5 * TAU; f(u + Math.cos(a) * .030 / r, v + Math.sin(a) * .030, .0165); } f(u, v, .0135, 1); } }
+];
+function band(e, v, c, k, dur = 1.5) { const L_ = []; BAND[k % BAND.length](v, (u, y, R, alt) => L_.push([u, y, R, alt])); eggs[e].n++; L_.forEach((p, i) => at(i / L_.length * dur, () => dab(e, p[0], p[1], p[2], p[3] ? (c === COL[2] ? COL[0] : COL[2]) : c))); }
+function wash(e) { eggs[e].n = 0; for (let i = 0; i < 44; i++) at(i * .025, () => { const v = 1 - i / 43; for (let k = 0; k < 40; k++) dab(e, k / 40, v, .05, [.86, .86, .86], -1); }); }
+function design(e) { const [a, b, c] = [0, 1, 2, 3, 4, 5, 6].sort(() => rnd() - .5), V = pick([[.5, .30, .70, .14, .86], [.40, .62, .20, .80], [.52, .34, .70, .18, .85]]); V.forEach((v, i) => at(i * 1.5, () => band(e, v, COL[[a, b, b, c, c][i]], i ? pick([0, 1, 2, 3, 4]) : pick([1, 2, 3, 5]), 1.4))); }
+function fly(x, y) { if (flies.length > 7) flies.shift(); flies.push({ x, y, vx: U(-.1, .1), vy: -.15, p: rnd() * 9, s: rnd() * 99, r: -1.57, age: 0, z: U(.026, .036), rest: 0, tx: U(.2, 1.6), ty: U(.1, .45), next: 2, k: pick([[1, 1, 1], [1.05, .95, .5], [.62, .8, 1.5]]) }); }
+SCENE({ pack: PACK, focus: [.5, .62], hint: 'Paint the eggs with your mouse. Click a dish for its color, or an egg for a pattern', wind: 0,
+  glsl: `uniform sampler2D bg,sk,uvt,pnt;uniform float S0,S1;uniform float R[5];uniform vec3 M;uniform vec2 dd;
+vec3 scene(vec2 u,vec2 i){vec3 c=L(bg,i)*S0*(1.+.02*sin(t*.5))+L(sk,i)*S1;vec4 q=texture(uvt,i);if(q.a>.01){int e=0;float x=i.x;e=x<.24?0:x<.413?1:x<.586?2:x<.76?3:4;float U=fract(q.r-R[e]);vec2 k=vec2((float(e)+(U+.06)/1.12)/5.,q.g);vec4 p=textureGrad(pnt,k,vec2(.0006,0.),vec2(0.,.0015));vec3 al=p.a>0.?p.rgb/max(p.a,.001):vec3(1.);float n=.93+.14*vn(k*vec2(900.,90.));vec3 w=c*al*n/.86;float g=max(dot(c,vec3(.333))-.62,0.);c=mix(c,w+g*.35,p.a*q.a);}
+vec2 sh=(u-M.xy-vec2(.012,.030))/vec2(.030,.016);
+vec4 S=spr(u,0.);vec2 so=vec2(-.030,-.034);float sd=spr(u+so,3.).a*M.z;c*=1.-sd*.30*smoothstep(.50,.62,u.y);c=c*(1.-S.a)+S.rgb;return c;}`,
+  uniforms: () => ({ S0: E.sc.bg, S1: E.sc.sk, R: Float32Array.from(eggs.map(e => e.rot)), M: [bx, by, ba] }), targets: () => ({ uvt: tex, pnt: paint.t }),
+  async init() {
+    const load = async s => { const i = new Image(); i.src = s; await i.decode(); const k = document.createElement('canvas'); k.width = pw = i.width; k.height = ph = i.height; const g = k.getContext('2d', { willReadFrequently: true }); g.drawImage(i, 0, 0); return g.getImageData(0, 0, pw, ph).data; }; const a = await load(E.img.uva), b = await load(E.img.uvb); uv = new Float32Array(pw * ph * 4); for (let i = 0; i < pw * ph * 4; i += 4) { uv[i] = (a[i] * 256 + b[i]) / 65535; uv[i + 1] = (a[i + 1] * 256 + b[i + 1]) / 65535; uv[i + 3] = a[i + 2] / 255; }
+    tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, pw, ph, 0, gl.RGBA, gl.FLOAT, uv); for (const [q, w] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, q, w);
+    paint = target(TW * 5, TH, false); PR = prog(VP, FP); const D = [[1, .5, 0, 5], [1, .33, 6, 0], [1, .67, 6, 0], [1, .20, 2, 2], [1, .80, 2, 2], [3, .5, 4, 1], [3, .34, 2, 4], [3, .66, 2, 4], [3, .18, 3, 0], [3, .83, 3, 0]]; for (const [e, v, c, k] of D) band(e, v, COL[c], k, .01); for (let i = 0; i < 2; i++) { fly(U(.5, 1.2), U(.2, .4)); } for (let i = 0; i < 16; i++) motes.push({ x: U(0, AR), y: U(.05, .8), s: rnd() * 99, r: U(.0012, .003) });
+  },
+  step(dt) {
+    const m = E.m, live = m.in && E.time - m.moved < 6; idle = live ? 0 : idle + dt; for (const e of eggs) { e.rot = (e.rot + e.v * dt * .30 * (last && last.e === e.i && live ? .55 : 1)) % 1; if (e.rot < 0) e.rot += 1; }
+    if (idle > 9 && E.time > auto) { const e = eggs.find(e => e.n === 0) || pick(eggs); if (e.n > 0) { wash(e.i); at(1.8, () => design(e.i)); } else design(e.i); auto = E.time + 13; }
+    bx = m.x; by = m.y; ba += ((live ? 1 : 0) - ba) * Math.min(1, dt * 6); dip *= Math.exp(-dt * 5);
+    for (const f of flies) { f.age += dt; if (f.rest > 0) { f.rest -= dt; f.p += dt * (Math.sin(E.time * .9 + f.s) > .3 ? 5 : .6); if (near(f, [m.x, m.y], .07) && live) { f.rest = 0; f.vy = -.3; } continue; } f.p += dt * (17 + 5 * Math.sin(f.age * 2 + f.s)); if ((f.next -= dt) < 0) { f.tx = U(.1, 1.68); f.ty = U(.06, .50); f.next = U(1.5, 4); if (rnd() < .22) { const s = pick([[1.36, .085], [1.50, .055], [1.64, .10], [1.44, .015]]); f.tx = s[0]; f.ty = s[1]; f.land = 1; f.next = 7; } else f.land = 0; } const dx = f.tx - f.x, dy = f.ty - f.y, d = hyp(dx, dy) || 1, v = Math.min(.24, d * 1.5); f.vx += (dx / d * v + Math.sin(f.age * 6.3 + f.s) * .10 - f.vx) * dt * 2.6; f.vy += (dy / d * v + Math.cos(f.age * 7.7 + f.s) * .16 - f.vy) * dt * 2.6; f.x += f.vx * dt; f.y += f.vy * dt; const h = Math.atan2(f.vy - .12, f.vx), da = Math.atan2(Math.sin(h - f.r), Math.cos(h - f.r)); f.r += da * Math.min(1, dt * 4); if (f.land && d < .016) { f.rest = U(4, 10); f.land = 0; f.next = 0; f.vx = f.vy = 0; } }
+    for (const q of motes) { q.x += (.006 + .006 * Math.sin(E.time * .4 + q.s)) * dt; q.y += Math.sin(E.time * .31 + q.s * 2) * .005 * dt; if (q.x > AR + .02) q.x = -.02; }
+    if (dabs.length) { gl.bindFramebuffer(gl.FRAMEBUFFER, paint.f); gl.viewport(0, 0, TW * 5, TH); gl.useProgram(PR.p); gl.enable(gl.BLEND); gl.enable(gl.SCISSOR_TEST); const all = dabs.splice(0, 6000); for (let e = 0; e < 5; e++) for (const er of [0, 1]) { const L_ = all.filter(d => d[8] === e && (d[7] < 0) === !!er); if (!L_.length) continue; gl.scissor(e * TW, 0, TW, TH); for (let i = 0; i < L_.length; i++) { A.set(L_[i].slice(0, 8), i * 8); A[i * 8 + 7] = Math.abs(L_[i][7]); } if (er) gl.blendFunc(gl.ZERO, gl.ONE_MINUS_SRC_ALPHA); else gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); bind(L_.length, 2); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, L_.length); off(); } gl.disable(gl.SCISSOR_TEST); }
+  },
+  draw() {
+    const a = E.pos.atlas; for (const q of motes) glow(q.x, q.y, q.r * 2.2, [1, .93, .75], .20 * (.6 + .4 * Math.sin(E.time * .7 + q.s)));
+    for (const f of flies) { const fl = f.rest > 0 ? .35 + .6 * Math.abs(Math.sin(f.p * .5)) : Math.abs(Math.cos(f.p)) * .9 + .1, c = Math.cos(f.r), s = Math.sin(f.r), z = f.z * .5, sq = .80, k = .75 + .25 * fl; for (const d of [-1, 1]) { const sx = -s * d * z * fl, sy = c * d * z * fl * sq; quad(f.x + sx, f.y + sy, sx, sy, -c * z, -s * z * sq, a.wing, f.k.map(v => v * k * .9)); } const w = a.wing, uw = w[2] - w[0], vh = w[3] - w[1]; quad(f.x, f.y, c * z * .62, s * z * .62 * sq, -s * z * .085, c * z * .085, [w[0] + uw * .055, w[1] + vh * .475, w[0] + uw * .065, w[1] + vh * .490], [1, 1, 1]); }
+    if (ba > .02) { const H = .30, W = H * 284 / 360, ox = (.5 - .086) * W, oy = (.5 - .915) * H, x = bx + ox, y = by + oy + (1 - ba) * .02, c = COL[sel]; quad(x, y, W / 2, 0, 0, H / 2, a.brush, [.95, .95, .95], ba); quad(x, y, W / 2, 0, 0, H / 2, a.brist, c.map(v => v * 1.05 + .012), ba); }
+  },
+  move(p, ox, oy) { const n = clamp(Math.ceil(hyp(p.x - ox, p.y - oy) / .0035), 1, 80); for (let i = 1; i <= n; i++) { const q = look(mix(ox, p.x, i / n), mix(oy, p.y, i / n)); if (q) dab(q.e, q.u, q.v, .042, COL[sel], .92); last = q; } },
+  dishAt: p => dish.findIndex(d => near({ x: p.x, y: (p.y - d[0][1]) * 1.7 + d[0][1] }, d[0], .098)), nest: p => p.x < .16 && p.y > .50 && p.y < .67, eggAt: p => look(p.x, p.y),
+  hot(p) { return this.dishAt(p) >= 0 || this.nest(p) || this.eggAt(p); },
+  press(p) { const d = this.dishAt(p); if (d >= 0) { sel = d; dip = 1; return 'color' + d; } const q = look(p.x, p.y); if (q) { band(q.e, q.v, COL[sel], stylen++); auto = E.time + 20; return 'band'; } if (this.nest(p)) { eggs.forEach((e, i) => at(i * .25, () => wash(i))); auto = E.time + 25; return 'wash'; } if (p.y < .52) { for (let i = 0; i < 3; i++) at(i * .2, () => fly(p.x + U(-.03, .03), Math.max(p.y, .25))); return 'butterflies'; } return 'table'; },
+  probe: () => ({ sel, n: eggs.map(e => e.n), flies: flies.length })
+});
+})();

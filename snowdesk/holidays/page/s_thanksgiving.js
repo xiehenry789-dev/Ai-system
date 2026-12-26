@@ -1,0 +1,35 @@
+;(() => {
+const fl = P2('flame'), pie = P2('pie'), L_ = [], MAXL = 150, SUN = [-6.4, 9.5, 5.0].map(v => v / hyp(6.4, 9.5, 5)), EDGE = .60, FRONT = -.52; let lamp = 1, lk = 1, gx = 0, gust = 0, nextGust = 9, sq = 0, steam = 0, hit = 0;
+const leaf = (o = {}) => { if (L_.length >= MAXL) { const i = L_.findIndex(l => l.rest); L_.splice(i < 0 ? 0 : i, 1); } L_.push({ X: U(-1.1, 1.1), Y: U(-.35, 1.5), Z: U(.9, 1.3), vx: 0, vy: 0, vz: 0, a: rnd() * TAU, b: U(-.5, .5), c: U(-.5, .5), wa: U(-1.5, 1.5), wb: 0, s: rnd() * 99, z: U(.040, .062), k: 'l' + (rnd() * 8 | 0), t: U(.8, 1.15), age: 0, rest: 0, ...o }); };
+const shade = (n, z) => { const d = n[0] * SUN[0] + n[1] * SUN[1] + n[2] * SUN[2]; return .24 + (d > 0 ? d * 1.0 : -d * .8) * 1.25; };
+function axes(l) { const ca = Math.cos(l.a), sa = Math.sin(l.a), cb = Math.cos(l.b), sb = Math.sin(l.b), cc = Math.cos(l.c), sc = Math.sin(l.c); const x = [ca * cc - sa * sb * sc, sa * cc + ca * sb * sc, -cb * sc], y = [-sa * cb, ca * cb, sb]; return [x, y, [x[1] * y[2] - x[2] * y[1], x[2] * y[0] - x[0] * y[2], x[0] * y[1] - x[1] * y[0]]]; }
+const onTable = (X, Y) => Y < EDGE && Y > FRONT, blow = (px, py, vx, vy, R, k) => { for (const l of L_) { const [x, y, d] = project(l.X, l.Y, l.Z), q = hyp(x - px, y - py); if (q > R || d > 3.4) continue; const w = (1 - q / R) ** 1.3 * k, f = d / (E.pos._cam.f * AR); if (l.rest) { if (hyp(vx, vy) * w < .10) continue; l.rest = 0; l.vz += U(.35, .9) * Math.min(1.4, hyp(vx, vy) * w * 1.6); l.wa += U(-6, 6); l.wb = U(-6, 6); } l.vx += vx * w * f * 2.2; l.vy += -vy * w * f * 2.6; l.vz += (Math.max(0, -vy) * .9 + .25 * hyp(vx, vy)) * w * f * 2; } };
+SCENE({ pack: PACK, focus: [.5, .55], hint: 'Blow the leaves around with your mouse. Click the trees for more leaves', wind: 0, far: 4, G: .02,
+  glsl: `uniform sampler2D bg,sk,lp,depth;uniform float S0,S1,S2,lk;uniform vec2 lc;
+vec3 scene(vec2 u,vec2 i){float dp=texture(depth,i).r;float tree=smoothstep(.75,.98,dp)*smoothstep(.40,.10,u.y);vec2 j=i;float g=sin(t*.6+u.x*3.)*.5+.5;j+=(vec2(vn(u*9.+vec2(t*.55,0.)),vn(u*9.+vec2(4.,t*.6)))-.5)*.0060*tree*(.5+g)+(vec2(vn(u*38.+t*1.5),vn(u*38.+vec2(9.-t*1.3,t)))-.5)*.0022*tree;
+float cl=.90+.16*fb(u*1.3+vec2(t*.03,0.));vec3 c=L(bg,j)*S0*cl+L(sk,j)*S1+L(lp,i)*S2*lk;float spk=smoothstep(.70,.95,vn(u*52.+vec2(t*.9,-t*.4)))*tree;c*=1.+spk*.35;
+vec4 S=spr(u,0.);c=c*(1.-S.a)+S.rgb;return c+glows(u)*.35;}`,
+  uniforms: () => ({ S0: E.sc.bg, S1: E.sc.sk, S2: E.sc.lp, lk: lk * (1 + .04 * Math.sin(E.time * 8) + .03 * Math.sin(E.time * 13.3)) * 1.5, lc: [0, 0] }),
+  init() { for (let i = 0; i < 34; i++) { const Y = rnd() < .75 ? U(FRONT + .1, EDGE - .03) : U(FRONT, .1); leaf({ X: U(-1, 1) * (.45 + (Y + 1.4) * .42), Y, Z: .004, rest: 1, b: U(-.16, .16), c: U(-.16, .16) }); } for (let i = 0; i < 18; i++) leaf({ Z: U(.15, 1.2) }); },
+  step(dt) {
+    lk += (lamp - lk) * Math.min(1, dt * (lamp ? 3 : 9)); if (E.time > nextGust) { gust = U(.5, 1.1) * (rnd() < .75 ? 1 : -1); nextGust = E.time + U(12, 24); } gx += (gust - gx) * dt * 1.2; gust *= Math.exp(-dt * .55); sq += dt * (1.5 + Math.abs(gx) * 7) * (L_.length < 90 ? 1 : .35); while (sq > 1) { sq--; leaf({ X: U(-1.6, 1.3), Y: U(-.35, 2.6), Z: U(.95, 1.4) }); }
+    const m = E.m, v = hyp(m.vx, m.vy); if (m.in && v > .12) blow(m.x, m.y, clamp(m.vx, -3, 3), clamp(m.vy, -3, 3), .17, dt * 9);
+    for (let i = L_.length; i--;) { const l = L_[i]; l.age += dt; if (l.rest) { if (Math.abs(gx) > .55 && rnd() < dt * .8 * Math.abs(gx)) { l.rest = 0; l.vx += gx * U(.4, 1); l.vz += U(.1, .45); l.wb = U(-5, 5); } continue; }
+      // a leaf slides through the air along its own flat side and rocks from side to side
+      const w = gx * .55 + .07 + .05 * Math.sin(E.time * .7 + l.Y * 2); l.vz -= 2.6 * dt; const sw = Math.sin(l.age * 3.1 + l.s), sx = Math.cos(l.s) * sw, sy = Math.sin(l.s) * sw; l.vx += (w + sx * .42 - l.vx) * dt * 2.3; l.vy += (sy * .30 - l.vy) * dt * 2.3; l.vz += (-.34 + .16 * Math.abs(sw) - l.vz) * dt * (3.2 + 4.6 * Math.max(0, -l.vz)); l.X += l.vx * dt; l.Y += l.vy * dt; l.Z += l.vz * dt; l.a += l.wa * dt; l.wa *= Math.exp(-dt * .8); l.wb *= Math.exp(-dt * 1.4); l.b += (sx * 1.25 - l.b) * dt * 3 + l.wb * dt; l.c += (sy * 1.25 + .35 * Math.sin(l.age * 1.7 + l.s) - l.c) * dt * 3 + l.wb * .6 * dt;
+      if (l.Z < .005 && l.Z > -.05 && onTable(l.X, l.Y) && l.vz < 0) { l.Z = .004; const s = hyp(l.vx, l.vy); if (s > .35) { l.vz = .02; const f = Math.exp(-dt * 7); l.vx *= f; l.vy *= f; l.b *= .8; l.c *= .8; } else { l.rest = 1; l.b = U(-.18, .18); l.c = U(-.18, .18); l.vx = l.vy = l.vz = 0; } }
+      const p = project(l.X, l.Y, l.Z); if (p[2] < .25 || l.Z < -1.5 || Math.abs(p[0] - AR / 2) > AR * .5 + .25 + .6 * (l.Z > .3) || p[1] > 1.25) L_.splice(i, 1); }
+    steam += dt * 2.6; while (steam > 1) { steam--; const x = (pie[0][0] + U(-.05, .05)); puff(x, pie[0][1] - .035, U(.010, .018), .055 + hit * .1, U(-.004, .008), -.02, { c: [.55, .50, .44], up: .035, life: U(2, 3.4) }); } hit *= Math.exp(-dt * .8);
+  },
+  draw() {
+    const A_ = E.pos.atlas, S_ = L_.map(l => [project(l.X, l.Y, l.Z), l]).sort((a, b) => b[0][2] - a[0][2]);
+    for (const [, l] of S_) { const hx = l.X - SUN[0] / SUN[2] * l.Z, hy = l.Y - SUN[1] / SUN[2] * l.Z; if (l.Z > .75 || l.Z < 0 || !onTable(hx, hy)) continue; const [x, y] = axes(l), P = (o) => project(hx + o[0] * l.z - SUN[0] / SUN[2] * o[2] * l.z * .5, hy + o[1] * l.z - SUN[1] / SUN[2] * o[2] * l.z * .5, .001), c = project(hx, hy, .001), p = P(x), q = P(y), f = 1 + l.Z * .5; quad(c[0], c[1], (p[0] - c[0]) * f, (p[1] - c[1]) * f, -(q[0] - c[0]) * f, -(q[1] - c[1]) * f, A_[l.k], [.012, .006, .003], .52 * Math.exp(-l.Z * 2.2), c[2] - .02); }
+    for (const [c, l] of S_) { const [x, y, n] = axes(l), P = o => project(l.X + o[0] * l.z, l.Y + o[1] * l.z, l.Z + o[2] * l.z), p = P(x), q = P(y), k = shade(n) * l.t * (l.rest ? 1.12 : 1.05); quad(c[0], c[1], p[0] - c[0], p[1] - c[1], -(q[0] - c[0]), -(q[1] - c[1]), A_[l.k], [k * 1.12, k * .94, k * .74], 1, c[2] - (l.rest ? .02 : 0)); }
+    if (lk > .05) flame(fl[0][0], fl[0][1] + .004, .052 * (.35 + .65 * lk), 1, Math.min(1, lk * 1.4) * .9);
+  },
+  lampAt: p => Math.abs(p.x - fl[0][0]) < .085 && p.y > .28 && p.y < .63, pieAt: p => p.x > pie[0][0] - .17 && p.x < pie[0][0] + .17 && p.y > .58 && p.y < .73,
+  hot(p) { return this.lampAt(p) || this.pieAt(p) || p.y < .5; },
+  press(p) { if (this.lampAt(p)) { lamp = lamp ? 0 : 1; return 'lamp'; } if (this.pieAt(p)) { hit = 1.6; return 'pie'; } if (p.y < .52) { const k = E.pos._cam.f * AR; for (let i = 0; i < 26; i++) at(i * .05, () => { const Y = U(-.3, 1.4), d = Y + 1.36; leaf({ X: (p.x - AR / 2) / k * d + U(-.18, .18), Y, Z: Math.max(.25, .40 + .16 * d + (.5 - p.y) / k * d + U(-.08, .15)), wa: U(-3, 3) }); }); return 'shower'; } for (let i = 0; i < 12; i++) { const a = i / 12 * TAU; blow(p.x + Math.cos(a) * .06, p.y + Math.sin(a) * .06, Math.cos(a) * 1.7, Math.sin(a) * 1.2 - .8, .11, .5); } return 'puff'; },
+  probe: () => ({ n: L_.length, rest: L_.filter(l => l.rest).length, lamp })
+});
+})();
