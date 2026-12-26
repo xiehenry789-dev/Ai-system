@@ -7,7 +7,11 @@ open windows, and can be scooped, rolled, thrown and built into snowmen.
 snow to land on. Open it in any browser.
 
 **Desktop background:** install [Lively Wallpaper](https://apps.microsoft.com/store/detail/9NTM2QC6QWS7)
-and drag `ChristmasSnow.zip`, without extracting it, into the Lively window.
+and drag `HolidaySnow.zip`, without extracting it, into the Lively window.
+
+The background follows the date: New Year's, Lunar New Year, Valentine's Day, St. Patrick's Day, Easter,
+Eid, Fourth of July, Halloween, Diwali, Thanksgiving, Hanukkah and Christmas, with plain seasons between.
+Any holiday can also be picked under Holiday in the snowflake menu.
 
 **Windows app:** Windows security currently flags this app, and it has not been cleared by Microsoft.
 If Windows blocks it, leave it blocked.
