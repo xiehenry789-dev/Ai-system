@@ -13,7 +13,11 @@ twelve has its own place and its own things to do; only Christmas and plain wint
 
 ![All twelve holidays](all-holidays.jpg)
 
-`NewYearsEve.zip` is the same background, set to stay on New Year's.
+**New Year's:** `NewYearsNight.zip` is a separate, realistic background: a 3D-rendered harbor city with live
+fireworks, a clock tower that shows the real time, and a drone countdown at midnight on New Year's Eve.
+Its sources are in `new-years-night/`.
+
+![New Year's Night](new-years-night.jpg)
 
 **Windows app:** Windows security currently flags this app, and it has not been cleared by Microsoft.
 If Windows blocks it, leave it blocked.
