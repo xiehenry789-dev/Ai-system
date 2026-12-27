@@ -4,13 +4,13 @@ Snow for the Windows desktop. It falls over the screen, piles up along the botto
 open windows, and can be scooped, rolled, thrown and built into snowmen.
 
 **Desktop background:** install [Lively Wallpaper](https://apps.microsoft.com/store/detail/9NTM2QC6QWS7)
-and drag `HolidayWorlds.zip`, without extracting it, into the Lively window. That is the drawn version.
-
-**Realistic version, in progress:** the full-size pictures are still being rendered, so there is no zip yet.
+and drag `RealisticHolidays.zip`, without extracting it, into the Lively window.
 
 It has twelve 3D-rendered places, one for each holiday, and each has its own things to do. It follows the
 date; any holiday can also be picked from the calendar button at the top right. Snow and presents belong
 to Christmas only. Its sources are in `holidays/`.
+
+![All twelve holidays](all-holidays.jpg)
 
 | Holiday | Place | What you can do |
 |---|---|---|

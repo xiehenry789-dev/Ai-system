@@ -20,6 +20,16 @@ def uri(im, f='WEBP', **k): b = io.BytesIO(); im.save(b, f, **k); return f'data:
 def fit(a, w): h = round(a.shape[0] * w / a.shape[1]); return a if a.shape[1] <= w else np.stack([np.asarray(Image.fromarray(a[..., i].astype('f4')).resize((w, h), Image.HAMMING)) for i in range(a.shape[2])], -1).clip(0)
 def pack(name):
     c = CFG[name]; L, k = layers(name); img, sc = {}, {}
+    if name == 'christmas':   # the lantern's arm was lost against the dark trees: a thicker one of the post's own wood, with snow along it
+        from PIL import ImageDraw
+        h, w = L['dusk'].shape[:2]; q = w / 1920; o = 4; x0, y0, bw, bh = 870, 590, 110, 60
+        def line(pts, t): im = Image.new('L', (int(bw * q * o), int(bh * q * o))); d = ImageDraw.Draw(im); P = [((x - x0) * q * o, (y - y0) * q * o) for x, y in pts]; d.line(P, fill=255, width=max(1, int(t * q * o)), joint='curve'); [d.ellipse((x - t * q * o / 2, y - t * q * o / 2, x + t * q * o / 2, y + t * q * o / 2), fill=255) for x, y in P]; return np.asarray(im.resize((int(bw * q), int(bh * q)), Image.BOX)).astype('f4')[..., None] / 255
+        arm = [(893 + i * 4.2, 624 - 5 * np.sin(i / 16 * np.pi * .8)) for i in range(17)]; wood = line(arm, 6.5); brace = line([(894, 656), (904, 641), (922, 622)], 4); snow = line([(x, y - 4.2 + .5 * np.sin(x * .9)) for x, y in arm[2:]], 4.2); hook = line([(950, 622), (950, 637)], 2.4)
+        Y, X = slice(int(y0 * q), int(y0 * q) + wood.shape[0]), slice(int(x0 * q), int(x0 * q) + wood.shape[1]); at = lambda v, x, y, r: v[int((y - r) * q):int((y + r) * q), int((x - r) * q):int((x + r) * q)].mean((0, 1)); down = np.linspace(.55, 1.25, wood.shape[0])[:, None, None]
+        for n, v in L.items():
+            cc = v[Y, X]; tone = at(v, 893, 690, 3) * .5 + at(v, 898, 660, 2) * .5; cap = at(v, 893, 609, 2)
+            for m, k in ((hook, tone * .35), (brace, tone * .9), (wood, tone[None, None] * down), (snow, cap * .85)): cc = cc * (1 - m) + k * m
+            v[Y, X] = cc
     if name == 'valentine':
         for v in L.values():
             h, w = v.shape[:2]; y0, y1 = int(.7820 * h), int(.8110 * h)

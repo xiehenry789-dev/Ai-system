@@ -254,7 +254,7 @@ function drawBall(b) {
   const up = balls.find(k => k.up === b && k.oy < 0); if (up) { g.save(); g.beginPath(); g.arc(b.x, b.y, r * .985, 0, TAU); g.clip(); const w = up.r * 1.5; g.globalAlpha = .8; g.drawImage(dusky, up.x - w, up.y + up.r * .55 - w * .30, w * 2, w * .95); g.restore(); }
   s = grow(4); if (s) for (const [i, v] of [[0, -.34], [1, .06], [2, .46]]) { const [x, y] = at_(.015 * (i - 1), v); spr('coal' + i, x, y, r * .92 * s, A + i); }
   s = grow(0); if (s) {
-    const u = b.look * .15, v = b.lookY * .08, k = 1 - Math.abs(b.look) * .12; for (const q of [-1, 1]) { const [x, y] = at_(u + q * .30 * k, -.22 + v); spr('coal' + (q + 1 >> 1), x, y, r * 1.0 * s, A + q, 1, 1, b.blink < .13 || b.hurt ? .22 : 1); }
+    const u = b.look * .15, v = b.lookY * .08, k = 1 - Math.abs(b.look) * .12; for (const q of [-1, 1]) { const [x, y] = at_(u + q * .30 * k, -.22 + v); spr('coal' + (q + 1 >> 1), x, y, r * 1.0 * s, b.blink < .13 || b.hurt ? A : A + q, 1, 1, b.blink < .13 || b.hurt ? .22 : 1); }
     for (let i = -3; i <= 3; i++) { const [x, y] = b.hurt ? at_(u + Math.cos(i * .9) * .11, .50 + v + Math.sin(i * .9) * .09) : at_(u + i * .112 * k, .50 + v - i * i * (b.wave ? .030 : .021)); spr('coal' + ((i + 3) % 3), x, y, r * .50 * s, A + i * 2); }
     const [x, y] = at_(u * 1.4, .10 + v); spr('nose' + Math.round(clamp(b.look * 1.15, -1, 1) * 3 + 3), x, y, r * .82 * s, A);
   }
@@ -315,7 +315,7 @@ function take(b) { detach(b); Object.assign(b, { st: 'held', on: null, chute: 0,
 const scene = (x, y) => ({ x: SX(x), y: SY(y) }), TR = MK('tree'), W0 = MK('win0'), W1 = MK('win1'), DR = MK('door'), onTree = p => p.y > TR[0][1] && p.y < TR[1][1] && Math.abs(p.x - TR[0][0]) < (p.y - TR[0][1]) / (TR[2][1] - TR[0][1]) * (TR[3][0] - TR[2][0]) * .5 + .03, onCabin = p => [W0, W1, DR].some(q => p.x > q[0][0] - .01 && p.x < q[1][0] + .01 && p.y > q[1][1] - .02 && p.y < q[0][1] + .02);
 const press = e => {
   if (e.button > 0) return; point(e); m.px = m.x; m.py = m.y; try { if (e.pointerId !== undefined && e.isTrusted) c2.setPointerCapture(e.pointerId); } catch {}
-  const t = performance.now(), twice = t - lastTap.t < 420 && len(m.x - lastTap.x, m.y - lastTap.y) < 12, was = carry; lastTap = { t, x: m.x, y: m.y }; down = { x: m.x, y: m.y, t }; lastMove = t; pend = null; carry = false;
+  const t = performance.now(), twice = t - lastTap.t < 500 && len(m.x - lastTap.x, m.y - lastTap.y) < 12, was = carry; lastTap = { t, x: m.x, y: m.y }; down = { x: m.x, y: m.y, t }; lastMove = t; pend = null; carry = false;
   if (twice) { const b = ballAt(m.x, m.y); if (b && (b.deco || b.kind === 'gift')) { if (held) letGo(); lastTap.t = 0; if (b.kind) openGift(b); else outfit(b); return; } }
   if (was && held) { letGo(); down.t = 0; return; }
   let b = ballAt(m.x, m.y); if (b) { pend = b; return; } if (onSanta(m.x, m.y)) { hitSanta(); return; }

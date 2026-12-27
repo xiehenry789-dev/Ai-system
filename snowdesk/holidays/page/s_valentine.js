@@ -19,7 +19,7 @@ if(pane>0.){vec2 px=vec2(1./1280.,1./720.);float w=texture(fog,i).r;vec2 g=vec2(
 float gr=vn(u*vec2(900.))*.5+vn(u*430.)*.5;float clr=smoothstep(.30,.62,w+(gr-.5)*.22*smoothstep(0.,.3,w)*smoothstep(1.,.6,w));
 vec2 q=i-g*.020;if(texture(mk,q).r<.6)q=i;vec3 sh=room(q);
 float st=0.;for(int k=0;k<2;k++){vec2 p=u*vec2(k==0?95.:150.,k==0?2.6:3.6)+vec2(u.y*(k==0?7.:10.),-t*(k==0?6.5:8.));vec2 ce=floor(p);vec2 f=fract(p);float h=hh(ce+float(k)*9.);st+=step(.86,h)*exp(-pow((f.x-.5)*5.,2.))*smoothstep(0.,.3,f.y)*smoothstep(1.,.5,f.y);}
-vec3 far=Ll(ou,i,5.)*S3;sh+=far*st*.55;
+vec3 far=Ll(ou,i,5.)*S3;sh*=mix(.50,1.,smoothstep(.02,.5,dot(sh,vec3(.333))));sh+=far*st*.40;
 vec2 jt=(vec2(hh(floor(gl_FragCoord.xy)+7.),hh(floor(gl_FragCoord.xy)+91.))-.5)*.0075+(vec2(vn(u*90.),vn(u*90.+40.))-.5)*.006;vec3 bl=Ll(ou,i+jt,3.2)*S3*.55+Ll(ou,i,5.2)*S3*.45;float cl=.86+.20*fb(u*vec2(3.,2.2));float edge=smoothstep(0.,.9,u.y);
 vec3 cd=vec3(1.,.55,.22)*ck*.085*exp(-dot(u-cp,u-cp)*7.);vec3 milk=vec3(.052,.058,.085)*(.65+.5*edge)+cd;vec3 f=(bl*.62+milk*.80)*cl*(.93+.14*gr);
 vec3 p=mix(f,sh,clr);p*=1.+(g.y*1.4)*.55*(1.-clr);
