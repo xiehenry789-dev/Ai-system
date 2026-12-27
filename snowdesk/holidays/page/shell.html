@@ -16,7 +16,7 @@ button:focus-visible{outline:2px solid #e8c37a;outline-offset:2px}
 <button id="open" aria-label="Choose a holiday" aria-expanded="false"><svg viewBox="0 0 24 24"><rect x="3.500" y="5" width="17" height="15.500" rx="2"/><path d="M3.500 10h17M8 2.800v4M16 2.800v4"/></svg></button><div id="menu" role="radiogroup" aria-label="Holiday" hidden></div>
 <script>
 'use strict';
-window.WALL = false;
+window.WALL = false; window.ONLY = '';   // ONLY: a file that holds a single holiday
 {
 const $ = i => document.getElementById(i), day = 864e5;
 const nth = (y, mo, wd, n) => { const d = new Date(y, mo, 1); return new Date(y, mo, 1 + (wd - d.getDay() + 7) % 7 + 7 * (n - 1)); };
@@ -45,12 +45,12 @@ const soon = () => Object.keys(H).map(k => [k, daysTo(k)]).sort((a, b) => a[1] -
 // the nearest holiday whose time has come; between holidays, the place that suits the season
 const auto = () => { const near = soon().find(([k, n]) => n <= (H[k].lead || 40)); return near ? near[0] : ['winter', 'winter', 'spring', 'spring', 'spring', 'summer', 'summer', 'summer', 'autumn', 'autumn', 'autumn', 'winter'][now().getMonth()]; };
 const SEASON = { winter: 'christmas', spring: 'easter', summer: 'july4', autumn: 'thanksgiving' };
-let pick = 'auto'; try { pick = localStorage.getItem('holiday') || 'auto'; } catch {} for (const h of hash) if (H[h] || SEASON[h] || h === 'auto') pick = h; if (!H[pick] && !SEASON[pick]) pick = 'auto';
+let pick = 'auto'; try { pick = localStorage.getItem('holiday') || 'auto'; } catch {} for (const h of hash) if (H[h] || SEASON[h] || h === 'auto') pick = h; if (!H[pick] && !SEASON[pick]) pick = 'auto'; if (ONLY) { pick = ONLY; $('open').remove(); }
 const id = pick === 'auto' ? auto() : pick; window.HOLIDAY = id; window.SHELL = { id, pick, auto, daysTo, H };
 if (id === 'hanukkah') { const d = daysTo('hanukkah') === 0 ? [0, 1].map(i => H.hanukkah.when(now().getFullYear() - i)).filter(w => w && w <= now()).map(w => Math.floor((whole(now()) - w) / day) + 1).find(n => n >= 1 && n <= 8) : 8; window.NIGHT = d || 8; }
 const go = k => { try { localStorage.setItem('holiday', k); } catch {} location.hash = k; location.reload(); };
 for (const [k, name, about] of [['auto', 'Automatic', 'Follows the date'], ...Object.keys(H).map(k => [k, H[k].name, H[k].about])]) { const b = document.createElement('button'); b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', k === pick); b.append(name); const s = document.createElement('small'); s.textContent = about; b.append(s); b.onclick = () => go(k); $('menu').append(b); }
-const show = on => { $('menu').hidden = !on; $('open').setAttribute('aria-expanded', on); }; $('open').onclick = () => show($('menu').hidden); addEventListener('keydown', e => { if (e.key === 'Escape') show(false); }); addEventListener('pointerdown', e => { if (!e.target.closest('#menu,#open')) show(false); }, true);
+if (!ONLY) { const show = on => { $('menu').hidden = !on; $('open').setAttribute('aria-expanded', on); }; $('open').onclick = () => show($('menu').hidden); addEventListener('keydown', e => { if (e.key === 'Escape') show(false); }); addEventListener('pointerdown', e => { if (!e.target.closest('#menu,#open')) show(false); }, true); }
 if (pick === 'auto' && !test) setInterval(() => { if (auto() !== id) location.reload(); }, 6e4);
 const add = src => new Promise((ok, no) => { const e = document.createElement('script'); e.src = src; e.onload = ok; e.onerror = no; document.body.append(e); }), scene = SEASON[id] || id; document.title = H[scene].name + ' background';
 (async () => { if (scene !== 'newyear') { await add('engine.js'); if (scene === 'july4') await add('fireworks.js'); } await add('scenes/' + scene + '.js'); })().catch(() => { $('hint').textContent = 'This holiday could not be loaded.'; $('hint').classList.add('on'); }).finally(() => { const t = Date.now(), f = () => (window.READY && window.READY()) || Date.now() - t > 9000 ? $('veil').classList.add('off') : setTimeout(f, 60); f(); });

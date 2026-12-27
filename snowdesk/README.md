@@ -4,17 +4,20 @@ Snow for the Windows desktop. It falls over the screen, piles up along the botto
 open windows, and can be scooped, rolled, thrown and built into snowmen.
 
 **Desktop background:** install [Lively Wallpaper](https://apps.microsoft.com/store/detail/9NTM2QC6QWS7)
-and drag `RealisticHolidays.zip`, without extracting it, into the Lively window.
+and drag one of these zips, without extracting it, into the Lively window:
 
-It has twelve 3D-rendered places, one for each holiday, and each has its own things to do. It follows the
-date; any holiday can also be picked from the calendar button at the top right. Snow and presents belong
+- `RealisticHolidays.zip` has all twelve holidays and follows the date.
+- `separate/` has one zip for each holiday.
+
+There are twelve 3D-rendered places, one for each holiday, and each has its own things to do. In the file
+with all of them, any holiday can also be picked from the calendar button at the top right. Snow and presents belong
 to Christmas only. Its sources are in `holidays/`.
 
 ![All twelve holidays](all-holidays.jpg)
 
 | Holiday | Place | What you can do |
 |---|---|---|
-| New Year's | City harbor | Launch fireworks, start the countdown on the clock tower |
+| New Year's | City harbor | Watch the live countdown to midnight on January 1, launch fireworks, click the sign for the last ten seconds |
 | Lunar New Year | Misty lake with a pavilion | Release paper lanterns, light the firecrackers |
 | Valentine's Day | Rainy window with roses | Draw on the foggy glass |
 | St. Patrick's Day | Irish hills by the sea | Bring rain and a rainbow, find the four-leaf clover |
@@ -27,7 +30,9 @@ to Christmas only. Its sources are in `holidays/`.
 | Hanukkah | Menorah by a snowy window | Light the candles, spin the dreidel |
 | Christmas | Snowy cabin | Build snowmen, throw snowballs, spot Santa |
 
-**New Year's alone:** `NewYearsNight.zip` is only the New Year's harbor. Its sources are in `new-years-night/`.
+**New Year's sources** are in `new-years-night/`. `board.py` renders the countdown sign and `merge.py` puts it into the harbor picture.
+
+![New Year's with the countdown](new-years-night.jpg)
 
 **Older drawn version:** `snow-day.html` is the first, cartoon-style background as a web page.
 
