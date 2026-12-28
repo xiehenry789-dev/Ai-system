@@ -114,7 +114,7 @@ const at = (d, f) => queue.push({ t: time + d, f });
 /* ---------- countdown: drones write the numbers, then the show ---------- */
 let count = null; const N = 300, drones = Array.from({ length: N }, () => ({ x: U(.6, 1.2), y: BARGE, fx: 0, fy: 0, tx: 0, ty: 0, t: 1, d: 1, b: 0 })), CY_ = .30, CX_ = AR * .505, shapes = {};
 function shape(txt) {   // evenly spread points along the outline-less strokes of the text
-  if (shapes[txt]) return shapes[txt]; const k = document.createElement('canvas'), g = k.getContext('2d'); k.width = 900; k.height = 300; g.font = '300 270px "Segoe UI Light","Segoe UI",system-ui,"Helvetica Neue",Arial,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 5; g.fillText(txt, 450, 160);
+  if (shapes[txt]) return shapes[txt]; const k = document.createElement('canvas'), g = k.getContext('2d'); k.width = 900; k.height = 300; g.font = '300 270px "Segoe UI Light","Segoe UI",system-ui,"Helvetica Neue",Arial,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 5; const wide = g.measureText(txt).width; if (wide > 860) g.font = g.font.replace('270px', (270 * 860 / wide | 0) + 'px'); g.fillText(txt, 450, 160);
   const d = g.getImageData(0, 0, 900, 300).data, all = []; for (let y = 0; y < 300; y += 2) for (let x = 0; x < 900; x += 2) if (d[(y * 900 + x) * 4 + 3] > 128) all.push([x, y]); for (let i = all.length; i > 1;) { const j = rnd() * i-- | 0; [all[i], all[j]] = [all[j], all[i]]; }
   let lo = 2, hi = 60, best = all.slice(0, N); for (let it = 0; it < 9; it++) { const r = (lo + hi) / 2, out = [], grid = new Map(), key = (a, b) => a * 4096 + b; for (const p of all) { const a = p[0] / r | 0, b = p[1] / r | 0; let ok = true; for (let i = -1; i < 2 && ok; i++) for (let j = -1; j < 2 && ok; j++) for (const q of grid.get(key(a + i, b + j)) || []) if ((p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2 < r * r) { ok = false; break; } if (ok) { out.push(p); const kk = key(a, b); (grid.get(kk) || grid.set(kk, []).get(kk)).push(p); } } if (out.length > N) lo = r; else { hi = r; best = out; } }
   return shapes[txt] = best.map(p => [CX_ + (p[0] - 450) * .00105, CY_ + (p[1] - 150) * .00105]);
@@ -136,29 +136,46 @@ function board(dt) {
   labels += ((l ? 1 : 0) - labels) * Math.min(1, dt * 3); for (let i = 0; i < bulbs.length; i++) { bulbs[i] += (want[i] - bulbs[i]) * Math.min(1, dt * (want[i] ? 22 : 14)); bytes[i] = bulbs[i] * 255; }
 }
 const year = () => { const d = new Date(Date.now() + (count && count.real ? 6e4 : 0)); return d.getMonth() === 0 && d.getDate() < 8 ? d.getFullYear() : d.getFullYear() + 1; };
-function begin(real, lead = 3) { if (count) return; count = { t: -lead, n: 11, real, y: year(), end: 0 }; for (const d of drones) { d.x = CX_ + U(-.10, .10); d.y = BARGE - U(0, .02); d.b = 0; } form('10', lead - .3, .5); shape(String(count.y)); }
+function begin(real, lead = 3) { if (count) return; count = { t: -lead, n: 11, real, y: year(), end: 0, s: 0, w: -1, next: 21 }; for (const d of drones) { d.x = CX_ + U(-.10, .10); d.y = BARGE - U(0, .02); d.b = 0; } form('10', lead - .3, .5); shape(String(count.y)); }
 function show() { let t = 0; const S = (d, x, y, z, l) => at(d, () => shoot(x * AR, y, z, l)), rows = [[0, ['chrys', 'gold', 'red']], [1.6, ['peony', 'red', 'gold']], [3, ['willow']], [4.6, ['strobe']], [6, ['peony', 'blue', 'silver']], [7.4, ['palm']], [9, ['chrys', 'silver', 'violet']], [10.6, ['crackle']]];
   for (const [d, l] of rows) for (let i = 0; i < 4; i++) S(d + i * .16, [.09, .24, .77, .94][i] + U(-.03, .03), U(.14, .34), U(.7, .95), l); for (let i = 0; i < 26; i++) S(12.4 + i * .17 + rnd() * .1, U(.08, .94), U(.10, .42), U(.7, 1.1)); for (let i = 0; i < 6; i++) S(17.6 + i * .1, .1 + i * .16, U(.12, .22), 1.12, ['willow']);
   for (let i = 0; i < 9; i++) at(.1 + i * .12, () => fan((.12 + i * .085) * AR, .775)); }
 
+// the real midnight: ten minutes of fireworks. It goes by this computer's clock, so it still starts if the background was asleep, paused or opened a little late
+const PARTY = 600; let partied = 0, plan = [];
+function night() { const d = new Date(Date.now()), y = d.getFullYear() + (d.getMonth() === 11 ? 1 : 0), s = (d.getTime() - new Date(y, 0, 1).getTime()) / 1000; return s > -14 && s < PARTY ? [s, y] : null; }
+const side = () => rnd() < .5 ? U(.05, .27) : U(.74, .96), PAIR = [['chrys', 'gold', 'red'], ['chrys', 'silver', 'blue'], ['peony', 'red', 'gold'], ['peony', 'blue', 'silver'], ['peony', 'violet', 'rose'], ['peony', 'green', 'lemon'], ['willow'], ['palm'], ['crackle'], ['strobe']];
+const PLAN = [   // each returns how long to wait before the next one
+  () => { const l = pick(PAIR); for (let i = 0; i < 4; i++) at(i * .14, () => shoot([.09, .24, .77, .93][i] * AR + U(-.04, .04), U(.13, .32), U(.8, 1.05), l)); return 3.6; },
+  () => { const l = pick(PAIR), f = rnd() < .5; for (let i = 0; i < 9; i++) at(i * .22, () => shoot((f ? .07 + i * .108 : .93 - i * .108) * AR, .24 - Math.sin(i / 8 * Math.PI) * .10, .78, l)); return 5; },
+  () => { for (let i = 0; i < 9; i++) at(Math.abs(i - 4) * .16, () => fan((.12 + i * .085) * AR, .775)); for (let i = 0; i < 4; i++) at(1.1 + i * .2, () => shoot(side() * AR, U(.14, .3), .9, ['palm'])); return 5; },
+  () => { for (let i = 0; i < 20; i++) at(i * .2 + rnd() * .1, () => shoot((rnd() < .7 ? side() : U(.3, .7)) * AR, U(.10, .40), U(.7, 1.05))); return 7.5; },
+  () => { for (let i = 0; i < 6; i++) at(i * .1, () => shoot((.08 + i * .168) * AR, U(.12, .2), 1.08, ['willow'])); return 6; },
+  () => { for (let i = 0; i < 5; i++) at(i * .55, () => { const x = side(); shoot(x * AR, U(.14, .32), 1.05, pick(PAIR)); at(.25, () => shoot(x * AR, U(.14, .32), .8, ['ring', pick(['red', 'blue'])])); }); return 5.4; }
+];
+function party(dt) {
+  count.s += dt; const w = count.s > 26 ? Math.floor((count.s - 26) / 12) : -1; if (w !== count.w) { count.w = w; form(['HAPPY', 'NEW YEAR', String(count.y)][w % 3], 2.4, .7); }
+  if (count.t > PARTY - 18) { if (!count.fin) { count.fin = 1; form(String(count.y), 2.4, .7); show(); } } else if (count.s > count.next) { if (!plan.length) plan = PLAN.slice().sort(() => rnd() - .5); count.next = count.s + plan.pop()() + U(0, 1.2); }
+}
+
 /* ---------- one step of time ---------- */
 function step(dt) {
   time += dt; for (let i = queue.length; i--;) if (queue[i].t <= time) { const q = queue[i]; queue.splice(i, 1); q.f(); }
-  if (!count && time > nextShell) { shoot(U(.10, .92) * AR, U(.13, .40)); if (rnd() < .3) at(U(.2, .6), () => shoot(U(.10, .92) * AR, U(.13, .40), U(.6, .85))); nextShell = time + U(2.6, 6.4); }
+  if (!count && time > nextShell) { shoot(U(.10, .92) * AR, U(.13, .40)); if (rnd() < .3) at(U(.2, .6), () => shoot(U(.10, .92) * AR, U(.13, .40), U(.6, .85))); { const d = new Date(Date.now()), h = d.getMonth() === 0 && d.getDate() === 1 && d.getHours() < 1; nextShell = time + (h ? U(.9, 2.4) : U(2.6, 6.4)); } }
   for (let i = shells.length; i--;) { const s = shells[i]; s.t += dt; const k = Math.min(1, s.t / s.T), e = 1 - (1 - k) ** 2, x = s.x0 + (s.x - s.x0) * k + Math.sin(s.t * 21) * .0006, y = s.y0 + (s.y - s.y0) * e; star(x, y, 0, 0, .05, C.gold, { i: 2.4 * (1 - k * .6), px: s.px, py: s.py, w: .0011, g: 0 }); if (rnd() < dt * 70 * (1 - k * .6)) star(x, y, U(-4, 4) * M, U(0, 12) * M, U(.3, .8), C.amber, { i: .8, w: .0008 }); s.px = x; s.py = y; if (k >= 1) { shells.splice(i, 1); explode(s); } }
-  const more = []; let n = 0;
+  const more = [], room = clamp((12500 - stars.length) / 5000, .08, 1); let n = 0;   // in the busiest moments the trails thin out, so every burst stays full
   for (const s of stars) {
     s.age += dt; if (s.age >= s.life) { if (s.pop) { for (let i = 0; i < 5; i++) more.push([s.x, s.y, U(-26, 26) * M, U(-26, 26) * M, U(.07, .2), C.lemon, { i: 7, w: .0009 }]); } continue; }
     const f = Math.exp(-s.drag * dt); s.vx *= f; s.vy = s.vy * f + G * s.g * dt; s.px = s.age > dt * 1.5 ? s.x : s.px; s.py = s.age > dt * 1.5 ? s.y : s.py; s.x += (s.vx + wind * (s.age > .5 ? 1 : 0)) * dt; s.y += s.vy * dt; if (s.y > (s.front || BARGE) + .004) continue;
-    if (s.em) { s.q = (s.q || rnd()) + s.em * dt * (1 - s.age / s.life * .5); while (s.q > 1) { s.q--; const u = rnd(); more.push([s.px + (s.x - s.px) * u, s.py + (s.y - s.py) * u, s.vx * .12 + U(-2, 2) * M, s.vy * .12 + U(-2, 2) * M, s.el * U(.45, 1.15), s.ec, { i: s.ei * U(.5, 1.5), w: .0008, drag: 2, g: .55, sp: 1, front: s.front }]); } }
+    if (s.em) { s.q = (s.q || rnd()) + s.em * room * dt * (1 - s.age / s.life * .5); while (s.q > 1) { s.q--; const u = rnd(); more.push([s.px + (s.x - s.px) * u, s.py + (s.y - s.py) * u, s.vx * .12 + U(-2, 2) * M, s.vy * .12 + U(-2, 2) * M, s.el * U(.45, 1.15), s.ec, { i: s.ei * U(.5, 1.5), w: .0008, drag: 2, g: .55, sp: 1, front: s.front }]); } }
     s.keep = 1; stars[n++] = s;
   }
   stars.length = n; for (const m of more) star(...m);
   for (let i = flashes.length; i--;) if ((flashes[i].age += dt) > flashes[i].d * 5) flashes.splice(i, 1);
   for (let i = puffs.length; i--;) { const p = puffs[i]; p.age += dt; if (p.age > p.life) { puffs.splice(i, 1); continue; } const f = Math.exp(-.7 * dt); p.vx *= f; p.vy *= f; p.x += (p.vx + wind * 1.6) * dt; p.y += p.vy * dt; p.r += (.004 + .012 * Math.exp(-p.age)) * dt; }
   for (let i = waves.length; i--;) if ((waves[i].age += dt) > 8) waves.splice(i, 1);
-  if (count) { count.t += dt; const s = Math.floor(count.t); if (s >= 0 && s < 10 && 10 - s < count.n) { count.n = 10 - s; if (s > 0) form(String(count.n), .5, .12); } if (count.t >= 10 && !count.end) { count.end = 1; form(String(count.y), 1.5, .5); show(); } if (count.end === 1 && count.t > 27) { count.end = 2; leave(); } if (count.t > 34) { count = null; nextShell = time + 4; } }
-  else { const d = new Date(Date.now()); if (d.getMonth() === 11 && d.getDate() === 31 && d.getHours() === 23 && d.getMinutes() === 59 && d.getSeconds() >= 46 && d.getSeconds() < 50) begin(true, 50 - d.getSeconds() - d.getMilliseconds() / 1000); }
+  const now = night(); if (now && partied !== now[1]) { if (count && !count.real) { count = null; } if (!count) { partied = now[1]; begin(true, Math.max(.8, -10 - now[0])); } }
+  if (count) { count.t = count.real && now ? now[0] + 10 : count.t + dt; const s = Math.floor(count.t); if (s >= 0 && s < 10 && 10 - s < count.n) { count.n = 10 - s; if (s > 0) form(String(count.n), .5, .12); } if (count.t >= 10 && !count.end) { count.end = 1; form(String(count.y), 1.5, .5); show(); } if (count.real && count.end === 1) party(dt); const over = count.real ? PARTY + 8 : 27; if (count.end === 1 && count.t > over) { count.end = 2; leave(); } if (count.t > over + 7) { count = null; nextShell = time + 4; } }
   for (const d of drones) { d.t += dt / d.d; const k = ease(clamp(d.t, 0, 1)); d.ox = d.x; d.oy = d.y; if (count) { d.x = d.fx + (d.tx - d.fx) * k; d.y = d.fy + (d.ty - d.fy) * k; } d.b += ((count && d.want ? 1 : 0) - d.b) * Math.min(1, dt * (d.want ? 3 : .9)); }
   for (const b of bubbles) { b.y -= b.v * dt * (1 + fizz * 2.4); b.p += dt * 5; if (b.y < b.top) born(b); } fizz *= Math.exp(-dt * .55); board(dt);
 }

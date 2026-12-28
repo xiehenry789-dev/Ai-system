@@ -30,6 +30,9 @@ to Christmas only. Its sources are in `holidays/`.
 | Hanukkah | Menorah by a snowy window | Light the candles, spin the dreidel |
 | Christmas | Snowy cabin | Build snowmen, throw snowballs, spot Santa |
 
+At the real midnight on New Year's Eve the New Year's background puts on a ten-minute show by itself. It goes by
+the computer's clock, so it also starts if the computer wakes up or the background is opened up to ten minutes late.
+
 **New Year's sources** are in `new-years-night/`. `board.py` renders the countdown sign and `merge.py` puts it into the harbor picture.
 
 ![New Year's with the countdown](new-years-night.jpg)
