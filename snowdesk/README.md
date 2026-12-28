@@ -32,6 +32,8 @@ to Christmas only. Its sources are in `holidays/`.
 
 At the real midnight on New Year's Eve the New Year's background puts on a ten-minute show by itself. It goes by
 the computer's clock, so it also starts if the computer wakes up or the background is opened up to ten minutes late.
+The show has firework sounds, which the page makes itself; the background is silent the rest of the time. Clicking the
+countdown sign plays a short preview with sound.
 
 **New Year's sources** are in `new-years-night/`. `board.py` renders the countdown sign and `merge.py` puts it into the harbor picture.
 
